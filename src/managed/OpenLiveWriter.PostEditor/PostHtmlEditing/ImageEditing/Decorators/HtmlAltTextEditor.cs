@@ -34,6 +34,24 @@ namespace OpenLiveWriter.PostEditor.PostHtmlEditing.ImageEditing.Decorators
             buttonOK.Click += new EventHandler(buttonOK_Click);
         }
 
+        internal HtmlAltTextEditor(string source, Size size, string alt, string title) : this()
+        {
+            // The WebView supplies the values directly, without a classic decorator context.
+            buttonOK.Click -= buttonOK_Click;
+            Uri uri;
+            if (Uri.TryCreate(source, UriKind.Absolute, out uri) &&
+                (uri.IsFile || uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps))
+                labelFilename.Text = HttpUtility.UrlDecode(UrlHelper.GetFileNameForUrl(uri.AbsoluteUri));
+            else
+                labelFilename.Text = String.Empty;
+            labelSize.Text = String.Format(CultureInfo.CurrentCulture, Res.Get(StringId.DimensionsFormat), size.Width, size.Height);
+            textBoxAltText.Text = alt;
+            textBoxTitle.Text = title;
+        }
+
+        internal string AltTextValue => textBoxAltText.Text;
+        internal string TitleValue => textBoxTitle.Text;
+
         /// <summary>
         /// Clean up any resources being used.
         /// </summary>

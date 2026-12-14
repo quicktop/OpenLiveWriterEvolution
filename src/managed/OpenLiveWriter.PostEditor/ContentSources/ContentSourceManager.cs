@@ -763,6 +763,12 @@ namespace OpenLiveWriter.PostEditor.ContentSources
 
         public static void PerformInsertion(IContentSourceSite sourceSite, ContentSourceInfo contentSource)
         {
+            if (typeof(SmartContentSource).IsAssignableFrom(contentSource.Type) &&
+                contentSource.Id != WebImageContentSource.ID &&
+                sourceSite is OpenLiveWriter.PostEditor.ContentEditor editor &&
+                editor.TryQueueClassicInsert(() => PerformInsertion(sourceSite, contentSource)))
+                return;
+
             // record use of content-source (used to list source in MRU order on the sidebar)
             RecordContentSourceUsage(contentSource.Id);
 

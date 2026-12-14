@@ -1173,6 +1173,18 @@
   <data name="EditingName" xml:space="preserve">
     <value>編輯</value>
   </data>
+  <data name="WebView2EditorFallback" xml:space="preserve">
+    <value>WebView2 無法使用，此視窗將改用傳統編輯器。</value>
+  </data>
+  <data name="EditingUseWebView2Editor" xml:space="preserve">
+    <value>使用 WebView2 編輯器（實驗性功能）</value>
+  </data>
+  <data name="SourceWordWrap" xml:space="preserve">
+    <value>自動換行</value>
+  </data>
+  <data name="EditingWebView2EditorDescription" xml:space="preserve">
+    <value>開啟新視窗時生效。支援常用工具，部分功能會切換到傳統編輯器。</value>
+  </data>
   <data name="EditingRTLDefault" xml:space="preserve">
     <value>預設 ({0})</value>
   </data>

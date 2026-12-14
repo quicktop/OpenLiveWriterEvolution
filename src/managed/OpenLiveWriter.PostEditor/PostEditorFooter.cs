@@ -259,6 +259,14 @@ namespace OpenLiveWriter.PostEditor
             UpdateStatusMessage();
         }
 
+        internal void ShowWebViewEditor(bool enabled)
+        {
+            _showWebViewEditor = enabled;
+            UpdateStatusMessage();
+        }
+
+        private bool _showWebViewEditor;
+
         private void UpdateStatusMessage()
         {
             string msg = null;
@@ -272,7 +280,7 @@ namespace OpenLiveWriter.PostEditor
             }
 
             if (msg == null)
-                msg = defaultStatus;
+                msg = _showWebViewEditor ? "WebView2  |  " + defaultStatus : defaultStatus;
 
             labelStatus.Text = msg ?? "";
             ManageVisibility();

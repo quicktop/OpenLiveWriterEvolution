@@ -1,0 +1,157 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-__NONCE__'; style-src 'unsafe-inline'; img-src https: http: data:; base-uri 'none'; form-action 'none'">
+<style nonce="__NONCE__">
+  body { margin: 0; color: #202124; font: 16px/1.7 "Segoe UI", "Microsoft JhengHei", sans-serif }
+  main { box-sizing: border-box; min-height: 100vh; padding: 16px 22px; outline: none; overflow-wrap: anywhere }
+  img { max-width: 100%; height: auto }
+  img[width][height] { aspect-ratio: attr(width type(<number>)) / attr(height type(<number>)) }
+  pre { white-space: pre-wrap }
+  aside { position: fixed; top: 0; left: 0; right: 0; z-index: 2147483647; padding: 7px 12px; background: #f6f9fc;
+    border-bottom: 1px solid #c7d4df; font-size: 14px; align-items: center; gap: 6px; flex-wrap: wrap }
+  aside:not([hidden]) { display: flex }
+  aside.bottom { top: auto; bottom: 0 }
+  aside button[data-action=format] { background: #1264a3; color: white; border-color: #1264a3 }
+  aside button[data-action=format]:hover { background: #084d82 }
+  main img { cursor: pointer }
+  aside button { font: inherit; padding: 3px 7px; border: 1px solid #adbecd;
+    border-radius: 4px; background: white; color: #163751 }
+  aside button:hover { background: #dfedfa; cursor: pointer }
+</style>
+<aside hidden role="toolbar">
+  <button data-action="format"></button>
+</aside>
+<main role="textbox" aria-multiline="true"></main>
+<script nonce="__NONCE__">
+(() => {
+    const root = document.querySelector('main');
+    const view = window.chrome.webview;
+    const bar = document.querySelector('aside');
+    const urls = new Map();
+    let generation, selected;
+    function hide() {
+        bar.hidden = true;
+        selected = null;
+        setRibbonPicture(null);
+    }
+    function selectImage(img) {
+        if (!img) return hide();
+        selected = img;
+        bar.hidden = false;
+        bar.classList.toggle('bottom', img.getBoundingClientRect().top < bar.offsetHeight + 8);
+        const range = document.createRange();
+        range.selectNode(img);
+        getSelection().removeAllRanges();
+        getSelection().addRange(range);
+        setRibbonPicture(img);
+    }
+    function serialize() {
+        const markers = hasInsertMarkers();
+        if (!urls.size && !markers) return serializeFidelity(root, generation);
+        const copy = fidelityDocument.importNode(root, true);
+        for (const img of copy.querySelectorAll('img')) {
+            const original = urls.get(img.src);
+            if (original) img.setAttribute('src', original);
+        }
+        if (markers && cleanInsertDom(copy)) return copy.innerHTML;
+        return serializeFidelity(copy, generation);
+    }
+    function insert(item) {
+        if (item.generation !== generation) return;
+        hide();
+        restoreSelection();
+        if (item.text) return document.execCommand('insertText', false, item.text);
+        urls.set(item.display, item.src);
+        const img = new Image(item.width, item.height);
+        img.src = item.display;
+        img.alt = '';
+        document.execCommand('insertHTML', false, img.outerHTML);
+    }
+    function openPictureFormat(img) {
+        if (!img || !root.contains(img)) return;
+        const source = el => urls.get(el.src) || el.getAttribute('src') || '';
+        const src = source(img);
+        if (!src) return;
+        // A post may use the same picture more than once.
+        const occurrence = Array.from(root.querySelectorAll('img')).filter(el => source(el) === src).indexOf(img);
+        view.postMessage('formatImage:' + generation + ':' + occurrence + ':' + src);
+    }
+    bar.querySelector('[data-action=format]').addEventListener('click', () => openPictureFormat(selected));
+    bar.addEventListener('keydown', event => {
+        if (event.key === 'Escape') { hide(); root.focus(); }
+    });
+    const fail = () => {
+        root.contentEditable = 'false';
+        view.postMessage('failed');
+    };
+    view.addEventListener('message', ({data}) => {
+        if (data === 'clearPicture') return hide();
+        if (data === 'focus') return restoreSelection();
+        if (data.command) return runCommand(data);
+        try {
+            if (data.insert) return insert(data.insert);
+            if (!Number.isInteger(data.generation) || data.generation <= generation) return;
+            hide();
+            urls.clear();
+            const format = bar.querySelector('[data-action=format]');
+            format.textContent = data.zh ? '在傳統編輯器中使用進階圖片工具' : 'Advanced picture tools in classic editor';
+            format.title = format.textContent;
+            generation = data.generation;
+            savedRange = null;
+            lastState = null;
+            // Detach the editing host to discard Chromium undo entries from the last post.
+            const marker = document.createComment('editor');
+            root.replaceWith(marker);
+            root.innerHTML = data.html;
+            showInsertMoreMarkers();
+            marker.replaceWith(root);
+            for (const img of root.querySelectorAll('img')) {
+                const display = data.images[img.src];
+                if (display) {
+                    urls.set(display, img.getAttribute('src'));
+                    img.src = display;
+                }
+            }
+            root.contentEditable = 'true';
+            resetFidelity(data.html, generation);
+            window.scrollTo(0, 0);
+            if (data.focus) root.focus();
+            refreshFormatting();
+        } catch { fail(); }
+    });
+    root.addEventListener('input', () => {
+        if (replacingPicture) return;
+        // Finish the managed snapshot before the next keyboard command can save or switch tabs.
+        try { view.hostObjects.sync.writer.UpdateBody(generation, serialize()); }
+        catch { fail(); }
+    });
+    root.addEventListener('focus', () => view.postMessage('bodyFocus:' + generation));
+    root.addEventListener('keydown', event => {
+        if (selected && !event.ctrlKey) hide();
+        if (event.ctrlKey && event.key.toLowerCase() === 's') {
+            event.preventDefault();
+            view.postMessage('save');
+        }
+    });
+    root.addEventListener('paste', event => {
+        event.preventDefault();
+        if (event.clipboardData.files.length || Array.from(event.clipboardData.items).some(i => i.type.startsWith('image/'))) {
+            view.postMessage('pasteImage:' + generation);
+            return;
+        }
+        const text = event.clipboardData.getData('text/plain');
+        if (text) document.execCommand('insertText', false, text);
+    });
+    root.addEventListener('click', e => {
+        selectImage(e.target.tagName === 'IMG' ? e.target : null);
+        if (e.target.closest('a,button,input,select,textarea')) e.preventDefault();
+    });
+    root.addEventListener('drop', e => e.preventDefault());
+    /*COMMANDS*/
+    try {
+        // Generation zero is reserved for verifying the bridge before accepting any edits.
+        view.hostObjects.sync.writer.UpdateBody(0, '');
+        view.postMessage('ready');
+    } catch { fail(); }
+})();
+</script>

@@ -908,6 +908,9 @@ namespace OpenLiveWriter.PostEditor
             // do auto spell check
             if (SpellingSettings.CheckSpellingBeforePublish && _htmlEditor.CanSpellCheck)
             {
+                // Never publish against a classic document which is still loading.
+                if (_htmlEditor.TryQueueClassicInsert(() => _htmlEditor.CommandManager.Execute(CommandId.CheckSpelling)))
+                    return false;
                 if (!_htmlEditor.CheckSpelling())
                 {
                     return (DialogResult.Yes == DisplayMessage.Show(MessageId.SpellCheckCancelledStillPost, _mainFrameWindow));

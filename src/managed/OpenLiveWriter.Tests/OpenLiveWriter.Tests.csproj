@@ -109,6 +109,15 @@
       <Private>True</Private>
     </Reference>
     <Reference Include="System.Net.Http.WebRequest" />
+    <Reference Include="Microsoft.Web.WebView2.Core, Version=1.0.2739.15, Culture=neutral, PublicKeyToken=2a8ab48044d2601e, processorArchitecture=MSIL">
+      <HintPath>..\packages\Microsoft.Web.WebView2.1.0.2739.15\lib\net462\Microsoft.Web.WebView2.Core.dll</HintPath>
+      <Private>True</Private>
+    </Reference>
+    <Reference Include="Microsoft.Web.WebView2.WinForms, Version=1.0.2739.15, Culture=neutral, PublicKeyToken=2a8ab48044d2601e, processorArchitecture=MSIL">
+      <HintPath>..\packages\Microsoft.Web.WebView2.1.0.2739.15\lib\net462\Microsoft.Web.WebView2.WinForms.dll</HintPath>
+      <Private>True</Private>
+    </Reference>
+    <Reference Include="System.Drawing" />
     <Reference Include="System.Windows.Forms" />
     <Reference Include="System.Xml" />
   </ItemGroup>
@@ -135,6 +144,13 @@
     <Compile Include="PostEditor\Tables\InsertTableTests.cs" />
     <Compile Include="PostEditor\StylePreserverTest.cs" />
     <Compile Include="PostEditor\RibbonMenuTests.cs" />
+    <Compile Include="PostEditor\WebViewEditorTests.cs" />
+    <Compile Include="PostEditor\WebViewFidelityTests.cs" />
+    <Compile Include="PostEditor\WebViewPictureTests.cs" />
+    <Compile Include="PostEditor\WebViewInsertTests.cs" />
+    <Compile Include="PostEditor\WebViewFormattingTests.cs" />
+    <Compile Include="PostEditor\WebViewLinksTests.cs" />
+    <Compile Include="PostEditor\WebViewHomeTests.cs" />
     <EmbeddedResource Include="..\..\unmanaged\OpenLiveWriter.Ribbon\Ribbon.xml">
       <LogicalName>Ribbon.zh-TW.xml</LogicalName>
     </EmbeddedResource>
@@ -171,6 +187,20 @@
     <ProjectReference Include="..\OpenLiveWriter.Localization\OpenLiveWriter.Localization.csproj">
       <Project>{DF928A2F-38E3-4B1F-83CE-1FDFDE836D84}</Project>
       <Name>OpenLiveWriter.Localization</Name>
+    </ProjectReference>
+    <ProjectReference Include="..\OpenLiveWriter.Interop.Mshtml\OpenLiveWriter.Interop.Mshtml.csproj">
+      <Name>OpenLiveWriter.Interop.Mshtml</Name>
+      <Project>{102B4586-3CDB-4DC2-A918-8377B6915BB4}</Project>
+      <Package>{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}</Package>
+    </ProjectReference>
+    <ProjectReference Include="..\OpenLiveWriter.SpellChecker\OpenLiveWriter.SpellChecker.csproj">
+      <Project>{2db3a424-0f1e-44ac-ae01-5454586ce769}</Project>
+      <Name>OpenLiveWriter.SpellChecker</Name>
+    </ProjectReference>
+    <ProjectReference Include="..\OpenLiveWriter.Api\OpenLiveWriter.Api.csproj">
+      <Name>OpenLiveWriter.Api</Name>
+      <Project>{B6D10B42-F173-4086-BB81-96B724BA5594}</Project>
+      <Package>{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}</Package>
     </ProjectReference>
     <ProjectReference Include="..\OpenLiveWriter.PostEditor\OpenLiveWriter.PostEditor.csproj">
       <Project>{d6c9a393-e0b8-4548-b84b-f8b6fe2a5645}</Project>

@@ -1079,8 +1079,6 @@ namespace OpenLiveWriter.PostEditor
                     Debug.Fail("Unknown HeaderFooter position: " + position);
             }
             form.SetProgressMessage(null);
-
-            BlogPost.Contents = HtmlLinebreakStripper.RemoveLinebreaks(BlogPost.Contents);
         }
 
         private bool HeaderAndFooterPrerequisitesMet(IWin32Window owner, out bool noPluginsEnabled)

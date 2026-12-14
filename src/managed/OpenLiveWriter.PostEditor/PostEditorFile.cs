@@ -19,6 +19,7 @@ using OpenLiveWriter.Interop.Windows;
 using OpenLiveWriter.PostEditor.SupportingFiles;
 
 [assembly: InternalsVisibleTo("OpenLiveWriter.UnitTest")]
+[assembly: InternalsVisibleTo("OpenLiveWriter.Tests")]
 
 namespace OpenLiveWriter.PostEditor
 {

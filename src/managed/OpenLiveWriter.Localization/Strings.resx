@@ -1385,6 +1385,18 @@
   <data name="EditingName" xml:space="preserve">
     <value>Editing</value>
   </data>
+  <data name="WebView2EditorFallback" xml:space="preserve">
+    <value>WebView2 is unavailable. This window will use the classic editor.</value>
+  </data>
+  <data name="EditingUseWebView2Editor" xml:space="preserve">
+    <value>Use WebView2 editor (experimental)</value>
+  </data>
+  <data name="SourceWordWrap" xml:space="preserve">
+    <value>Word wrap</value>
+  </data>
+  <data name="EditingWebView2EditorDescription" xml:space="preserve">
+    <value>Applies to new windows. Some tools switch to the classic editor.</value>
+  </data>
   <data name="EditingRTLDefault" xml:space="preserve">
     <value>Default ({0})</value>
     <comment>{0} - EditingRTLYes or EditingRTLNo</comment>

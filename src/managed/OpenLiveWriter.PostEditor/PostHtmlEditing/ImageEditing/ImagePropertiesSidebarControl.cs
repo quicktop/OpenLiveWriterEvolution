@@ -25,7 +25,7 @@ namespace OpenLiveWriter.PostEditor.PostHtmlEditing
     /// Used to host the sidebar control for the image property editing form. Now that the ribbon has replaced the
     /// sidebar, this class has been repurposed to centralize all the picture related commands.
     /// </summary>
-    public class PictureEditingManager : IImagePropertyEditingContext
+    public partial class PictureEditingManager : IImagePropertyEditingContext
     {
         private CommandManager _commandManager;
         private CreateFileCallback _createFileCallback;
@@ -121,6 +121,8 @@ namespace OpenLiveWriter.PostEditor.PostHtmlEditing
         /// </summary>
         private void ManageCommands()
         {
+            if (_webPictureEditor != null) return;
+
             using (IUndoUnit undo = _editorContext.CreateInvisibleUndoUnit())
             {
                 if (_imageEditingContext != null)
@@ -168,6 +170,8 @@ namespace OpenLiveWriter.PostEditor.PostHtmlEditing
         /// </summary>
         public void UpdateView(object htmlSelection)
         {
+            if (_webPictureEditor != null) return;
+
             if (htmlSelection != null)
             {
                 // Image selected.
@@ -288,11 +292,11 @@ namespace OpenLiveWriter.PostEditor.PostHtmlEditing
         private void InitializeRotateChunkCommands()
         {
             _imageRotateCWCommand = new Command(CommandId.ImageRotateCW);
-            _imageRotateCWCommand.Execute += new UndoableCommandHandler(new EventHandler(imageRotateCWCommand_Execute), _editorContext).ExecuteHandler;
+            _imageRotateCWCommand.Execute += new UndoableCommandHandler(imageRotateCWCommand_Execute, _editorContext).ExecuteHandler;
             _commandManager.Add(_imageRotateCWCommand);
 
             _imageRotateCCWCommand = new Command(CommandId.ImageRotateCCW);
-            _imageRotateCCWCommand.Execute += new UndoableCommandHandler(new EventHandler(imageRotateCCWCommand_Execute), _editorContext).ExecuteHandler;
+            _imageRotateCCWCommand.Execute += new UndoableCommandHandler(imageRotateCCWCommand_Execute, _editorContext).ExecuteHandler;
             _commandManager.Add(_imageRotateCCWCommand);
 
             _imageTiltCommand = new Command(CommandId.ImageTilt);
@@ -588,6 +592,12 @@ namespace OpenLiveWriter.PostEditor.PostHtmlEditing
 
         private void imageDecoratorCommand_Execute(object sender, EventArgs e)
         {
+            if (_webPictureEditor != null)
+            {
+                if (ReferenceEquals(sender, _imageAltTextCommand)) EditWebPictureAltText();
+                return;
+            }
+
             using (IUndoUnit undo = _editorContext.CreateUndoUnit())
             {
                 ImageDecorator imageDecorator = ((ImageDecorator)((Command)sender).Tag);
@@ -616,6 +626,8 @@ namespace OpenLiveWriter.PostEditor.PostHtmlEditing
         {
             SpinnerCommand command = (SpinnerCommand)sender;
             int newValue = Convert.ToInt32(args.GetDecimal(command.CommandId.ToString()));
+            if (DispatchWebPicture(command.CommandId == CommandId.FormatImageAdjustWidth ? "width" : "height", newValue))
+                return;
 
             using (IUndoUnit undo = _editorContext.CreateUndoUnit())
             {
@@ -636,6 +648,12 @@ namespace OpenLiveWriter.PostEditor.PostHtmlEditing
 
         private void customSizeCommand_Execute(object sender, EventArgs args)
         {
+            if (_webPictureEditor != null)
+            {
+                SetWebPictureSize((ImageSizeName)((Command)sender).Tag);
+                return;
+            }
+
             Command selectedCommand = (Command)sender;
 
             using (IUndoUnit undo = _editorContext.CreateUndoUnit())
@@ -648,6 +666,12 @@ namespace OpenLiveWriter.PostEditor.PostHtmlEditing
 
         private void customSizeDefaultsCommand_Execute(object sender, EventArgs e)
         {
+            if (_webPictureEditor != null)
+            {
+                EditWebPictureSizeDefaults();
+                return;
+            }
+
             using (new WaitCursor())
             using (EditImageSizesDialog dialog = new EditImageSizesDialog())
             {
@@ -663,6 +687,8 @@ namespace OpenLiveWriter.PostEditor.PostHtmlEditing
 
         private void aspectRatioLockedCommand_Execute(object sender, EventArgs e)
         {
+            if (DispatchWebPicture("lock")) return;
+
             Command command = (Command)sender;
             command.Latched = !command.Latched;
             ImagePropertiesInfo.InlineImageAspectRatioLocked = command.Latched;
@@ -672,6 +698,8 @@ namespace OpenLiveWriter.PostEditor.PostHtmlEditing
 
         private void alignmentCommand_AlignmentChanged(object sender, EventArgs e)
         {
+            if (DispatchWebPicture("alignment", _alignmentCommand.SelectedItem.ToString().ToLowerInvariant())) return;
+
             if (ImagePropertiesInfo.InlineImageAlignment != _alignmentCommand.SelectedItem)
             {
                 using (IUndoUnit undo = _editorContext.CreateUndoUnit())
@@ -693,6 +721,12 @@ namespace OpenLiveWriter.PostEditor.PostHtmlEditing
 
         private void marginCommand_MarginChanged(object sender, EventArgs e)
         {
+            if (DispatchWebPicture("margins", new
+            {
+                left = _marginCommand.Left, top = _marginCommand.Top,
+                right = _marginCommand.Right, bottom = _marginCommand.Bottom
+            })) return;
+
             using (IUndoUnit undo = _editorContext.CreateUndoUnit())
             {
                 bool centered = _alignmentCommand.SelectedItem == Alignment.Center;
@@ -752,6 +786,12 @@ namespace OpenLiveWriter.PostEditor.PostHtmlEditing
 
         void imageTargetSelectGalleryCommand_Execute(object sender, EventArgs args)
         {
+            if (_webPictureEditor != null)
+            {
+                SetWebPictureLink((LinkTargetType)((Command)sender).Tag);
+                return;
+            }
+
             // By the time this is called we've already changed the dropdown
             // If user cancels then we need to restore previous dropdown selection.
             Command selectedCommand = (Command)sender;
@@ -775,6 +815,12 @@ namespace OpenLiveWriter.PostEditor.PostHtmlEditing
 
         void imageLinkOptionsCommand_Execute(object sender, EventArgs e)
         {
+            if (_webPictureEditor != null)
+            {
+                EditWebPictureLink();
+                return;
+            }
+
             using (new WaitCursor())
             using (IUndoUnit undo = _editorContext.CreateUndoUnit())
             {

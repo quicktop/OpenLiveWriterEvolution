@@ -494,7 +494,7 @@ namespace OpenLiveWriter.PostEditor.Commands
 
         private IUndoUnit CreateInvisibleUndoUnit()
         {
-            return ComponentContext != null ? ComponentContext().CreateInvisibleUndoUnit() : null;
+            return ComponentContext?.Invoke()?.CreateInvisibleUndoUnit();
         }
 
         public void FireStartPreview(ExecuteEventHandlerArgs args)
@@ -502,7 +502,8 @@ namespace OpenLiveWriter.PostEditor.Commands
             if (undoUnit == null)
             {
                 undoUnit = CreateInvisibleUndoUnit();
-                Debug.Assert(undoUnit != null, "You haven't provided a way for " + CommandId + " to create undo units.  Won't work.");
+                // A Chromium surface has no MSHTML undo unit. Only apply committed choices.
+                if (undoUnit == null) return;
 
             }
 

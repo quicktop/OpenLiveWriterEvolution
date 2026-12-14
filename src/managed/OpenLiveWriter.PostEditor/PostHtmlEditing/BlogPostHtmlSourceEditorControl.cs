@@ -44,6 +44,18 @@ namespace OpenLiveWriter.PostEditor.PostHtmlEditing
             borderControl.Control = sourceControl.EditorControl;
             borderControl.Dock = DockStyle.Fill;
             panelSourceEditor.Controls.Add(borderControl);
+            var wrap = new CheckBox
+            {
+                AutoSize = true,
+                Dock = DockStyle.Top,
+                Text = Res.Get(StringId.SourceWordWrap)
+            };
+            wrap.CheckedChanged += delegate
+            {
+                sourceControl.SetWordWrap(wrap.Checked);
+                sourceControl.Focus();
+            };
+            panelSourceEditor.Controls.Add(wrap);
 
             ColorizedResources.Instance.RegisterControlForBackColorUpdates(this);
 
@@ -189,9 +201,6 @@ namespace OpenLiveWriter.PostEditor.PostHtmlEditing
                 panelSourceEditor.Top = textBoxTitle.Top;
                 panelSourceEditor.Height = Height - panelSourceEditor.Top;
             }
-
-            //make the post body HTML look pretty
-            postBodyHtml = ApplyPostBodyFormatting(postBodyHtml);
 
             sourceControl.LoadHtmlFragment(postBodyHtml);
             sourceControl.Focus();
@@ -357,21 +366,6 @@ namespace OpenLiveWriter.PostEditor.PostHtmlEditing
         }
         #endregion
 
-        #region Private Helpers
-        private static string ApplyPostBodyFormatting(string postBodyHtml)
-        {
-            //If the extended entry break exists, put some line breaks around it so that it
-            //sits on its own line.
-            if (postBodyHtml.IndexOf(BlogPost.ExtendedEntryBreak) != -1)
-            {
-                string moreExtendedEntryBreakWS = String.Format(CultureInfo.InvariantCulture, "\r\n{0}\r\n", BlogPost.ExtendedEntryBreak);
-                if (postBodyHtml.IndexOf(moreExtendedEntryBreakWS) == -1)
-                    postBodyHtml = postBodyHtml.Replace(BlogPost.ExtendedEntryBreak, moreExtendedEntryBreakWS);
-            }
-            return postBodyHtml;
-        }
-        #endregion
-
         public bool SelectAndDelete(string startMaker, string endMarker)
         {
             return sourceControl.SelectAndDelete(startMaker, endMarker);
@@ -384,6 +378,7 @@ namespace OpenLiveWriter.PostEditor.PostHtmlEditing
     /// </summary>
     public class HtmlSourceEditorControl : HtmlEditor.HtmlSourceEditorControl
     {
+        private string _originalBody, _displayBody;
         private ReplaceAbsoluteFilePathsOperation _replaceOperation = new ReplaceAbsoluteFilePathsOperation();
         private IBlogPostImageEditingContext editingContext;
 
@@ -391,6 +386,19 @@ namespace OpenLiveWriter.PostEditor.PostHtmlEditing
             : base(spellingChecker, commandManager)
         {
             this.editingContext = editingContext;
+            SourceEditor.WordWrap = false;
+            SourceEditor.ScrollBars = ScrollBars.Both;
+        }
+
+        internal void SetWordWrap(bool enabled)
+        {
+            int start = SourceEditor.SelectionStart;
+            int length = SourceEditor.SelectionLength;
+            bool modified = SourceEditor.Modified;
+            SourceEditor.WordWrap = enabled;
+            SourceEditor.Select(start, length);
+            SourceEditor.Modified = modified;
+            SourceEditor.ScrollToCaret();
         }
 
         internal string GetRawText()
@@ -403,18 +411,12 @@ namespace OpenLiveWriter.PostEditor.PostHtmlEditing
             // save current selection state so we can restore it
             int editorPosition = SourceEditor.SelectionStart;
 
-            using (TextReader htmlReader = new StringReader(CleanupHtml(postBodyHtml, SourceEditor.Width - 5)))
-            {
-                String htmlText = htmlReader.ReadToEnd();
-
-                //shorten all absolute file URLs into variable names so that they don't clutter the source code.
-                //the replace operation can be used later to undo the conversions.
-                _replaceOperation.Mode = ReplaceAbsoluteFilePathsOperation.REPLACE_MODE.ABS2VAR;
-                htmlText = _replaceOperation.Execute(htmlText);
-
-                SourceEditor.Text = htmlText;
-            }
-
+            // Display indentation without committing it when the user only views the source.
+            _originalBody = postBodyHtml;
+            _replaceOperation.Mode = ReplaceAbsoluteFilePathsOperation.REPLACE_MODE.ABS2VAR;
+            string display = SourceLayout.ForDisplay(postBodyHtml);
+            SourceEditor.Text = _replaceOperation.Execute(display);
+            _displayBody = SourceEditor.Text;
             SourceEditor.SelectionStart = editorPosition;
 
             OnCommandStateChanged();
@@ -427,9 +429,9 @@ namespace OpenLiveWriter.PostEditor.PostHtmlEditing
 
         public override string GetEditedHtml(bool preferWellFormed)
         {
-            //get the raw HTML out of the source control's text box
-            bool formatHTML = PostEditorPreferences.Instance.FormatHTML;
-            String htmlText = base.GetEditedHtml(formatHTML);
+            string htmlText = SourceEditor.Text;
+            if (htmlText == _displayBody)
+                return _originalBody;
 
             //undo any URL variable-name conversions that were previously applied by the replace operation.
             _replaceOperation.Mode = ReplaceAbsoluteFilePathsOperation.REPLACE_MODE.VAR2ABS;
@@ -546,7 +548,9 @@ namespace OpenLiveWriter.PostEditor.PostHtmlEditing
                     Attr href = beginTag.GetAttribute("href");
                     if (href != null && href.Value != null)
                     {
-                        href.Value = ConvertUrl(href.Value);
+                        string value = ConvertUrl(href.Value);
+                        if (value == href.Value) return base.Replace(el);
+                        href.Value = value;
                         return beginTag.ToString();
                     }
                 }
@@ -555,7 +559,9 @@ namespace OpenLiveWriter.PostEditor.PostHtmlEditing
                     Attr src = beginTag.GetAttribute("src");
                     if (src != null && src.Value != null)
                     {
-                        src.Value = ConvertUrl(src.Value);
+                        string value = ConvertUrl(src.Value);
+                        if (value == src.Value) return base.Replace(el);
+                        src.Value = value;
                         return beginTag.ToString();
                     }
                 }

@@ -5614,6 +5614,19 @@ namespace OpenLiveWriter.Localization
         /// <summary>
         /// There was an unexpected error while uploading the video.
         /// </summary>
-        YouTubeVideoError
+        YouTubeVideoError,
+        /// <summary>
+        /// Fall back to the classic editor when WebView2 is unavailable.
+        /// </summary>
+        WebView2EditorFallback,
+        /// <summary>
+        /// Use WebView2 editor (experimental)
+        /// </summary>
+        EditingUseWebView2Editor,
+        /// <summary>
+        /// Applies when you open a new editor window. Supports text and basic image editing. Some Ribbon tools are unavailable.
+        /// </summary>
+        EditingWebView2EditorDescription,
+        SourceWordWrap
     }
 }

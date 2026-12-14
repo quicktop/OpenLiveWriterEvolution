@@ -104,6 +104,19 @@ namespace OpenLiveWriter.PostEditor.PostHtmlEditing.Sidebar
             return null;
         }
 
+        internal SidebarControl GetOrCreateRegisteredSidebar(Type sidebarType)
+        {
+            foreach (SidebarEntry entry in _sidebars)
+            {
+                if (!sidebarType.IsInstanceOfType(entry.Sidebar)) continue;
+                if (entry.SidebarControl == null)
+                    entry.SidebarControl = CreateAndInitializeSidebar(entry.Sidebar);
+                return entry.SidebarControl;
+            }
+
+            return null;
+        }
+
         protected override void OnPaint(PaintEventArgs e)
         {
             base.OnPaint(e);

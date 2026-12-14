@@ -51,7 +51,7 @@ namespace OpenLiveWriter.PostEditor
 {
     internal class ContentEditor : IBlogPostContentEditor, IContentSourceSite, IDisposable, IHtmlEditorCommandSource, IHtmlEditorHost, IBlogPostImageEditingContext, IBlogPostSidebarContext, IContentSourceSidebarContext, IBlogPostSpellCheckingContext, ICommandManagerHost, IEditingMode, IInternalSmartContentContextSource
     {
-        public ContentEditor(IMainFrameWindow mainFrameWindow, Control editorContainer, IBlogPostEditingSite postEditingSite, IInternetSecurityManager internetSecurityManager, BlogPostHtmlEditorControl.TemplateStrategy templateStrategy, int dlControlFlags)
+        public ContentEditor(IMainFrameWindow mainFrameWindow, Control editorContainer, IBlogPostEditingSite postEditingSite, IInternetSecurityManager internetSecurityManager, BlogPostHtmlEditorControl.TemplateStrategy templateStrategy, int dlControlFlags, bool useWebView2Editor = false)
         {
             // create a docked panel to host the editor
             Panel panel = new Panel();
@@ -95,6 +95,14 @@ namespace OpenLiveWriter.PostEditor
 
             // initialize Chromium/WebView2 preview editor
             InitializePreviewEditor();
+            if (useWebView2Editor)
+            {
+                _webEditor = new BlogPostWebViewEditorControl(CommandManager);
+                RegisterEditor(_webEditor);
+                _webEditor.Failed += OnWebEditorFailed;
+                _webEditor.PictureFormatRequested += OpenPictureFormat;
+                _webEditor.PictureStateChanged += OnWebPictureStateChanged;
+            }
 
             // initialize source editor
             if (GlobalEditorOptions.SupportsFeature(ContentEditorFeature.SourceEditor))
@@ -460,7 +468,13 @@ namespace OpenLiveWriter.PostEditor
         private ContextAvailabilityCommand commandFormatTagTab;
         public virtual void UpdateContextAvailability()
         {
-            if (CurrentEditingMode != EditingMode.Wysiwyg || IsEditFieldSelected)
+            if (UsingWebViewEditor && _currentEditor == _webEditor)
+            {
+                SetContextualTabs(image: _webEditor.PictureState != null, activateImage: true);
+                return;
+            }
+
+            if (CurrentEditingMode != EditingMode.Wysiwyg || !(_currentEditor is IHtmlEditorComponentContext) || IsEditFieldSelected)
             {
                 SetContextualTabs();
                 return;
@@ -492,12 +506,14 @@ namespace OpenLiveWriter.PostEditor
         }
 
         private void SetContextualTabs(bool image = false, bool table = false, bool map = false,
-                                       bool tag = false, bool video = false)
+                                       bool tag = false, bool video = false, bool activateImage = false)
         {
             // Never hide and re-show an unchanged tab during a selection refresh.
             // Removing the active tab dismisses any open Ribbon gallery.
             var visible = _makingInitialInsertion > 0 ? ContextAvailability.Active : ContextAvailability.Available;
-            commandImageContextTabGroup.ContextAvailability = image ? visible : ContextAvailability.NotAvailable;
+            commandImageContextTabGroup.ContextAvailability = image
+                ? (activateImage ? ContextAvailability.Active : visible)
+                : ContextAvailability.NotAvailable;
             commandFormatImageTab.ContextAvailability = commandImageContextTabGroup.ContextAvailability;
             commandTableContextTabGroup.ContextAvailability = table ? visible : ContextAvailability.NotAvailable;
             commandFormatTableTab.ContextAvailability = commandTableContextTabGroup.ContextAvailability;
@@ -578,6 +594,8 @@ namespace OpenLiveWriter.PostEditor
 
         private void commandInsertEmoticon_Execute(object sender, ExecuteEventHandlerArgs args)
         {
+            if (TryQueueClassicInsert(() => commandInsertEmoticon_Execute(sender, args))) return;
+
             EmoticonsGalleryCommand galleryCommand = (EmoticonsGalleryCommand)sender;
             int newSelectedIndex = args.GetInt(galleryCommand.CommandId.ToString());
             Emoticon emoticon = galleryCommand.Items[newSelectedIndex].Cookie;
@@ -694,6 +712,14 @@ namespace OpenLiveWriter.PostEditor
             _htmlEditorSidebarHost.Dispose();
 
             UnregisterEditor(_normalHtmlContentEditor);
+            if (_webEditor != null)
+            {
+                _webEditor.Failed -= OnWebEditorFailed;
+                _webEditor.PictureFormatRequested -= OpenPictureFormat;
+                _webEditor.PictureStateChanged -= OnWebPictureStateChanged;
+                UnregisterEditor(_webEditor);
+                _webEditor.Dispose();
+            }
             DisposeHtmlEditor(_normalHtmlContentEditor);
 
             if (_previewHtmlContentEditor != null)
@@ -780,6 +806,7 @@ namespace OpenLiveWriter.PostEditor
             _refreshSmartContentManager = new RefreshableContentManager(_extensionDataList, this);
 
             _fileService = editingContext.SupportingFileService;
+            _webEditor?.SetImageContext(_fileService, _imageDataList);
 
             // Reset the emoticons manager
             _emoticonsManager = new EmoticonsManager(this, this);
@@ -799,7 +826,14 @@ namespace OpenLiveWriter.PostEditor
             // There are a lot of reasons that the post might become dirty, that are not from the users, these usually fall in
             // a very short time period. This is a catch all case, because there is no way to win against find all the different way.
             // Often times, it can be a css background loading, or mshtml changing around the html.
-            TimerHelper.CallbackOnDelay(new InvokeInUIThreadDelegate(delegate () { _currentEditor.IsDirty = false; }), 50);
+            var loadedEditor = _currentEditor;
+            if (loadedEditor is BlogPostWebViewEditorControl)
+                loadedEditor.IsDirty = false;
+            else
+                TimerHelper.CallbackOnDelay(new InvokeInUIThreadDelegate(delegate ()
+                {
+                    if (_currentEditor == loadedEditor) loadedEditor.IsDirty = false;
+                }), 50);
 
             // make sure the word count is in sync with the new post that has just been loaded
             wordCountUpdate(this, EventArgs.Empty);
@@ -932,13 +966,6 @@ namespace OpenLiveWriter.PostEditor
         }
         private void _currentEditor_TitleChanged(object sender, EventArgs e)
         {
-            if (_preserveSourceFormattingForRoundTrip &&
-                !_suppressNormalEditorChangeTracking &&
-                _currentEditor == _normalHtmlContentEditor)
-            {
-                _normalEditorChangedSinceSourceLoad = true;
-            }
-
             if (TitleChanged != null)
                 TitleChanged(this, e);
         }
@@ -951,7 +978,7 @@ namespace OpenLiveWriter.PostEditor
 
             Debug.Assert(_textEditingCommandDispatcher != null, "ContentEditor was not setup correctly, an editor got focus before command were created.");
 
-            _textEditingCommandDispatcher.TitleFocusChanged();
+            _textEditingCommandDispatcher?.TitleFocusChanged();
             if (TitleFocusChanged != null)
                 TitleFocusChanged(this, e);
         }
@@ -1022,9 +1049,6 @@ namespace OpenLiveWriter.PostEditor
 
             //replace the structured content with the publish HTML.
             postContents = SmartContentWorker.PerformOperation(postContents, GetStructuredPublishHtml, false, this, true);
-
-            // remove linebreaks to prevent auto-conversion to P or BR
-            postContents = HtmlLinebreakStripper.RemoveLinebreaks(postContents);
 
             post.Contents = postContents;
             _currentEditor.IsDirty = false;
@@ -1384,6 +1408,10 @@ namespace OpenLiveWriter.PostEditor
 
         public void InsertHtml(string content, HtmlInsertionOptions options)
         {
+            if ((options & HtmlInsertionOptions.ClearUndoStack) != 0 &&
+                TryQueueClassicInsert(() => InsertHtml(content, options)))
+                return;
+
             string fixedUpHtml = content;
 
             if (!((options & HtmlInsertionOptions.ExternalContent) == HtmlInsertionOptions.ExternalContent))
@@ -1489,7 +1517,10 @@ namespace OpenLiveWriter.PostEditor
 
         public void InsertImages(string[] files, ImageInsertEntryPoint entryPoint)
         {
-            ImageInsertionManager.InsertImagesCore(_currentEditor, _fileService, _currentEditorAccount, this, files);
+            if (_currentEditor is BlogPostWebViewEditorControl web)
+                web.InsertImages(files);
+            else
+                ImageInsertionManager.InsertImagesCore(_currentEditor, _fileService, _currentEditorAccount, this, files);
         }
 
         public void InsertSmartContentFromFile(string[] files, string contentSourceID, HtmlInsertionOptions insertionOptions, object context)
@@ -1559,6 +1590,8 @@ namespace OpenLiveWriter.PostEditor
 
         public void InsertSmartContentFromTabbedDialog(string contentSourceID, int selectedTab)
         {
+            if (TryQueueClassicInsert(() => InsertSmartContentFromTabbedDialog(contentSourceID, selectedTab))) return;
+
             // Get a reference to the video plugin
             ITabbedInsertDialogContentSource contentSource =
                 (ITabbedInsertDialogContentSource)ContentSourceManager.GetContentSourceInfoById(contentSourceID).Instance;
@@ -1613,7 +1646,7 @@ namespace OpenLiveWriter.PostEditor
 
         public bool CheckSpelling()
         {
-            // check spelling
+            if (TryQueueClassicInsert(() => CommandManager.Execute(CommandId.CheckSpelling))) return false;
             return _currentEditor.CommandSource.CheckSpelling();
         }
 
@@ -1686,6 +1719,8 @@ namespace OpenLiveWriter.PostEditor
                                         : _normalHtmlContentEditor;
                     break;
                 case EditingMode.Wysiwyg:
+                    contentEditor = UsingWebViewEditor ? (IBlogPostHtmlEditor)_webEditor : _normalHtmlContentEditor;
+                    break;
                 case EditingMode.PlainText:
                     contentEditor = _normalHtmlContentEditor;
                     break;
@@ -1698,15 +1733,6 @@ namespace OpenLiveWriter.PostEditor
             if (contentEditor == null)
                 return;
 
-            bool switchingSourceToWysiwyg =
-                _currentEditor == _codeHtmlContentEditor &&
-                contentEditor == _normalHtmlContentEditor &&
-                CurrentEditingMode == EditingMode.Wysiwyg;
-            bool switchingWysiwygToSource =
-                _currentEditor == _normalHtmlContentEditor &&
-                contentEditor == _codeHtmlContentEditor &&
-                CurrentEditingMode == EditingMode.Source;
-
             // state to transfer from editor to editor (default if no existing editor)
             string htmlTitle = String.Empty;
             string htmlContents = String.Empty;
@@ -1717,6 +1743,12 @@ namespace OpenLiveWriter.PostEditor
                 //unregister from editing events
                 _currentEditor.TitleChanged -= new EventHandler(_currentEditor_TitleChanged);
                 _currentEditor.EditableRegionFocusChanged -= new EventHandler(_currentEditor_EditableRegionFocusChanged);
+
+                if (_webEditor != null && _currentEditor == _webEditor && contentEditor != _webEditor)
+                {
+                    PictureEditingManager?.SetWebViewPictureEditor(null);
+                    SetContextualTabs();
+                }
 
                 // clear selection (will eliminate editing palettes, etc tied to selection)
                 _currentEditor.EmptySelection();
@@ -1729,39 +1761,17 @@ namespace OpenLiveWriter.PostEditor
                     componentContext.AfterInitialInsertion -= new EventHandler(ContentEditor_AfterInitialInsertion);
                 }
 
-                if (switchingWysiwygToSource &&
-                    _preserveSourceFormattingForRoundTrip &&
-                    !_normalEditorChangedSinceSourceLoad)
-                {
-                    htmlTitle = _sourceRoundTripTitle;
-                    htmlContents = _sourceRoundTripHtml;
-                }
-                else
-                {
-                    htmlTitle = _currentEditor.GetEditedTitleHtml();
-                    htmlContents = Body;
-
-                    if (switchingSourceToWysiwyg)
-                    {
-                        _sourceRoundTripTitle = htmlTitle;
-                        _sourceRoundTripHtml = htmlContents;
-                        _preserveSourceFormattingForRoundTrip = true;
-                        _normalEditorChangedSinceSourceLoad = false;
-                    }
-                    else if (switchingWysiwygToSource)
-                    {
-                        _preserveSourceFormattingForRoundTrip = false;
-                    }
-
-                    //refresh smart content HTML (deal with the case where user edits the content directly in the source editor)
-                    htmlContents = SmartContentWorker.PerformOperation(htmlContents, GetStructuredEditorHtml, true, this, true);
-                }
+                htmlTitle = _currentEditor.GetEditedTitleHtml();
+                htmlContents = SmartContentWorker.PerformOperation(Body, GetStructuredEditorHtml, true, this, true);
                 isDirty = _currentEditor.IsDirty;
                 _currentEditor.EditorControl.Visible = false;
             }
 
             // set current editor
             _currentEditor = contentEditor;
+
+            if (_webEditor != null && _currentEditor == _webEditor)
+                PictureEditingManager?.SetWebViewPictureEditor(_webEditor);
 
             //register for editing events
             _currentEditor.TitleChanged += new EventHandler(_currentEditor_TitleChanged);
@@ -1778,27 +1788,12 @@ namespace OpenLiveWriter.PostEditor
             _currentEditor.EditorControl.Visible = true;
             _currentEditor.EditorControl.BringToFront();
 
-            _suppressNormalEditorChangeTracking = switchingSourceToWysiwyg;
-            try
-            {
-                LoadEditorHtml(htmlTitle, htmlContents, _currentEditorAccount.HomepageBaseUrl, true);
-
-                _currentEditor.IsDirty = isDirty;
-            }
-            finally
-            {
-                _suppressNormalEditorChangeTracking = false;
-            }
+            LoadEditorHtml(htmlTitle, htmlContents, _currentEditorAccount.HomepageBaseUrl, true);
+            _currentEditor.IsDirty = isDirty;
 
             // set the focus in the editor
             _currentEditor.Focus();
         }
-
-        private bool _preserveSourceFormattingForRoundTrip;
-        private bool _normalEditorChangedSinceSourceLoad;
-        private bool _suppressNormalEditorChangeTracking;
-        private string _sourceRoundTripTitle;
-        private string _sourceRoundTripHtml;
 
         private int _makingInitialInsertion = 0;
         private void ContentEditor_AfterInitialInsertion(object sender, EventArgs e)
@@ -1852,7 +1847,7 @@ namespace OpenLiveWriter.PostEditor
 
         protected bool InSourceOrWysiwygModeAndEditFieldIsNotSelected()
         {
-            return (CurrentEditingMode == EditingMode.Source || CurrentEditingMode == EditingMode.Wysiwyg) && EditFieldNotSelected;
+            return CanInsertInWebViewBody || (SupportsLegacyInsertCommands && EditFieldNotSelected);
         }
 
         protected virtual void ContentEditor_SelectionChanged(object sender, EventArgs e)
@@ -1860,7 +1855,7 @@ namespace OpenLiveWriter.PostEditor
             // Update the set of commands available based on edit field selection
             bool editFieldNotSelected = EditFieldNotSelected;
 
-            if (CurrentEditingMode == EditingMode.Wysiwyg)
+            if (CurrentEditingMode == EditingMode.Wysiwyg && !UsingWebViewEditor)
             {
 
                 if (editFieldNotSelected)
@@ -1877,16 +1872,16 @@ namespace OpenLiveWriter.PostEditor
 
             bool inSourceOrWysiwygModeAndEditFieldNotSelected = InSourceOrWysiwygModeAndEditFieldIsNotSelected();
 
-            commandInsertPicture.Enabled = inSourceOrWysiwygModeAndEditFieldNotSelected;
+            commandInsertPicture.Enabled = UsingWebViewEditor || inSourceOrWysiwygModeAndEditFieldNotSelected;
             commandInsertEmoticon.Enabled = inSourceOrWysiwygModeAndEditFieldNotSelected;
             commandInsertTable.Enabled = inSourceOrWysiwygModeAndEditFieldNotSelected;
             commandInsertMap.Enabled = _mapsFeatureEnabled && inSourceOrWysiwygModeAndEditFieldNotSelected;
-            commandInsertTable.Enabled = inSourceOrWysiwygModeAndEditFieldNotSelected;
+            commandInsertTable2.Enabled = inSourceOrWysiwygModeAndEditFieldNotSelected;
             commandInsertTags.Enabled = _tagProvidersFeatureEnabled && inSourceOrWysiwygModeAndEditFieldNotSelected;
-            commandInsertVideoFromFile.Enabled = _videoProvidersFeatureEnabled && inSourceOrWysiwygModeAndEditFieldNotSelected;
-            commandInsertVideoFromService.Enabled = _videoProvidersFeatureEnabled && inSourceOrWysiwygModeAndEditFieldNotSelected;
-            commandInsertVideoFromWeb.Enabled = _videoProvidersFeatureEnabled && inSourceOrWysiwygModeAndEditFieldNotSelected;
-            commandInsertHorizontalLine.Enabled = editFieldNotSelected;
+            commandInsertVideoFromFile.Enabled = _videoProvidersFeatureEnabled && (UsingWebViewEditor || inSourceOrWysiwygModeAndEditFieldNotSelected);
+            commandInsertVideoFromService.Enabled = _videoProvidersFeatureEnabled && (UsingWebViewEditor || inSourceOrWysiwygModeAndEditFieldNotSelected);
+            commandInsertVideoFromWeb.Enabled = _videoProvidersFeatureEnabled && (UsingWebViewEditor || inSourceOrWysiwygModeAndEditFieldNotSelected);
+            commandInsertHorizontalLine.Enabled = UsingWebViewEditor ? CanInsertInWebViewBody : editFieldNotSelected;
             commandInsertClearBreak.Enabled = inSourceOrWysiwygModeAndEditFieldNotSelected;
 
             BlogPostEditingManager editingManager = _editingContext as BlogPostEditingManager;
@@ -1898,14 +1893,6 @@ namespace OpenLiveWriter.PostEditor
 
         void editor_IsDirtyEvent(object sender, EventArgs e)
         {
-            if (_preserveSourceFormattingForRoundTrip &&
-                !_suppressNormalEditorChangeTracking &&
-                _currentEditor == _normalHtmlContentEditor &&
-                CurrentEditingMode == EditingMode.Wysiwyg)
-            {
-                _normalEditorChangedSinceSourceLoad = true;
-            }
-
             if (WordCountSettings.EnableRealTimeWordCount)
             {
                 wordCountTimer.Stop();
@@ -2089,6 +2076,8 @@ namespace OpenLiveWriter.PostEditor
 
         private void ChangeEditor(EditingMode mode, bool editMode)
         {
+            if (mode != EditingMode.Wysiwyg) _classicInsertAfterLoad = null;
+
             // Clean up any items that are associated with this editing mode.
             DisposeItemsOnEditorChange();
 
@@ -2142,6 +2131,7 @@ namespace OpenLiveWriter.PostEditor
 
         private void htmlEditor_DocumentComplete(object source, EventArgs evt)
         {
+            if (_currentEditor != _normalHtmlContentEditor) return;
             //when the document is loaded, scan it for any uninitialized images that need to be loaded
             //This lets images that are added via "blog this" or the source editor automatically have the
             //default settings applied
@@ -2175,6 +2165,17 @@ namespace OpenLiveWriter.PostEditor
             // Note: In case of mail, this path is executed before mail's CNote::OnDocumentReady is run, which
             // reset the focus to 'To' line for a new compose note.
             _currentEditor.FocusBody();
+            Action classicInsert = _classicInsertAfterLoad;
+            _classicInsertAfterLoad = null;
+            if (classicInsert != null)
+                _normalHtmlContentEditor.EditorControl.BeginInvoke(new Action(() =>
+                {
+                    if (_disposed || _currentEditor != _normalHtmlContentEditor ||
+                        CurrentEditingMode != EditingMode.Wysiwyg || !_normalHtmlContentEditor.DocumentIsReady)
+                        return;
+                    _normalHtmlContentEditor.ChangeSelection(SelectionPosition.BodyEnd);
+                    classicInsert();
+                }));
 
             // Invalidate emoticons, this causes the gallery to be loaded if it is not loaded already
             // Delay this via message queue so we don't block this code path while loading.
@@ -2263,6 +2264,7 @@ namespace OpenLiveWriter.PostEditor
 
         private void _normalHtmlContentEditor_SelectedImageResized(Size newImgElementSize, Size originalImgElementSize, bool preserveRatio, IHTMLImgElement image)
         {
+            if (_currentEditor != _normalHtmlContentEditor) return;
             Size newBorderlessImageSize;
             ImagePropertiesInfo imageInfo = ImageEditingPropertyHandler.GetImagePropertiesInfo(image, this); ;
 
@@ -2377,7 +2379,7 @@ namespace OpenLiveWriter.PostEditor
             {
                 if (_pictureEditingManager == null)
                 {
-                    ImagePropertiesSidebarHostControl imageSidebarHost = _htmlEditorSidebarHost.GetSidebarControlOfType(typeof(ImagePropertiesSidebarHostControl)) as ImagePropertiesSidebarHostControl;
+                    ImagePropertiesSidebarHostControl imageSidebarHost = _htmlEditorSidebarHost.GetOrCreateRegisteredSidebar(typeof(ImagePropertiesSidebar)) as ImagePropertiesSidebarHostControl;
                     if (imageSidebarHost != null && imageSidebarHost.PictureEditingManager != null)
                         _pictureEditingManager = imageSidebarHost.PictureEditingManager;
                     else
@@ -2400,6 +2402,8 @@ namespace OpenLiveWriter.PostEditor
 
             commandInsertHorizontalLine.Enabled = fullyEditableActive;
             commandInsertClearBreak.Enabled = fullyEditableActive;
+            if (UsingWebViewEditor)
+                ContentEditor_SelectionChanged(this, EventArgs.Empty);
         }
 
         protected delegate void FixCommendsDelegate(bool fullyEditableActive);
@@ -2429,28 +2433,30 @@ namespace OpenLiveWriter.PostEditor
             commandViewPlainText.Latched = CurrentEditingMode == EditingMode.PlainText;
 
             // disable sidebar for web preview mode
-            commandViewSidebar.Enabled = commandViewNormal.Latched || commandViewCode.Latched;
+            commandViewSidebar.Enabled = SupportsLegacyInsertCommands;
 
             //disable insert commands if editor is in read-only mode
-            bool allowInsertCommands = (CurrentEditingMode == EditingMode.Source || CurrentEditingMode == EditingMode.Wysiwyg);
+            bool allowInsertCommands = SupportsLegacyInsertCommands || CanInsertInWebViewBody;
+            if (UsingWebViewEditor)
+                commandInsertHorizontalLine.Enabled = commandInsertClearBreak.Enabled = CanInsertInWebViewBody;
 
             // Enable/disable all built in plugins
             commandInsertTable.Enabled = allowInsertCommands;
             commandInsertTable2.Enabled = allowInsertCommands;
-            commandInsertPicture.Enabled = allowInsertCommands;
+            commandInsertPicture.Enabled = UsingWebViewEditor || allowInsertCommands;
 #if SUPPORT_FILES
             commandInsertFile.Enabled = allowInsertCommands;
 #endif
             CommandManager.Get(CommandId.TableMenu).Enabled = allowInsertCommands;
-            commandInsertTags.Enabled = allowInsertCommands;
-            commandInsertMap.Enabled = allowInsertCommands;
+            commandInsertTags.Enabled = _tagProvidersFeatureEnabled && allowInsertCommands;
+            commandInsertMap.Enabled = _mapsFeatureEnabled && allowInsertCommands;
             commandInsertEmoticon.Enabled = allowInsertCommands;
-            commandInsertVideoFromFile.Enabled = allowInsertCommands;
-            commandInsertVideoFromService.Enabled = allowInsertCommands;
-            commandInsertVideoFromWeb.Enabled = allowInsertCommands;
+            commandInsertVideoFromFile.Enabled = _videoProvidersFeatureEnabled && allowInsertCommands;
+            commandInsertVideoFromService.Enabled = _videoProvidersFeatureEnabled && allowInsertCommands;
+            commandInsertVideoFromWeb.Enabled = _videoProvidersFeatureEnabled && allowInsertCommands;
 
             // Toggle the drop handlers for plain text mode
-            ((ExtendedHtmlEditorMashallingHandler)_normalHtmlContentEditor.DataFormatHandlerFactory).IsPlainTextOnly = !allowInsertCommands;
+            ((ExtendedHtmlEditorMashallingHandler)_normalHtmlContentEditor.DataFormatHandlerFactory).IsPlainTextOnly = !SupportsLegacyInsertCommands;
 
         }
 
@@ -2825,6 +2831,7 @@ namespace OpenLiveWriter.PostEditor
         IExtensionData[] IContentSourceSite.UpdateContent(IExtensionData[] extensionDataListOrginal)
         {
             IExtensionData[] extensionDataList = (IExtensionData[])extensionDataListOrginal.Clone();
+            if (_currentEditor is BlogPostWebViewEditorControl) return extensionDataList;
             // Find all the smart content in the list, and tell them to update.
             IHTMLElement2 postBodyElement = (IHTMLElement2)_normalHtmlContentEditor.PostBodyElement;
             if (postBodyElement != null)
@@ -2925,6 +2932,59 @@ namespace OpenLiveWriter.PostEditor
         protected HtmlEditorSidebarHost _htmlEditorSidebarHost;
         private BlogPostHtmlSourceEditorControl _codeHtmlContentEditor;
         private BlogPostWebViewPreviewEditorControl _previewHtmlContentEditor;
+        private readonly BlogPostWebViewEditorControl _webEditor;
+        private bool _webEditorFailed;
+        private bool _classicForPictures;
+
+        private Action _classicInsertAfterLoad;
+
+        internal bool TryQueueClassicInsert(Action insert)
+        {
+            if (!UsingWebViewEditor || _currentEditor != _webEditor) return false;
+
+            _classicInsertAfterLoad = insert;
+            UseClassicEditorForCommand();
+            return true;
+        }
+
+        protected void UseClassicEditorForCommand()
+        {
+            if (!UsingWebViewEditor || _currentEditor != _webEditor) return;
+            _classicForPictures = true;
+            ChangeToWysiwygMode();
+        }
+
+        private void OnWebPictureStateChanged(object sender, EventArgs e)
+        {
+            if (_disposed || _currentEditor != _webEditor || !UsingWebViewEditor) return;
+            PictureEditingManager?.SetWebViewPictureEditor(_webEditor);
+            UpdateContextAvailability();
+        }
+
+        private void OpenPictureFormat(string src, int occurrence)
+        {
+            if (_disposed || _currentEditor != _webEditor || !UsingWebViewEditor) return;
+            // Only this window switches. SetCurrentEditor transfers the current title,
+            // HTML, and unsaved state through the same path as the view tabs.
+            _classicForPictures = true;
+            _normalHtmlContentEditor.RequestPictureSelection(src, occurrence);
+            ChangeToWysiwygMode();
+        }
+
+        protected bool UsingWebViewEditor => CurrentEditingMode == EditingMode.Wysiwyg && _webEditor != null && !_webEditorFailed && !_classicForPictures;
+        protected bool CanInsertInWebViewBody => UsingWebViewEditor && _currentEditor == _webEditor && _webEditor.FullyEditableRegionActive;
+        protected bool SupportsLegacyInsertCommands => CurrentEditingMode == EditingMode.Source ||
+            (CurrentEditingMode == EditingMode.Wysiwyg && !UsingWebViewEditor);
+
+        private void OnWebEditorFailed(object sender, EventArgs e)
+        {
+            _webEditorFailed = true;
+            if (_classicForPictures) return;
+            if (_currentEditor == _webEditor)
+                ChangeToWysiwygMode();
+            MessageBox.Show(Res.Get(StringId.WebView2EditorFallback), Application.ProductName,
+                MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
 
         List<IDisposable> _itemsToDisposeOnEditorClose = new List<IDisposable>();
 

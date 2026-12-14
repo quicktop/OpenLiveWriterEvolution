@@ -320,6 +320,11 @@ namespace OpenLiveWriter.PostEditor.PostHtmlEditing
                     HTMLCaret.Show(1);
             }
 
+            // MSHTML rewrites CSS, whitespace and table structure while loading. Compare
+            // the live body with its initial DOM, even across title edits and Preview.
+            if (Editable && DocumentIsReady && _bodyBehavior != null && BodyBehavior.ElementBehaviorAttached)
+                _initialBodyDom = GetEditedHtmlFast();
+
             //fire the title changed event
             OnTitleChanged(e);
 
@@ -340,6 +345,16 @@ namespace OpenLiveWriter.PostEditor.PostHtmlEditing
                 // Fix bug 449174: IME doesn't work in the body of the post until focus leaves and comes back.
                 ((IHtmlEditorComponentContext)this).MainFrameWindow.BeginInvoke(new ThreadStart(FixIMEBug), null);
             }
+
+            // Run after deferred caret/IME positioning so it cannot deselect the picture.
+            var picture = _pictureForCurrentDocument;
+            if (picture != null)
+                MshtmlEditor.BeginInvoke(new Action(() =>
+                {
+                    if (MshtmlEditor.IsDisposed || _pictureForCurrentDocument != picture) return;
+                    _pictureForCurrentDocument = null;
+                    picture();
+                }));
 
             // We may want to show the link navigation tooltip for images.
             if (LinkNavigator != null)
@@ -390,6 +405,51 @@ namespace OpenLiveWriter.PostEditor.PostHtmlEditing
 
                 }
             }
+        }
+
+        private Action _requestedPicture;
+        private Action _pictureForCurrentDocument;
+
+        internal void RequestPictureSelection(string src, int occurrence)
+        {
+            _requestedPicture = () =>
+            {
+                if (!MshtmlEditor.Visible || !DocumentIsReady || !(PostBodyElement is IHTMLElement2 body)) return;
+                try
+                {
+                    var image = FindPicture(body, src, occurrence);
+                    if (image == null) return;
+                    FocusBody();
+                    image.scrollIntoView(true);
+                    SelectImage(image);
+                    CommandManager.Execute(CommandId.ActivateContextualTab);
+                }
+                catch (System.Runtime.InteropServices.COMException ex)
+                {
+                    // If MSHTML replaced the element during loading, allow manual selection.
+                    Trace.WriteLine(ex);
+                }
+            };
+        }
+
+        internal static IHTMLElement FindPicture(IHTMLElement2 body, string src, int occurrence)
+        {
+            foreach (IHTMLElement image in body.getElementsByTagName("img"))
+            {
+                var candidate = image.getAttribute("src", 2) as string;
+                if (MatchesPictureSource(src, candidate) && occurrence-- == 0)
+                    return image;
+            }
+            return null;
+        }
+
+        private static bool MatchesPictureSource(string requested, string candidate)
+        {
+            if (String.Equals(requested, candidate, StringComparison.Ordinal)) return true;
+            Uri left, right;
+            return Uri.TryCreate(requested, UriKind.Absolute, out left) &&
+                Uri.TryCreate(candidate, UriKind.Absolute, out right) && left.Equals(right) &&
+                left.Fragment == right.Fragment;
         }
 
         private void FixIMEBug()
@@ -1175,6 +1235,8 @@ namespace OpenLiveWriter.PostEditor.PostHtmlEditing
         {
             if (_bodyBehavior != null && BodyBehavior.ElementBehaviorAttached)
             {
+                if (_initialBodyDom != null && _initialBodyDom == GetEditedHtmlFast())
+                    return _lastSetBodyHtml;
                 string editedHtml = BodyBehavior.GetEditedHtml(preferWellFormed, true);
                 editedHtml = HTMLTrimmer.Trim(editedHtml, true);
                 editedHtml = preserver.RestorePreserved(editedHtml);
@@ -1298,6 +1360,10 @@ namespace OpenLiveWriter.PostEditor.PostHtmlEditing
             // Deterministically dispose any automatically created behaviors.
             _elementBehaviorManager.DisposeCreatedBehaviors();
 
+            _pictureForCurrentDocument = _requestedPicture;
+            _requestedPicture = null;
+            _initialBodyDom = null;
+            _lastSetBodyHtml = blogPostBody;
             if (TidyWhitespace && Editable)
             {
                 blogPostBody = HTMLTrimmer.Trim(blogPostBody, true);
@@ -1316,7 +1382,6 @@ namespace OpenLiveWriter.PostEditor.PostHtmlEditing
             //Hack: cache the title and body HTML to avoid returning a bogus value
             //GetEdited[Html|TitleHtml] is called before the document behaviors are attached.
             _lastSetTitle = title;
-            _lastSetBodyHtml = blogPostBody;
 
             preserver.Reset();
             blogPostBody = preserver.ScanAndPreserve(blogPostBody);
@@ -2444,6 +2509,7 @@ namespace OpenLiveWriter.PostEditor.PostHtmlEditing
         private PostTitleEditingElementBehavior _titleBehavior;
         private PostBodyEditingElementBehavior _bodyBehavior;
         private string _lastSetTitle = "";
+        private string _initialBodyDom;
         private string _lastSetBodyHtml = "";
 
         public abstract class TemplateStrategy

@@ -30,6 +30,9 @@ namespace OpenLiveWriter.PostEditor
         private CheckBox checkBoxSmartQuotes;
         private CheckBox checkBoxSpecialChars;
         private CheckBox checkBoxEmoticons;
+        private CheckBox checkBoxUseWebView2Editor;
+        private Label labelWebView2EditorDescription;
+        private bool _savedUseWebView2Editor;
 
         public EditingPreferencesPanel()
         {
@@ -44,6 +47,8 @@ namespace OpenLiveWriter.PostEditor
                 checkBoxSmartQuotes.Text = Res.Get(StringId.AutoreplaceSmartQuotes);
                 checkBoxSpecialChars.Text = Res.Get(StringId.AutoreplaceOtherChars);
                 checkBoxEmoticons.Text = Res.Get(StringId.AutoreplaceEmoticons);
+                checkBoxUseWebView2Editor.Text = Res.Get(StringId.EditingUseWebView2Editor);
+                labelWebView2EditorDescription.Text = Res.Get(StringId.EditingWebView2EditorDescription);
             }
 
             PanelBitmap = ResourceHelper.LoadAssemblyResourceBitmap("Configuration.Settings.Images.EditingPanelBitmap.png");
@@ -62,6 +67,10 @@ namespace OpenLiveWriter.PostEditor
 
             checkBoxEmoticons.Checked = _autoReplacePreferences.EnableEmoticonsReplacement;
             checkBoxEmoticons.CheckedChanged += new EventHandler(checkBoxEmoticons_CheckedChanged);
+
+            _savedUseWebView2Editor = PostEditorSettings.UseWebView2Editor;
+            checkBoxUseWebView2Editor.Checked = _savedUseWebView2Editor;
+            checkBoxUseWebView2Editor.CheckedChanged += (sender, e) => OnModified(EventArgs.Empty);
         }
 
         private bool _layedOut = false;
@@ -80,6 +89,12 @@ namespace OpenLiveWriter.PostEditor
         {
             if (_autoReplacePreferences.IsModified())
                 _autoReplacePreferences.Save();
+
+            if (checkBoxUseWebView2Editor.Checked != _savedUseWebView2Editor)
+            {
+                PostEditorSettings.UseWebView2Editor = checkBoxUseWebView2Editor.Checked;
+                _savedUseWebView2Editor = checkBoxUseWebView2Editor.Checked;
+            }
         }
 
         void checkBoxTypographic_CheckedChanged(object sender, EventArgs e)
@@ -134,6 +149,8 @@ namespace OpenLiveWriter.PostEditor
             this.checkBoxSmartQuotes = new System.Windows.Forms.CheckBox();
             this.checkBoxTypographic = new System.Windows.Forms.CheckBox();
             this.checkBoxEmoticons = new System.Windows.Forms.CheckBox();
+            this.checkBoxUseWebView2Editor = new System.Windows.Forms.CheckBox();
+            this.labelWebView2EditorDescription = new System.Windows.Forms.Label();
             this.groupBoxEditing.SuspendLayout();
             this.SuspendLayout();
             //
@@ -143,10 +160,12 @@ namespace OpenLiveWriter.PostEditor
             this.groupBoxEditing.Controls.Add(this.checkBoxSmartQuotes);
             this.groupBoxEditing.Controls.Add(this.checkBoxTypographic);
             this.groupBoxEditing.Controls.Add(this.checkBoxEmoticons);
+            this.groupBoxEditing.Controls.Add(this.checkBoxUseWebView2Editor);
+            this.groupBoxEditing.Controls.Add(this.labelWebView2EditorDescription);
             this.groupBoxEditing.FlatStyle = System.Windows.Forms.FlatStyle.System;
             this.groupBoxEditing.Location = new System.Drawing.Point(8, 32);
             this.groupBoxEditing.Name = "groupBoxEditing";
-            this.groupBoxEditing.Size = new System.Drawing.Size(345, 179);
+            this.groupBoxEditing.Size = new System.Drawing.Size(345, 213);
             this.groupBoxEditing.TabIndex = 0;
             this.groupBoxEditing.TabStop = false;
             this.groupBoxEditing.Text = "Editing";
@@ -162,6 +181,28 @@ namespace OpenLiveWriter.PostEditor
             this.checkBoxEmoticons.Text = "Replace text emoticons with emoticon graphics";
             this.checkBoxEmoticons.TextAlign = System.Drawing.ContentAlignment.TopLeft;
             this.checkBoxEmoticons.UseVisualStyleBackColor = true;
+            //
+            // checkBoxUseWebView2Editor
+            //
+            this.checkBoxUseWebView2Editor.CheckAlign = System.Drawing.ContentAlignment.TopLeft;
+            this.checkBoxUseWebView2Editor.FlatStyle = System.Windows.Forms.FlatStyle.System;
+            this.checkBoxUseWebView2Editor.Location = new System.Drawing.Point(16, 125);
+            this.checkBoxUseWebView2Editor.Name = "checkBoxUseWebView2Editor";
+            this.checkBoxUseWebView2Editor.Size = new System.Drawing.Size(312, 18);
+            this.checkBoxUseWebView2Editor.TabIndex = 9;
+            this.checkBoxUseWebView2Editor.Text = "Use WebView2 editor (experimental)";
+            this.checkBoxUseWebView2Editor.TextAlign = System.Drawing.ContentAlignment.TopLeft;
+            this.checkBoxUseWebView2Editor.UseVisualStyleBackColor = true;
+            //
+            // labelWebView2EditorDescription
+            //
+            this.labelWebView2EditorDescription.FlatStyle = System.Windows.Forms.FlatStyle.System;
+            this.labelWebView2EditorDescription.Location = new System.Drawing.Point(32, 151);
+            this.labelWebView2EditorDescription.Name = "labelWebView2EditorDescription";
+            this.labelWebView2EditorDescription.Size = new System.Drawing.Size(296, 50);
+            this.labelWebView2EditorDescription.TabIndex = 10;
+            this.labelWebView2EditorDescription.Text = "Applies when you open a new editor window. Supports basic text editing only, with limited Ribbon and image support.";
+            this.labelWebView2EditorDescription.UseMnemonic = false;
             //
             // checkBoxSpecialChars
             //

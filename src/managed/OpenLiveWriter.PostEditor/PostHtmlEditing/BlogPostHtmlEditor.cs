@@ -51,7 +51,7 @@ namespace OpenLiveWriter.PostEditor.PostHtmlEditing
         private Command commandViewUseStyles;
 
         private BlogPostHtmlEditor(IMainFrameWindow mainFrameWindow, Panel panelEditorContainer, IBlogPostEditingSite postEditingSite)
-            : base(mainFrameWindow, panelEditorContainer, postEditingSite, new BlogPostHtmlEditorControl.BlogPostHtmlEditorSecurityManager(), new BlogPostTemplateStrategy(), MshtmlOptions.DEFAULT_DLCTL)
+            : base(mainFrameWindow, panelEditorContainer, postEditingSite, new BlogPostHtmlEditorControl.BlogPostHtmlEditorSecurityManager(), new BlogPostTemplateStrategy(), MshtmlOptions.DEFAULT_DLCTL, PostEditorSettings.UseWebView2Editor)
         {
             _editorContainer = panelEditorContainer;
             //InitializeCommandBar(commandBarDefinition);
@@ -115,6 +115,7 @@ namespace OpenLiveWriter.PostEditor.PostHtmlEditing
 
         void BlogPostHtmlEditor_FixCommandEvent(bool fullyEditableActive)
         {
+            if (UsingWebViewEditor) commandSemanticHtml.Enabled = fullyEditableActive;
             commandInsertExtendedEntry.Enabled = SupportsExtendedEntries && fullyEditableActive;
         }
 
@@ -135,6 +136,7 @@ namespace OpenLiveWriter.PostEditor.PostHtmlEditing
                 return;
             }
 
+            _postEditorFooter.ShowWebViewEditor(UsingWebViewEditor);
             if (CurrentEditingMode == EditingMode.Wysiwyg)
                 _postEditorFooter.SelectTab(0);
             else if (CurrentEditingMode == EditingMode.Preview)
@@ -438,16 +440,16 @@ namespace OpenLiveWriter.PostEditor.PostHtmlEditing
         {
             base.ManageCommandsForEditingMode();
 
-            bool allowInsertCommands = (CurrentEditingMode == EditingMode.Source || CurrentEditingMode == EditingMode.Wysiwyg);
+            bool allowInsertCommands = SupportsLegacyInsertCommands;
 
             // Enable/disable heading styles
-            commandSemanticHtml.Enabled = allowInsertCommands;
+            commandSemanticHtml.Enabled = allowInsertCommands || (UsingWebViewEditor && FullyEditableRegionActive);
 
             // Enable/disable 3rd party plugins
-            commandInsertablePlugins.Enabled = allowInsertCommands;
+            commandInsertablePlugins.Enabled = allowInsertCommands || CanInsertInWebViewBody;
 
             // Enable/disable inserting web images
-            commandInsertWebImage.Enabled = allowInsertCommands;
+            commandInsertWebImage.Enabled = UsingWebViewEditor || allowInsertCommands;
 
             _commandClosePreview.Enabled = CurrentEditingMode == EditingMode.Preview;
         }
@@ -488,7 +490,7 @@ namespace OpenLiveWriter.PostEditor.PostHtmlEditing
         {
             // For managing Writer-specific commands
             commandInsertablePlugins.Enabled = InSourceOrWysiwygModeAndEditFieldIsNotSelected();
-            commandInsertWebImage.Enabled = InSourceOrWysiwygModeAndEditFieldIsNotSelected();
+            commandInsertWebImage.Enabled = UsingWebViewEditor || InSourceOrWysiwygModeAndEditFieldIsNotSelected();
 
             base.ContentEditor_SelectionChanged(sender, e);
         }
@@ -506,7 +508,7 @@ namespace OpenLiveWriter.PostEditor.PostHtmlEditing
         void UpdateExtendedEntryStatus()
         {
             //toggle commands based on the new blog's capabilities
-            commandInsertExtendedEntry.Enabled = SupportsExtendedEntries;
+            commandInsertExtendedEntry.Enabled = (SupportsLegacyInsertCommands || CanInsertInWebViewBody) && SupportsExtendedEntries;
             /*
             CT: Bug 607202 - just disable this command so we're consistent with the toolbar, which also just disables.
             if (commandInsertExtendedEntry.On != SupportsExtendedEntries)

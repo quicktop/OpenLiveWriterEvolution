@@ -571,6 +571,37 @@
     <Compile Include="PostHtmlEditing\BlogPostHtmlSourceEditorControl.cs">
       <SubType>UserControl</SubType>
     </Compile>
+    <Compile Include="PostHtmlEditing\WebViewEditorBase.cs" />
+    <EmbeddedResource Include="PostHtmlEditing\WriterFidelity.js">
+      <LogicalName>WriterFidelity.js</LogicalName>
+    </EmbeddedResource>
+    <Compile Include="PostHtmlEditing\WebViewFormatting.cs" />
+    <EmbeddedResource Include="PostHtmlEditing\WriterFormatting.js">
+      <LogicalName>WriterFormatting.js</LogicalName>
+    </EmbeddedResource>
+    <Compile Include="PostHtmlEditing\WebViewLinks.cs" />
+    <EmbeddedResource Include="PostHtmlEditing\WriterLinks.js">
+      <LogicalName>WriterLinks.js</LogicalName>
+    </EmbeddedResource>
+    <Compile Include="PostHtmlEditing\WebViewHome.cs" />
+    <Compile Include="PostHtmlEditing\WebViewPictureCommands.cs" />
+    <EmbeddedResource Include="PostHtmlEditing\WriterPicture.js">
+      <LogicalName>WriterPicture.js</LogicalName>
+    </EmbeddedResource>
+    <Compile Include="PostHtmlEditing\WebViewInsert.cs" />
+    <EmbeddedResource Include="PostHtmlEditing\WriterInsert.js">
+      <LogicalName>WriterInsert.js</LogicalName>
+    </EmbeddedResource>
+    <Compile Include="PostHtmlEditing\WebViewPictureState.cs" />
+    <EmbeddedResource Include="PostHtmlEditing\WriterHome.js">
+      <LogicalName>WriterHome.js</LogicalName>
+    </EmbeddedResource>
+    <Compile Include="PostHtmlEditing\BlogPostWebViewEditorControl.cs" />
+    <Compile Include="PostHtmlEditing\WebViewEditorImages.cs" />
+    <Compile Include="PostHtmlEditing\SourceLayout.cs" />
+    <EmbeddedResource Include="PostHtmlEditing\WriterEditor.html">
+      <LogicalName>WriterEditor.html</LogicalName>
+    </EmbeddedResource>
     <Compile Include="PostHtmlEditing\BlogPostWebViewPreviewEditorControl.cs">
       <SubType>UserControl</SubType>
     </Compile>

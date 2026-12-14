@@ -20,6 +20,13 @@ namespace OpenLiveWriter.PostEditor
 
     public class PostEditorSettings
     {
+        public static bool UseWebView2Editor
+        {
+            get { return SettingsKey.GetBoolean(USE_WEBVIEW2_EDITOR, false); }
+            set { SettingsKey.SetBoolean(USE_WEBVIEW2_EDITOR, value); }
+        }
+        private const string USE_WEBVIEW2_EDITOR = "UseWebView2Editor";
+
         public static bool FormatHTML
         {
             get { return SettingsKey.GetBoolean(FORMAT_HTML, true); }

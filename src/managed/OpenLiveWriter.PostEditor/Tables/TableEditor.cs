@@ -12,6 +12,7 @@ using OpenLiveWriter.CoreServices;
 using OpenLiveWriter.Controls;
 using OpenLiveWriter.HtmlEditor;
 using OpenLiveWriter.Mshtml;
+using OpenLiveWriter.PostEditor.PostHtmlEditing;
 using mshtml;
 
 namespace OpenLiveWriter.PostEditor.Tables
@@ -110,7 +111,10 @@ namespace OpenLiveWriter.PostEditor.Tables
             using (insertionNotification)
             {
                 // insert the table
-                htmlEditor.InsertHtml(tableHtml.ToString(), false);
+                if (htmlEditor is BlogPostWebViewEditorControl webEditor)
+                    webEditor.InsertTableHtml(tableHtml.ToString());
+                else
+                    htmlEditor.InsertHtml(tableHtml.ToString(), false);
 
                 // select the first cell for editing if we have an mshtml selection
                 if (insertingIntoMshtml)

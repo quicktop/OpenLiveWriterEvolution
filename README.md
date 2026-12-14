@@ -4,6 +4,17 @@ This is a community-driven fork of Open Live Writer, focused on modern WordPress
 
 ---
 
+## Experimental WebView2 editing in 0.3.13.0
+
+The classic MSHTML editor remains the default. In **Options → Editing**, enable **Use WebView2 editor (experimental)** and open a new editor window. The status bar shows **WebView2** during visual editing. If the runtime cannot start, Writer switches that window back to the classic editor.
+
+Test on a draft copy first. Changes are cumulative. Use 0.3.13.0 for the latest fixes.
+
+- **0.3.10 Home** supports the clipboard, fonts, colors, paragraphs, lists, HTML styles, links, Find and Word Count. Click a style to apply it. Spell checking switches to the classic editor. If a pre-publish spelling check triggers this switch, publish again after the check finishes.
+- **0.3.11 Insert** supports pictures, tables, horizontal rules, clear breaks and Read More. Video, maps, tags, emoticons and plugins that need the classic editor switch this window to classic mode and insert at the end of the post.
+- **0.3.12 Picture Format** lets you adjust dimensions, aspect lock, alignment, margins, links and alt text. Use the advanced tools next to a picture to switch to the classic editor for rotation, cropping, filters and watermarks. Some tools require an embedded picture.
+- **0.3.13 Source** keeps the original tags, attributes, comments, line endings and indentation of unchanged blocks when possible. If the result would change the edited content, Writer uses Chromium's HTML. Source view offers optional word wrap. Viewing source alone preserves the original markup.
+
 ## What's Different from Open Live Writer
 
 Open Live Writer Evolution diverges from the upstream [Open Live Writer](https://github.com/OpenLiveWriter/OpenLiveWriter) project in several important ways, all aimed at making the editor usable with modern WordPress sites and contemporary web themes.
