@@ -1,0 +1,25 @@
+{
+  "name": "open-live-writer-editor-lab",
+  "version": "0.3.16",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc --noEmit && node build.mjs",
+    "test": "node --experimental-strip-types --test model.test.mjs"
+  },
+  "dependencies": {
+    "parse5": "8.1.1",
+    "prosemirror-commands": "1.7.1",
+    "prosemirror-history": "1.5.0",
+    "prosemirror-keymap": "1.2.3",
+    "prosemirror-model": "1.25.13",
+    "prosemirror-state": "1.4.4",
+    "prosemirror-view": "1.44.4"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "jsdom": "26.1.0",
+    "typescript": "5.9.3"
+  },
+  "engines": { "node": ">=22.18" }
+}

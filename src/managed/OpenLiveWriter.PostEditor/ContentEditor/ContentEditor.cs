@@ -49,7 +49,7 @@ using OpenLiveWriter.PostEditor.Commands;
 
 namespace OpenLiveWriter.PostEditor
 {
-    internal class ContentEditor : IBlogPostContentEditor, IContentSourceSite, IDisposable, IHtmlEditorCommandSource, IHtmlEditorHost, IBlogPostImageEditingContext, IBlogPostSidebarContext, IContentSourceSidebarContext, IBlogPostSpellCheckingContext, ICommandManagerHost, IEditingMode, IInternalSmartContentContextSource
+    internal partial class ContentEditor : IBlogPostContentEditor, IContentSourceSite, IDisposable, IHtmlEditorCommandSource, IHtmlEditorHost, IBlogPostImageEditingContext, IBlogPostSidebarContext, IContentSourceSidebarContext, IBlogPostSpellCheckingContext, ICommandManagerHost, IEditingMode, IInternalSmartContentContextSource
     {
         public ContentEditor(IMainFrameWindow mainFrameWindow, Control editorContainer, IBlogPostEditingSite postEditingSite, IInternetSecurityManager internetSecurityManager, BlogPostHtmlEditorControl.TemplateStrategy templateStrategy, int dlControlFlags, bool useWebView2Editor = false)
         {
@@ -101,6 +101,7 @@ namespace OpenLiveWriter.PostEditor
                 RegisterEditor(_webEditor);
                 _webEditor.Failed += OnWebEditorFailed;
                 _webEditor.PictureFormatRequested += OpenPictureFormat;
+                _webEditor.PictureToolRequested += OpenPictureTool;
                 _webEditor.PictureStateChanged += OnWebPictureStateChanged;
             }
 
@@ -716,6 +717,7 @@ namespace OpenLiveWriter.PostEditor
             {
                 _webEditor.Failed -= OnWebEditorFailed;
                 _webEditor.PictureFormatRequested -= OpenPictureFormat;
+                _webEditor.PictureToolRequested -= OpenPictureTool;
                 _webEditor.PictureStateChanged -= OnWebPictureStateChanged;
                 UnregisterEditor(_webEditor);
                 _webEditor.Dispose();
@@ -2969,6 +2971,17 @@ namespace OpenLiveWriter.PostEditor
             _classicForPictures = true;
             _normalHtmlContentEditor.RequestPictureSelection(src, occurrence);
             ChangeToWysiwygMode();
+        }
+
+        // Opens a classic picture tool (for example Watermark) on the picture selected in WebView2.
+        // The post moves to the classic editor, which selects the same picture once loaded; the
+        // tool runs after its attachment data is ready, so edits keep the publishing files.
+        private void OpenPictureTool(string src, int occurrence, CommandId command)
+        {
+            if (_disposed || _currentEditor != _webEditor || !UsingWebViewEditor) return;
+            OpenPictureFormat(src, occurrence);
+            if (_currentEditor == _normalHtmlContentEditor)
+                PictureEditingManager?.ExecuteWhenClassicPictureReady(command, src);
         }
 
         protected bool UsingWebViewEditor => CurrentEditingMode == EditingMode.Wysiwyg && _webEditor != null && !_webEditorFailed && !_classicForPictures;

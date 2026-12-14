@@ -24,6 +24,9 @@ namespace OpenLiveWriter.BlogClient
 
     public struct PostResult
     {
+        public string RestMetaJson;
+        public string RestMetaChangesJson;
+        public int? RestFeaturedMediaId;
         public string PostId;
         public DateTime DatePublished;
         public string ETag;
@@ -503,6 +506,9 @@ namespace OpenLiveWriter.BlogClient
                         result.PostId = BlogClient.NewPage(_settings.HostBlogId, post, publish, out result.ETag, out result.AtomRemotePost);
                     else
                         result.PostId = BlogClient.NewPost(_settings.HostBlogId, post, newCategoryContext, publish, out result.ETag, out result.AtomRemotePost);
+                        result.RestMetaJson = post.RestMetaJson;
+                        result.RestMetaChangesJson = post.RestMetaChangesJson;
+                        result.RestFeaturedMediaId = post.RestFeaturedMediaId;
                 }
 
                 // note success
@@ -539,6 +545,9 @@ namespace OpenLiveWriter.BlogClient
                         BlogClient.EditPage(_settings.HostBlogId, post, publish, out result.ETag, out result.AtomRemotePost);
                     else
                         BlogClient.EditPost(_settings.HostBlogId, post, newCategoryContext, publish, out result.ETag, out result.AtomRemotePost);
+                        result.RestMetaJson = post.RestMetaJson;
+                        result.RestMetaChangesJson = post.RestMetaChangesJson;
+                        result.RestFeaturedMediaId = post.RestFeaturedMediaId;
                 }
                 // note success
                 _settings.LastPublishFailed = false;
@@ -724,6 +733,11 @@ namespace OpenLiveWriter.BlogClient
         /// <summary>
         /// Weblog client
         /// </summary>
+        public WordPressRestClient RestClient
+        {
+            get { return BlogClient as WordPressRestClient; }
+        }
+
         private IBlogClient BlogClient
         {
             get

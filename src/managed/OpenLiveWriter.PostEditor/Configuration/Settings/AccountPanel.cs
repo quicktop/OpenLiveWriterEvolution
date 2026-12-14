@@ -99,7 +99,8 @@ namespace OpenLiveWriter.PostEditor.Configuration.Settings
             textBoxHomepageUrl.Text = TemporaryBlogSettings.HomepageUrl;
             textBoxUsername.Text = TemporaryBlogSettings.Credentials.Username;
 
-            textBoxPassword.Text = TemporaryBlogSettings.Credentials.Password;
+            // Show a fixed mask rather than the stored secret (an application password for REST accounts).
+            textBoxPassword.Text = RestAccountReconfigurer.MaskedPassword(TemporaryBlogSettings.Credentials.Password);
         }
 
         public override bool PrepareSave(SwitchToPanel switchToPanel)
@@ -130,11 +131,17 @@ namespace OpenLiveWriter.PostEditor.Configuration.Settings
             TemporaryBlogSettings blogSettings = TemporaryBlogSettings.Clone() as TemporaryBlogSettings;
 
             // Edit account info
+            // WordPress REST accounts are re-verified in place: the XML-RPC wizard would
+            // detect a different endpoint and send the application password to it.
             // For static sites, the advanced configuration panel will be displayed
             // Otherwise, display the wizard
-            bool settingsModified = blogSettings.IsStaticSiteBlog
-                ? StaticSiteAdvanced.StaticSitePreferencesController.EditTemporarySettings(FindForm(), blogSettings)
-                : WeblogConfigurationWizardController.EditTemporarySettings(FindForm(), blogSettings);
+            bool settingsModified;
+            if (RestAccountReconfigurer.IsRestAccount(blogSettings))
+                settingsModified = RestAccountReconfigureDialog.Edit(FindForm(), blogSettings);
+            else if (blogSettings.IsStaticSiteBlog)
+                settingsModified = StaticSiteAdvanced.StaticSitePreferencesController.EditTemporarySettings(FindForm(), blogSettings);
+            else
+                settingsModified = WeblogConfigurationWizardController.EditTemporarySettings(FindForm(), blogSettings);
 
             if (settingsModified)
             {

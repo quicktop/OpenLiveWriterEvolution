@@ -2,6 +2,7 @@
 // Licensed under the MIT license. See LICENSE file in the project root for details.
 
 using System;
+using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -9,6 +10,7 @@ using Microsoft.Web.WebView2.WinForms;
 using NUnit.Framework;
 using Alignment = OpenLiveWriter.Api.Alignment;
 using OpenLiveWriter.BlogClient.Detection;
+using OpenLiveWriter.Localization;
 using OpenLiveWriter.PostEditor.PostHtmlEditing;
 
 namespace OpenLiveWriter.Tests.PostEditor
@@ -75,6 +77,27 @@ namespace OpenLiveWriter.Tests.PostEditor
             }
             finally { editor.PictureFormatRequested -= fallback; }
 
+            Assert.IsFalse(editor.CanUseClassicPictureTool(editor.PictureState), "Only attached local pictures can use the classic watermark.");
+            string toolSource = null;
+            int toolOccurrence = -1;
+            CommandId? toolCommand = null;
+            Action<string, int, CommandId> tool = (source, occurrence, command) =>
+            {
+                toolSource = source; toolOccurrence = occurrence; toolCommand = command;
+            };
+            editor.PictureToolRequested += tool;
+            try
+            {
+                string beforeHandoff = editor.GetEditedHtmlFast();
+                editor.RequestClassicPictureTool(editor.PictureState, CommandId.Watermark);
+                await WaitForPicture(() => toolCommand.HasValue);
+                Assert.AreEqual(image, toolSource);
+                Assert.AreEqual(1, toolOccurrence);
+                Assert.AreEqual(CommandId.Watermark, toolCommand);
+                Assert.AreEqual(beforeHandoff, editor.GetEditedHtmlFast(), "Handing off must not edit the post.");
+            }
+            finally { editor.PictureToolRequested -= tool; }
+
             await web.ExecuteScriptAsync("document.querySelector('#third').click()");
             await WaitForPicture(() => editor.PictureState?.CanEditLink == false);
             editor.SendPictureCommand(editor.PictureState, "alt", new { alt = "Shared image", title = "" });
@@ -101,6 +124,66 @@ namespace OpenLiveWriter.Tests.PostEditor
             await Task.Delay(100);
             Assert.IsNull(editor.PictureState);
             Assert.AreEqual("<p>Next</p>", editor.GetEditedHtmlFast());
+        }
+
+        [Test]
+        public void PictureToolMessagesOnlyOpenKnownClassicTools()
+        {
+            string source;
+            int occurrence;
+            CommandId command;
+            Assert.IsTrue(BlogPostWebViewEditorControl.TryParsePictureTool(
+                "pictureTool:3:watermark:2:file:///C:/Post/image_1.png", 3, out source, out occurrence, out command));
+            Assert.AreEqual("file:///C:/Post/image_1.png", source);
+            Assert.AreEqual(2, occurrence);
+            Assert.AreEqual(CommandId.Watermark, command);
+
+            foreach (var message in new[]
+            {
+                "pictureTool:2:watermark:0:file:///C:/a.png",
+                "pictureTool:3:crop:0:file:///C:/a.png",
+                "pictureTool:3:watermark:-1:file:///C:/a.png",
+                "pictureTool:3:watermark:0:",
+                "pictureTool:3:watermark",
+                "formatImage:3:0:file:///C:/a.png",
+                null
+            })
+                Assert.IsFalse(BlogPostWebViewEditorControl.TryParsePictureTool(message, 3, out source, out occurrence, out command), message);
+        }
+
+        [Test]
+        public void ClassicPictureToolMatchesTheHandedOffSource()
+        {
+            Assert.IsTrue(PictureEditingManager.IsSamePictureSource("file:///C:/Post/a%20b.png", "file:///C:/Post/a b.png"));
+            Assert.IsTrue(PictureEditingManager.IsSamePictureSource("https://example.org/a.png", "https://example.org/a.png"));
+            Assert.IsFalse(PictureEditingManager.IsSamePictureSource("file:///C:/Post/a.png", "file:///C:/Post/b.png"));
+            Assert.IsFalse(PictureEditingManager.IsSamePictureSource("https://example.org/a.png#1", "https://example.org/a.png#2"));
+            Assert.IsFalse(PictureEditingManager.IsSamePictureSource(null, "file:///C:/Post/a.png"));
+        }
+
+        [Test]
+        public void ClipboardFileListSkipsDocumentsAndKeepsFollowingPictures()
+        {
+            var files = new[] { "first.docx", "image.PNG", "notes.txt", "last.jpg" };
+            CollectionAssert.AreEqual(new[] { "image.PNG", "last.jpg" },
+                Array.FindAll(files, BlogPostWebViewEditorControl.IsClipboardPicture));
+        }
+
+        [Test]
+        public void ClipboardPngIsReadFromStreamsAndBytes()
+        {
+            var bytes = new byte[] { 0x89, 0x50, 0x4E, 0x47 };
+            var stream = new DataObject();
+            stream.SetData("PNG", false, new MemoryStream(bytes));
+            CollectionAssert.AreEqual(bytes, BlogPostWebViewEditorControl.GetPngData(stream));
+
+            var browser = new DataObject();
+            browser.SetData("image/png", false, bytes);
+            CollectionAssert.AreEqual(bytes, BlogPostWebViewEditorControl.GetPngData(browser));
+
+            var text = new DataObject();
+            text.SetData(DataFormats.UnicodeText, "text");
+            Assert.IsNull(BlogPostWebViewEditorControl.GetPngData(text));
         }
 
         private static async Task WaitForPicture(Func<bool> condition)

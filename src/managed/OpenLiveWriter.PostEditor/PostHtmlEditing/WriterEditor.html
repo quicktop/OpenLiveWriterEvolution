@@ -61,11 +61,14 @@
         hide();
         restoreSelection();
         if (item.text) return document.execCommand('insertText', false, item.text);
-        urls.set(item.display, item.src);
-        const img = new Image(item.width, item.height);
-        img.src = item.display;
-        img.alt = '';
-        document.execCommand('insertHTML', false, img.outerHTML);
+        const html = (item.pictures || [item]).map(picture => {
+            urls.set(picture.display, picture.src);
+            const img = new Image(picture.width, picture.height);
+            img.src = picture.display;
+            img.alt = '';
+            return img.outerHTML;
+        }).join('');
+        document.execCommand('insertHTML', false, html);
     }
     function openPictureFormat(img) {
         if (!img || !root.contains(img)) return;
@@ -135,11 +138,12 @@
     });
     root.addEventListener('paste', event => {
         event.preventDefault();
-        if (event.clipboardData.files.length || Array.from(event.clipboardData.items).some(i => i.type.startsWith('image/'))) {
+        const text = event.clipboardData.getData('text/plain');
+        // The host distinguishes Explorer file drops from an Office bitmap rendering.
+        if (event.clipboardData.files.length || (!text && Array.from(event.clipboardData.items).some(i => i.type.startsWith('image/')))) {
             view.postMessage('pasteImage:' + generation);
             return;
         }
-        const text = event.clipboardData.getData('text/plain');
         if (text) document.execCommand('insertText', false, text);
     });
     root.addEventListener('click', e => {

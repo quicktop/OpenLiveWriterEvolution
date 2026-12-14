@@ -2,12 +2,16 @@
 // Licensed under the MIT license. See LICENSE file in the project root for details.
 
 using System;
+using System.Diagnostics;
 using System.Drawing;
+using System.Runtime.InteropServices;
 using System.Windows.Forms;
+using mshtml;
 using OpenLiveWriter.Api;
 using OpenLiveWriter.ApplicationFramework;
 using OpenLiveWriter.CoreServices;
 using OpenLiveWriter.HtmlEditor.Linking;
+using OpenLiveWriter.Localization;
 using OpenLiveWriter.PostEditor.PostHtmlEditing.ImageEditing;
 using OpenLiveWriter.PostEditor.PostHtmlEditing.ImageEditing.Decorators;
 
@@ -18,6 +22,8 @@ namespace OpenLiveWriter.PostEditor.PostHtmlEditing
         private BlogPostWebViewEditorControl _webPictureEditor;
         private WebViewPictureState _displayedWebPicture;
         private bool _updatingWebPictureCommands;
+        private Timer _classicToolTimer;
+        private const int ClassicToolTimeoutMs = 15000;
 
         internal void SetWebViewPictureEditor(BlogPostWebViewEditorControl editor)
         {
@@ -51,6 +57,8 @@ namespace OpenLiveWriter.PostEditor.PostHtmlEditing
                 _imageTiltCommand.Enabled = false;
                 ResetStylesChunkCommands(false, false);
                 ResetSettingsChunkCommands(false, false);
+                // Watermark has no WebView2 implementation. It opens the classic tool on the same picture.
+                _imageWatermarkCommand.Enabled = selected && _webPictureEditor.CanUseClassicPictureTool(picture);
 
                 _imageLinkTargetDropdown.Enabled = canEditLink;
                 _imageLinkToSourceCommand.Enabled = canEditLink && _webPictureEditor.GetPictureLinkSource(picture) != null;
@@ -132,6 +140,91 @@ namespace OpenLiveWriter.PostEditor.PostHtmlEditing
                     ReferenceEquals(picture, _webPictureEditor?.PictureState))
                     SetWebPictureSize(sizeName);
             }
+        }
+
+        private void OpenWebPictureInClassicTool(CommandId command)
+        {
+            var editor = _webPictureEditor;
+            var picture = editor?.PictureState;
+            if (picture != null && editor.CanUseClassicPictureTool(picture))
+                editor.RequestClassicPictureTool(picture, command);
+        }
+
+        private Command GetClassicPictureTool(CommandId command)
+        {
+            return command == CommandId.Watermark ? _imageWatermarkCommand : null;
+        }
+
+        /// <summary>
+        /// Runs a classic picture tool after the WebView2 editor handed the post to the classic editor.
+        /// Waits until the document has loaded, the requested picture is selected and its image data is ready.
+        /// </summary>
+        internal void ExecuteWhenClassicPictureReady(CommandId command, string source)
+        {
+            CancelClassicPictureTool();
+            if (GetClassicPictureTool(command) == null || String.IsNullOrEmpty(source)) return;
+
+            int remaining = ClassicToolTimeoutMs;
+            var timer = new Timer { Interval = 100 };
+            _classicToolTimer = timer;
+            timer.Tick += delegate
+            {
+                if (!ReferenceEquals(_classicToolTimer, timer)) return;
+                remaining -= timer.Interval;
+                if (_webPictureEditor != null || remaining <= 0)
+                {
+                    CancelClassicPictureTool();
+                    if (_webPictureEditor == null && remaining <= 0)
+                        MessageBox.Show(System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "zh"
+                            ? "圖片工具未能在 15 秒內就緒。請重新選取圖片後再試。"
+                            : "Picture tools did not load within 15 seconds. Select the picture and try again.",
+                            Application.ProductName, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
+                var tool = GetClassicPictureTool(command);
+                if (!tool.Enabled || !IsClassicPictureReady(source)) return;
+                CancelClassicPictureTool();
+                tool.PerformExecute();
+            };
+            timer.Start();
+        }
+
+        private void CancelClassicPictureTool()
+        {
+            var timer = _classicToolTimer;
+            _classicToolTimer = null;
+            if (timer == null) return;
+            timer.Stop();
+            timer.Dispose();
+        }
+
+        private bool IsClassicPictureReady(string source)
+        {
+            try
+            {
+                var info = ImagePropertiesInfo;
+                var selected = SelectedImage as IHTMLElement;
+                return info != null && info.IsEditableEmbeddedImage() && selected != null &&
+                    IsSamePictureSource(selected.getAttribute("src", 2) as string, source) &&
+                    (info.ImgElement == null || IsSamePictureSource(info.ImgElement.getAttribute("src", 2) as string, source));
+            }
+            catch (Exception ex) when (ex is COMException || ex is InvalidCastException ||
+                ex is NullReferenceException || ex is ObjectDisposedException)
+            {
+                // MSHTML can replace the element while it initializes the picture, or the editor can close.
+                Trace.WriteLine(ex);
+                return false;
+            }
+        }
+
+        internal static bool IsSamePictureSource(string candidate, string requested)
+        {
+            if (String.IsNullOrEmpty(candidate) || String.IsNullOrEmpty(requested)) return false;
+            if (String.Equals(candidate, requested, StringComparison.Ordinal)) return true;
+            Uri left, right;
+            return Uri.TryCreate(candidate, UriKind.Absolute, out left) &&
+                Uri.TryCreate(requested, UriKind.Absolute, out right) && left.Equals(right) &&
+                left.Fragment == right.Fragment;
         }
 
         private void EditWebPictureAltText()

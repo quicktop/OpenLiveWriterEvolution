@@ -264,6 +264,9 @@ namespace OpenLiveWriter.PostEditor.PostHtmlEditing
             _postEditorFooter = new PostEditorFooter();
             _postEditorFooter.TabNames = tabNames;
             _postEditorFooter.Shortcuts = shortcuts;
+            var host = _postEditingSite as PostEditorMainControl;
+            if (host != null)
+                _postEditorFooter.AddWriterTools(host.CreateWriterToolsButton());
             _postEditorFooter.Dock = DockStyle.Bottom;
 
             _postEditorFooter.SelectedTabChanged += tabsControl_SelectedTabChanged;

@@ -1,0 +1,19 @@
+[package]
+name = "olw-html"
+version = "0.3.23"
+edition = "2021"
+publish = false
+description = "Source-preserving HTML analysis and optional formatting for Open Live Writer"
+
+[lib]
+name = "olw_html"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+olw-bridge = { path = "../bridge" }
+
+[profile.release]
+# The bridge turns panics into error codes, so unwinding must stay enabled.
+panic = "unwind"
+codegen-units = 1
+lto = true

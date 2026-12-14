@@ -167,6 +167,9 @@ namespace OpenLiveWriter.PostEditor
             BlogPost.Id = publishingResult.PostResult.PostId;
             BlogPost.DatePublished = publishingResult.PostResult.DatePublished;
             BlogPost.ETag = publishingResult.PostResult.ETag;
+            BlogPost.RestMetaJson = publishingResult.PostResult.RestMetaJson;
+            BlogPost.RestMetaChangesJson = publishingResult.PostResult.RestMetaChangesJson;
+            BlogPost.RestFeaturedMediaId = publishingResult.PostResult.RestFeaturedMediaId;
             BlogPost.AtomRemotePost = publishingResult.PostResult.AtomRemotePost;
 
             if (publishingResult.PostPermalink != null)
@@ -449,6 +452,18 @@ namespace OpenLiveWriter.PostEditor
                     IBlogPostEditingContext editingContext = postEditorFile.Load();
                     OpenPost(editingContext);
                 }
+            }
+        }
+
+        // Opening the selected offline copy must never initiate a remote refresh.
+        internal void OpenOfflinePost(IBlogPostEditingContext editingContext)
+        {
+            using (var destination = new Blog(editingContext.BlogId))
+            {
+                if (destination.RestClient == null)
+                    OpenPost(editingContext);
+                else
+                    DispatchEditPost(editingContext, false);
             }
         }
 

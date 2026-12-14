@@ -118,6 +118,70 @@ namespace OpenLiveWriter.BlogClient
             return new BlogSettings(id);
         }
 
+        /// <summary>
+        /// Saves a verified WordPress REST account. <paramref name="blog"/> must come from the REST
+        /// client: its ID is the REST root WordPress accepted, which is stored as the account's
+        /// endpoint, so later sessions neither rediscover nor guess it. <paramref name="submittedAddress"/>
+        /// is the address the user entered; the verified root must be on the same HTTPS origin.
+        /// </summary>
+        public static string SaveWordPressRestAccount(BlogInfo blog, string submittedAddress, string username, string applicationPassword)
+        {
+            if (blog == null)
+                throw new ArgumentNullException(nameof(blog));
+            if (string.IsNullOrWhiteSpace(blog.Id) || string.IsNullOrWhiteSpace(blog.Name))
+                throw new ArgumentException("A WordPress site ID and name are required.", nameof(blog));
+            if (string.IsNullOrWhiteSpace(username) || string.IsNullOrWhiteSpace(applicationPassword))
+                throw new ArgumentException("WordPress credentials are required.");
+
+            Uri submitted = new Uri(WordPressRestClient.NormalizeRestRoot(submittedAddress));
+            string normalizedRoot = WordPressRestClient.NormalizeRestRoot(blog.Id);
+            if (!WordPressRestClient.IsSameRestOrigin(submitted, new Uri(normalizedRoot)))
+                throw new ArgumentException("The verified WordPress REST root must use the HTTPS origin that was entered.", nameof(blog));
+
+            Uri homepage;
+            if (!Uri.TryCreate(blog.HomepageUrl, UriKind.Absolute, out homepage) ||
+                (homepage.Scheme != Uri.UriSchemeHttps && homepage.Scheme != Uri.UriSchemeHttp) ||
+                !string.IsNullOrEmpty(homepage.UserInfo))
+            {
+                throw new ArgumentException("The WordPress homepage URL is invalid.", nameof(blog));
+            }
+
+            string id = Guid.NewGuid().ToString();
+            try
+            {
+                using (SettingsKey.BatchUpdate())
+                using (BlogSettings settings = ForBlogId(id))
+                {
+                    settings.BlogName = blog.Name;
+                    settings.HostBlogId = normalizedRoot;
+                    settings.HomepageUrl = homepage.AbsoluteUri;
+                    settings.PostApiUrl = normalizedRoot;
+                    settings.SetProvider(string.Empty, "WordPress REST API");
+                    settings.Credentials.Username = username;
+                    settings._blogCredentials.SetStoredPassword(applicationPassword);
+
+                    if (settings.Credentials.Username != username || settings.Credentials.Password != applicationPassword ||
+                        settings.PostApiUrl != normalizedRoot || settings.HostBlogId != normalizedRoot ||
+                        settings.BlogName != blog.Name || settings.HomepageUrl != homepage.AbsoluteUri)
+                    {
+                        throw new IOException("The WordPress REST account settings could not be saved.");
+                    }
+
+                    // GetBlogIds only recognizes entries with a registered client type.
+                    settings.ClientType = BlogClientManager.WordPressRestClientType;
+                    if (settings.ClientType != BlogClientManager.WordPressRestClientType)
+                        throw new IOException("The WordPress REST account type could not be saved.");
+                }
+                return id;
+            }
+            catch
+            {
+                if (SettingsKey.HasSubSettings(id))
+                    SettingsKey.UnsetSubsettingTree(id);
+                throw;
+            }
+        }
+
         private BlogSettings(string id)
         {
             try
@@ -1091,7 +1155,7 @@ namespace OpenLiveWriter.BlogClient
                 // save an encrypted password
                 try
                 {
-                    CredentialsSettings.SetEncryptedString(PASSWORD, value);
+                    SetStoredPassword(value);
                 }
                 catch (Exception e)
                 {
@@ -1100,6 +1164,11 @@ namespace OpenLiveWriter.BlogClient
             }
         }
         private const string PASSWORD = "Password";
+
+        internal void SetStoredPassword(string password)
+        {
+            CredentialsSettings.SetEncryptedString(PASSWORD, password);
+        }
 
         public string[] CustomValues
         {

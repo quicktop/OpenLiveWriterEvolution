@@ -1,0 +1,24 @@
+[package]
+name = "olw-upload"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Optional FTP / explicit FTPS / SFTP picture upload engine for Open Live Writer"
+
+[lib]
+name = "olw_upload"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+olw-bridge = { path = "../bridge" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# Same FTP stack as writer-rust/src/network.rs. "no-log" compiles out every log call, so
+# commands (USER/PASS included) can never reach a logger.
+suppaftp = { version = "7", features = ["native-tls", "no-log"] }
+# libssh2 with the Windows CNG crypto backend (no OpenSSL to ship).
+ssh2 = "0.9"
+base64 = "0.22"
+
+[dev-dependencies]
+tempfile = "3"

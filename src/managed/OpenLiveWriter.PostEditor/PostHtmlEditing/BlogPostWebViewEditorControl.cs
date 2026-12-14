@@ -35,7 +35,7 @@ namespace OpenLiveWriter.PostEditor.PostHtmlEditing
     internal sealed partial class BlogPostWebViewEditorControl : WebViewEditorBase
     {
         private readonly TextBox _title;
-        private readonly Timer _startupTimeout = new Timer { Interval = 15000 };
+        private readonly Timer _startupTimeout = new Timer { Interval = 30000 };
         private int _generation;
         private bool _started, _ready, _failed, _loadingTitle;
         public event EventHandler Failed;
@@ -55,6 +55,7 @@ namespace OpenLiveWriter.PostEditor.PostHtmlEditing
             _title = new TextBox { Dock = DockStyle.Top, Font = new Font(Font.FontFamily, 16),
                 AccessibleName = Res.Get(StringId.PostEditorTitleRegion) };
             Controls.Add(_title);
+            InitializeToolbar();
             _title.TextChanged += delegate
             {
                 if (!_loadingTitle)
@@ -78,7 +79,7 @@ namespace OpenLiveWriter.PostEditor.PostHtmlEditing
                     NotifyFocus(true);
                     return;
                 }
-                if (ReceivePictureState(message)) return;
+                if (ReceivePictureState(message) || ReceivePictureTool(message)) return;
                 if (message == "ready" && !_ready)
                 {
                     _startupTimeout.Stop();

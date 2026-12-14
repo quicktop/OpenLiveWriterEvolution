@@ -129,6 +129,13 @@
     </Reference>
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="Clients\RustWordPressReader.cs" />
+    <Compile Include="Clients\WordPressRestMedia.cs" />
+    <Compile Include="Clients\WordPressRestConflict.cs" />
+    <Compile Include="Clients\WordPressRestMeta.cs" />
+    <Compile Include="Clients\WordPressRestPosts.cs" />
+    <Compile Include="Clients\WordPressRestTransport.cs" />
+    <Compile Include="Clients\WordPressRestClient.cs" />
     <Compile Include="..\GlobalAssemblyInfo.cs" />
     <Compile Include="Blog.cs" />
     <Compile Include="BlogClientBase.cs" />

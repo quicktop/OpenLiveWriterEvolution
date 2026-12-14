@@ -2,9 +2,13 @@
 // Licensed under the MIT license. See LICENSE file in the project root for details.
 
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
 using Newtonsoft.Json;
 using OpenLiveWriter.Api;
+using OpenLiveWriter.CoreServices;
+using OpenLiveWriter.Localization;
 
 namespace OpenLiveWriter.PostEditor.PostHtmlEditing
 {
@@ -35,9 +39,20 @@ namespace OpenLiveWriter.PostEditor.PostHtmlEditing
     internal sealed partial class BlogPostWebViewEditorControl
     {
         private const string PictureStatePrefix = "pictureState:";
+        private const string PictureToolPrefix = "pictureTool:";
+        // Only classic tools listed here can be opened from the WebView2 editor.
+        private static readonly Dictionary<string, CommandId> ClassicPictureTools = new Dictionary<string, CommandId>
+        {
+            { "watermark", CommandId.Watermark }
+        };
         private WebViewPictureState _pictureState;
+        private string _classicToolPath;
+        private bool _classicToolSupported;
 
         internal event EventHandler PictureStateChanged;
+
+        // Raised with the original picture source, its occurrence and the classic tool to open.
+        internal event Action<string, int, CommandId> PictureToolRequested;
 
         internal WebViewPictureState PictureState => BodyActive && Visible ? _pictureState : null;
 
@@ -60,6 +75,75 @@ namespace OpenLiveWriter.PostEditor.PostHtmlEditing
             }
             catch (JsonException ex) { Trace.WriteLine(ex); }
             return true;
+        }
+
+        private bool ReceivePictureTool(string message)
+        {
+            if (!message.StartsWith(PictureToolPrefix, StringComparison.Ordinal)) return false;
+            string source;
+            int occurrence;
+            CommandId command;
+            if (Visible && TryParsePictureTool(message, _generation, out source, out occurrence, out command))
+            {
+                int generation = _generation;
+                BeginInvoke(new Action(() =>
+                {
+                    if (generation == _generation && Visible && !_failed)
+                        PictureToolRequested?.Invoke(source, occurrence, command);
+                }));
+            }
+            return true;
+        }
+
+        internal static bool TryParsePictureTool(string message, int generation, out string source, out int occurrence, out CommandId command)
+        {
+            source = null;
+            occurrence = -1;
+            command = default(CommandId);
+            if (message == null || !message.StartsWith(PictureToolPrefix, StringComparison.Ordinal)) return false;
+            // pictureTool:<generation>:<tool>:<occurrence>:<source>; the source may contain colons.
+            string[] parts = message.Substring(PictureToolPrefix.Length).Split(new[] { ':' }, 4);
+            int messageGeneration;
+            if (parts.Length != 4 || !int.TryParse(parts[0], out messageGeneration) || messageGeneration != generation ||
+                !ClassicPictureTools.TryGetValue(parts[1], out command) ||
+                !int.TryParse(parts[2], out occurrence) || occurrence < 0 || parts[3].Length == 0)
+            {
+                occurrence = -1;
+                return false;
+            }
+            source = parts[3];
+            return true;
+        }
+
+        internal void RequestClassicPictureTool(WebViewPictureState selection, CommandId command)
+        {
+            foreach (var tool in ClassicPictureTools)
+                if (tool.Value == command)
+                {
+                    SendPictureCommand(selection, "classic", tool.Key);
+                    return;
+                }
+        }
+
+        // The classic tools edit the attached source file, so only attachments that the
+        // classic editor treats as editable embedded images qualify.
+        internal bool CanUseClassicPictureTool(WebViewPictureState picture)
+        {
+            Uri uri;
+            if (picture == null || _images == null || !Uri.TryCreate(picture.Source, UriKind.Absolute, out uri) || !uri.IsFile)
+                return false;
+            var image = BlogPostImageDataList.LookupImageDataByInlineUri(_images, uri);
+            var source = image?.ImageSourceFile?.SupportingFile?.FileUri;
+            if (source == null || !source.IsFile) return false;
+            string path = source.LocalPath;
+            if (path == _classicToolPath) return _classicToolSupported;
+
+            bool supported;
+            try { supported = File.Exists(path) && !ImageHelper2.IsAnimated(path) && !ImageHelper2.IsMetafile(path); }
+            catch (Exception ex) { Trace.WriteLine(ex); supported = false; }
+            _classicToolPath = path;
+            _classicToolSupported = supported;
+            return supported;
         }
 
         private void ClearPictureState()

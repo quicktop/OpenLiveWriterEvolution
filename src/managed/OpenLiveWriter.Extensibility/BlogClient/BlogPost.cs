@@ -46,6 +46,9 @@ namespace OpenLiveWriter.Extensibility.BlogClient
             PageParent = PostIdAndNameField.Empty;
 
             ETag = string.Empty;
+            RestDraftKey = Guid.NewGuid();
+            RestFeaturedMediaId = null;
+            RestMetaJson = RestMetaChangesJson = null;
             AtomRemotePost = null;
 
             // categories are tied to blog, reset them
@@ -336,6 +339,14 @@ namespace OpenLiveWriter.Extensibility.BlogClient
         }
         private string _publishedPostHash = null;
 
+        // Stable across publishing clones, local saves and retries of the same draft.
+        public Guid RestDraftKey { get; set; } = Guid.NewGuid();
+
+        // null leaves the server value untouched, zero explicitly removes it.
+        public int? RestFeaturedMediaId { get; set; }
+        public string RestMetaJson { get; set; }
+        public string RestMetaChangesJson { get; set; }
+
         public string ETag
         {
             get { return _etag; }
@@ -434,6 +445,10 @@ namespace OpenLiveWriter.Extensibility.BlogClient
             IsTemporary = sourcePost.IsTemporary;
             ContentsVersionSignature = sourcePost.ContentsVersionSignature;
             ETag = sourcePost.ETag;
+            RestDraftKey = sourcePost.RestDraftKey;
+            RestFeaturedMediaId = sourcePost.RestFeaturedMediaId;
+            RestMetaJson = sourcePost.RestMetaJson;
+            RestMetaChangesJson = sourcePost.RestMetaChangesJson;
             AtomRemotePost = sourcePost.AtomRemotePost != null
                 ? (XmlDocument)sourcePost.AtomRemotePost.Clone()
                 : null;

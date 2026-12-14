@@ -150,6 +150,11 @@ namespace OpenLiveWriter.PostEditor
             b = tmp;
         }
 
+        internal void AddWriterTools(Button button)
+        {
+            flowLayoutPanel.Controls.Add(button);
+        }
+
         public string[] TabNames
         {
             set

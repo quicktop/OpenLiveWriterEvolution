@@ -89,6 +89,10 @@
       <HintPath>..\packages\NUnit3TestAdapter.3.4.1\lib\nunit.engine.api.dll</HintPath>
       <Private>True</Private>
     </Reference>
+    <Reference Include="Newtonsoft.Json, Version=13.0.0.0, Culture=neutral, PublicKeyToken=30ad4fe6b2a6aeed">
+      <HintPath>..\packages\Newtonsoft.Json.13.0.1\lib\net45\Newtonsoft.Json.dll</HintPath>
+      <Private>True</Private>
+    </Reference>
     <Reference Include="nunit.framework, Version=3.4.1.0, Culture=neutral, PublicKeyToken=2638cd05610744eb, processorArchitecture=MSIL">
       <HintPath>..\packages\NUnit.3.4.1\lib\net45\nunit.framework.dll</HintPath>
       <Private>True</Private>
@@ -134,6 +138,31 @@
     </Otherwise>
   </Choose>
   <ItemGroup>
+    <Compile Include="PostEditor\RustUploadTests.cs" />
+    <Compile Include="BlogClient\RustWordPressTests.cs" />
+    <Compile Include="PostEditor\RustWordPressTests.cs" />
+    <Compile Include="PostEditor\RustHtmlTests.cs" />
+    <Compile Include="PostEditor\RustImageTests.cs" />
+    <Compile Include="PostEditor\SeoSidebarTests.cs" />
+    <Compile Include="PostEditor\ArticleComponentTests.cs" />
+    <Compile Include="PostEditor\ArticleTocTests.cs" />
+    <Compile Include="PostEditor\PictureStudioTests.cs" />
+    <Compile Include="PostEditor\ProcessedAttachmentTests.cs" />
+    <Compile Include="PostEditor\DraftCopyTests.cs" />
+    <Compile Include="PostEditor\ClipboardDraftRoundTripTests.cs" />
+    <Compile Include="PostEditor\WebViewToolbarTests.cs" />
+    <Compile Include="PostEditor\OfflineLibraryTests.cs" />
+    <Compile Include="PostEditor\FtpPicturePipelineTests.cs" />
+    <Compile Include="PostEditor\RestFtpUploadTests.cs" />
+    <Compile Include="PostEditor\StudioBridgeTests.cs" />
+    <Compile Include="BlogClient\WordPressRestMediaTests.cs" />
+    <Compile Include="BlogClient\WordPressRestConflictTests.cs" />
+    <Compile Include="PostEditor\RestAccountReconfigureTests.cs" />
+    <Compile Include="PostEditor\RestDraftTests.cs" />
+    <Compile Include="BlogClient\RestAccountTests.cs" />
+    <Compile Include="BlogClient\WordPressRestTransportTests.cs" />
+    <Compile Include="BlogClient\WordPressRestMetaTests.cs" />
+    <Compile Include="BlogClient\WordPressRestClientTests.cs" />
     <Compile Include="BlogClient\Clients\BloggerMoreTagConversionTests.cs" />
     <Compile Include="BlogClient\Clients\StaticSite\StaticSiteItemFrontMatterTests.cs" />
     <Compile Include="HtmlParser\HtmlNormalizationTests.cs" />
@@ -144,8 +173,11 @@
     <Compile Include="PostEditor\Tables\InsertTableTests.cs" />
     <Compile Include="PostEditor\StylePreserverTest.cs" />
     <Compile Include="PostEditor\RibbonMenuTests.cs" />
+    <Compile Include="PostEditor\WebpCodecTests.cs" />
     <Compile Include="PostEditor\WebViewEditorTests.cs" />
+    <Compile Include="PostEditor\SourceStudioTests.cs" />
     <Compile Include="PostEditor\WebViewFidelityTests.cs" />
+    <Compile Include="PostEditor\EditorLabTests.cs" />
     <Compile Include="PostEditor\WebViewPictureTests.cs" />
     <Compile Include="PostEditor\WebViewInsertTests.cs" />
     <Compile Include="PostEditor\WebViewFormattingTests.cs" />
@@ -167,6 +199,11 @@
     <ProjectReference Include="..\OpenLiveWriter.ApplicationFramework\OpenLiveWriter.ApplicationFramework.csproj">
       <Project>{eeee653a-90ce-44e2-b40e-22f747880cc0}</Project>
       <Name>OpenLiveWriter.ApplicationFramework</Name>
+    </ProjectReference>
+    <ProjectReference Include="..\OpenLiveWriter.CoreServices\OpenLiveWriter.CoreServices.csproj">
+      <Name>OpenLiveWriter.CoreServices</Name>
+      <Project>{9154B6B4-F2C3-4FB4-BE38-A26A6C9409EE}</Project>
+      <Package>{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}</Package>
     </ProjectReference>
     <ProjectReference Include="..\OpenLiveWriter.BlogClient\OpenLiveWriter.BlogClient.csproj">
       <Project>{fe2ea529-26e6-42c3-9f6a-e58966995ffe}</Project>

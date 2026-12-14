@@ -18,6 +18,7 @@ using OpenLiveWriter.FileDestinations;
 using OpenLiveWriter.CoreServices;
 using OpenLiveWriter.Interop.Windows;
 using OpenLiveWriter.Localization;
+using OpenLiveWriter.PostEditor.RustUpload;
 
 namespace OpenLiveWriter.PostEditor
 {
@@ -158,17 +159,33 @@ namespace OpenLiveWriter.PostEditor
 
         public static BlogFileUploader CreateFileUploader(Blog blog, string postContextName)
         {
-            string destinationContext = GetFileUploadDestinationContext(blog.Id, blog.FileUploadSupport, blog.FileUploadSettings);
-            switch (blog.FileUploadSupport)
+            return CreateFileUploader(blog.Id, blog.HostBlogId, blog.FileUploadSupport, blog.FileUploadSettings, postContextName);
+        }
+
+        /// <summary>
+        /// Chooses the uploader from the account's picture setting alone, whatever protocol the
+        /// account publishes with. The FTP choice never creates the blog client, so a WordPress
+        /// REST account set to FTP never sends pictures to the WordPress media library (and never
+        /// sends its application password anywhere while uploading them).
+        /// </summary>
+        internal static BlogFileUploader CreateFileUploader(string blogId, string hostBlogId, FileUploadSupport fileUploadSupport,
+            IBlogFileUploadSettings uploadSettings, string postContextName)
+        {
+            string destinationContext = GetFileUploadDestinationContext(blogId, fileUploadSupport, uploadSettings);
+            switch (fileUploadSupport)
             {
                 case FileUploadSupport.Weblog:
-                    return new WeblogBlogFileUploader(destinationContext, postContextName, blog.Id, blog.HostBlogId);
+                    return new WeblogBlogFileUploader(destinationContext, postContextName, blogId, hostBlogId);
 
                 case FileUploadSupport.FTP:
-                    return new FTPBlogFileUploader(destinationContext, postContextName, new FtpUploaderSettings(blog.FileUploadSettings), blog.Id);
+                    // The optional engine (FTP / FTPS / SFTP) only when the account chose it; an
+                    // unknown stored choice also goes there and fails, never to WinInet.
+                    if (new RustUploadSettings(uploadSettings).UsesRustEngine)
+                        return new RustBlogFileUploader(destinationContext, postContextName, uploadSettings, blogId);
+                    return new FTPBlogFileUploader(destinationContext, postContextName, new FtpUploaderSettings(uploadSettings), blogId);
 
                 default:
-                    Trace.Fail("Unexpected value for blog.FileUploadSupport: " + blog.FileUploadSupport.ToString());
+                    Trace.Fail("Unexpected value for fileUploadSupport: " + fileUploadSupport.ToString());
                     goto case FileUploadSupport.Weblog;
             }
         }
@@ -197,6 +214,8 @@ namespace OpenLiveWriter.PostEditor
                     return blogId;
 
                 case FileUploadSupport.FTP:
+                    if (new RustUploadSettings(uploadSettings).UsesRustEngine)
+                        return RustUploadSettings.DestinationContext(uploadSettings);
                     FtpUploaderSettings ftpSettings = new FtpUploaderSettings(uploadSettings);
                     return String.Format(CultureInfo.InvariantCulture, "ftp://{0}@{1}{2}", ftpSettings.Username, ftpSettings.FtpServer, ftpSettings.PublishPath);
 
@@ -382,6 +401,7 @@ namespace OpenLiveWriter.PostEditor
         {
             String destinationContext = GetFileUploadDestinationContext(blogId);
             _credentials.Remove(destinationContext);
+            RustBlogFileUploader.ClearCachedCredentials();
         }
 
         private void ConnectForUpload()

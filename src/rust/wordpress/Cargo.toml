@@ -1,0 +1,24 @@
+[package]
+name = "olw-wordpress"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Read-only WordPress REST post reader for Writer's offline post library."
+
+[lib]
+name = "olw_wordpress"
+# cdylib for the x86 Writer process; rlib so x64 hosts can reuse the pure Rust API.
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+olw-bridge = { path = "../bridge" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# Same transport family as writer-rust/src/network.rs: blocking reqwest over Windows native TLS.
+# No cookies, no compression, no redirects (configured in code).
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "native-tls"] }
+# Already used by reqwest; named directly only to recognise TLS failures in an error chain.
+native-tls = "0.2"
+
+[profile.release]
+panic = "unwind"

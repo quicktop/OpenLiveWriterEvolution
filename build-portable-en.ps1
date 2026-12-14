@@ -119,11 +119,12 @@ Build-EnglishRibbon
 # Package English portable
 # ---------------------------------------------------------------------------
 $binDir = "$PSSCRIPTROOT\src\managed\bin\$env:OLW_CONFIG\i386\Writer"
+& "$PSScriptROOT\src\rust\Build-Modules.ps1" -Configuration $env:OLW_CONFIG
 
 "Packaging: $distDir"
 if (Test-Path $distDir) {
     try { Remove-Item $distDir -Recurse -Force -ErrorAction Stop }
-    catch { "Warning: could not fully clean dist dir; copying over existing files." }
+    catch { throw "Could not clean portable directory. Close Writer and retry to avoid packaging stale files. $_" }
 }
 if (-not (Test-Path $distDir)) { New-Item $distDir -ItemType Directory | Out-Null }
 

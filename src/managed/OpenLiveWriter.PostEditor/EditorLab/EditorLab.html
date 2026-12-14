@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="__LANGUAGE__">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'nonce-__NONCE__'; script-src 'nonce-__NONCE__'; base-uri 'none'; form-action 'none'">
+<style nonce="__NONCE__">
+    :root { font: 14px 'Segoe UI', 'Microsoft JhengHei UI', sans-serif; color: #172232; background: #f1f4f8; }
+    body { margin: 0; }
+    section { padding: 1.2rem; }
+    .toolbar, dialog footer { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+    .spacer { flex: 1; }
+    button, select, input { font: inherit; color: inherit; border: 1px solid #9aabbc; border-radius: 5px; background: #fff; padding: .45rem .75rem; }
+    button { cursor: pointer; }
+    button:disabled, select:disabled { color: #5d6874; border-color: #d2dbe3; cursor: default; }
+    .primary:not(:disabled), button[aria-pressed="true"] { background: #14568c; border-color: #14568c; color: white; }
+    :focus-visible { outline: 2px solid #2372bd; outline-offset: 2px; }
+    .status { min-height: 1.3em; color: #425368; }
+    #editor { border: 1px solid #a7b6c8; border-radius: 6px; background: white; }
+    .ProseMirror { position: relative; word-wrap: break-word; white-space: pre-wrap; white-space: break-spaces; font-variant-ligatures: none;
+        min-height: 16rem; padding: .75rem 1.1rem; border-radius: inherit; }
+    .ProseMirror a { color: #14568c; text-decoration: underline; }
+    .ProseMirror-hideselection *::selection { background: transparent; }
+    .ProseMirror-hideselection { caret-color: transparent; }
+    .protected-source { display: flex; align-items: baseline; gap: .85rem; margin: .6rem 0; padding: .5rem .65rem; border: 1px solid #c6d1de;
+        border-radius: 4px; background: #f0f4f8; color: #344862; user-select: none; }
+    .protected-source span { flex: none; font-weight: 600; }
+    .protected-source code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .source-spacing { display: none; }
+    .columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .8rem; }
+    .columns h2 { font-size: 1rem; }
+    pre { position: relative; box-sizing: border-box; height: max(15rem, calc(100vh - 9rem)); margin: 0; padding: .75rem; overflow: auto;
+        background: white; border: 1px solid #a7b6c8; border-radius: 5px; white-space: pre-wrap; overflow-wrap: anywhere; }
+    mark { background: #ffedaa; }
+    dialog { border: 1px solid #a7b6c8; border-radius: 7px; max-width: calc(100vw - 5rem); }
+    dialog::backdrop { background: #17223266; }
+    dialog form { display: grid; gap: .8rem; width: 26rem; max-width: 100%; }
+    #url-status:empty, #review-status:empty { display: none; }
+    @media (forced-colors: active) { mark { background: Highlight; color: HighlightText; } }
+</style>
+</head>
+<body>
+<section id="stage">
+    <div class="toolbar">
+        <label for="format" data-label="format"></label><select id="format" disabled></select>
+        <button type="button" id="bold" data-label="bold" disabled></button>
+        <button type="button" id="italic" data-label="italic" disabled></button>
+        <button type="button" id="link" data-label="link" disabled></button>
+        <button type="button" id="undo" data-label="undo" disabled></button>
+        <button type="button" id="redo" data-label="redo" disabled></button>
+        <span class="spacer"></span>
+        <button type="button" id="review" class="primary" data-label="review" disabled></button>
+    </div>
+    <p class="status" id="status" role="status"></p>
+    <main id="editor"></main>
+</section>
+<section id="compare" hidden>
+    <div class="toolbar">
+        <button type="button" id="back" data-label="back"></button>
+        <span id="review-status" role="status"></span><span class="spacer"></span>
+        <button type="button" id="apply" class="primary" data-label="apply"></button>
+    </div>
+    <div class="columns">
+        <div><h2 id="before-label" data-label="before"></h2><pre id="original-html" tabindex="0" aria-labelledby="before-label"></pre></div>
+        <div><h2 id="after-label" data-label="after"></h2><pre id="edited-html" tabindex="0" aria-labelledby="after-label"></pre></div>
+    </div>
+</section>
+<dialog id="link-dialog" aria-labelledby="address-label">
+    <form id="link-form" method="dialog">
+        <label id="address-label" for="address" data-label="url"></label>
+        <input id="address" type="text" autocomplete="off" spellcheck="false" autofocus>
+        <span id="url-status" role="status"></span>
+        <footer>
+            <button type="button" id="remove" data-label="remove"></button>
+            <span class="spacer"></span>
+            <button type="button" id="dismiss-link" data-label="cancel"></button>
+            <button type="submit" class="primary" data-label="saveLink"></button>
+        </footer>
+    </form>
+</dialog>
+<script nonce="__NONCE__">/*__EDITOR_LAB_BUNDLE__*/</script>
+</body>
+</html>

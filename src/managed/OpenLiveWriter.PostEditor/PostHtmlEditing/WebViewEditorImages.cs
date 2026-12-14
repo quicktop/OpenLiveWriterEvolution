@@ -62,7 +62,7 @@ namespace OpenLiveWriter.PostEditor.PostHtmlEditing
                     {
                         var stream = new MemoryStream(File.ReadAllBytes(uri.LocalPath), false);
                         args.Response = core.Environment.CreateWebResourceResponse(stream, 200, "OK",
-                            "Content-Type: " + System.Web.MimeMapping.GetMimeMapping(uri.LocalPath) + "\r\nCache-Control: no-store");
+                            "Content-Type: " + (uri.LocalPath.EndsWith(".webp", StringComparison.OrdinalIgnoreCase) ? "image/webp" : System.Web.MimeMapping.GetMimeMapping(uri.LocalPath)) + "\r\nCache-Control: no-store");
                         return;
                     }
                     catch (IOException ex) { Trace.WriteLine(ex); }
@@ -78,24 +78,38 @@ namespace OpenLiveWriter.PostEditor.PostHtmlEditing
         {
             if (_titleActive) { _title.Paste(); return; }
             if (!CanPaste) return;
-            try { PasteData(Clipboard.GetDataObject()); }
+            PasteClipboard(false);
+        }
+
+        private void PasteClipboard(bool pictureOnly)
+        {
+            try { PasteData(Clipboard.GetDataObject(), pictureOnly); }
             catch (Exception ex) { ImageError(ex); }
         }
 
-        internal void PasteData(IDataObject data)
+        internal void PasteData(IDataObject data, bool pictureOnly = false)
         {
             if (data == null) return;
             var paths = data.GetData(DataFormats.FileDrop) as string[];
             if (paths != null && paths.Length > 0)
             {
-                InsertImages(paths);
+                InsertImages(Array.FindAll(paths, IsClipboardPicture), true);
                 return;
             }
-            var png = data.GetData("PNG") as MemoryStream;
-            var bitmap = png == null ? data.GetData(DataFormats.Bitmap) as Image : null;
+            // Office often includes a bitmap rendering of the selected text.
+            var text = pictureOnly ? null : data.GetData(DataFormats.UnicodeText) as string;
+            if (!String.IsNullOrEmpty(text))
+            {
+                SendInsertion(new { generation = _generation, text });
+                return;
+            }
+            // Prefer the PNG stream (keeps transparency), then a bitmap such as a screenshot.
+            byte[] png = GetPngData(data);
+            var bitmap = png == null ? data.GetData(DataFormats.Bitmap, true) as Image : null;
             if (png != null || bitmap != null)
             {
-                using (var stream = png == null ? new MemoryStream() : new MemoryStream(png.ToArray()))
+                using (bitmap)
+                using (var stream = png == null ? new MemoryStream() : new MemoryStream(png, false))
                 {
                     if (bitmap != null) bitmap.Save(stream, ImageFormat.Png);
                     stream.Position = 0;
@@ -103,12 +117,32 @@ namespace OpenLiveWriter.PostEditor.PostHtmlEditing
                 }
                 return;
             }
-            var text = data.GetData(DataFormats.UnicodeText) as string;
-            if (!String.IsNullOrEmpty(text))
-                SendInsertion(new { generation = _generation, text });
         }
 
-        internal void InsertImages(string[] paths)
+        internal static bool IsClipboardPicture(string path)
+        {
+            switch (Path.GetExtension(path)?.ToLowerInvariant())
+            {
+                case ".jpg": case ".jpeg": case ".jfif": case ".png":
+                case ".gif": case ".bmp": case ".tif": case ".tiff":
+                    return true;
+                default: return false;
+            }
+        }
+
+        internal static byte[] GetPngData(IDataObject data)
+        {
+            foreach (string format in new[] { "PNG", "image/png" })
+            {
+                if (!data.GetDataPresent(format, false)) continue;
+                var value = data.GetData(format, false);
+                var bytes = (value as MemoryStream)?.ToArray() ?? value as byte[];
+                if (bytes != null && bytes.Length > 0) return bytes;
+            }
+            return null;
+        }
+
+        internal void InsertImages(string[] paths, bool fromClipboard = false)
         {
             foreach (string path in paths)
             {
@@ -117,7 +151,8 @@ namespace OpenLiveWriter.PostEditor.PostHtmlEditing
                     using (var stream = File.OpenRead(path))
                         InsertImage(stream, Path.GetFileName(path));
                 }
-                catch (Exception ex) { ImageError(ex); break; }
+                catch (ArgumentException ex) when (fromClipboard) { Trace.WriteLine(ex); }
+                catch (Exception ex) { ImageError(ex); }
             }
         }
 
@@ -138,6 +173,8 @@ namespace OpenLiveWriter.PostEditor.PostHtmlEditing
             var inline = _files.CreateSupportingFile(name, stream);
             var data = new BlogPostImageData(new ImageFileData(source, width, height, ImageFileRelationship.Source));
             data.InlineImageFile = new ImageFileData(inline, width, height, ImageFileRelationship.Inline);
+            if (GlobalEditorOptions.ContentTarget != null && GlobalEditorOptions.SupportsFeature(ContentEditorFeature.ShadowImageForDrafts))
+                data.InitShadowFile(_files);
             _images.AddImage(data);
             SendInsertion(new { generation = _generation, src = inline.FileUri.AbsoluteUri,
                 display = RegisterImage(inline.FileUri), width, height });

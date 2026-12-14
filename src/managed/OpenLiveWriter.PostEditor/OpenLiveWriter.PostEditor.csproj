@@ -204,6 +204,51 @@
     </Reference>
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="RustUpload\RustBlogFileUploader.cs" />
+    <Compile Include="RustUpload\RustUploadEngine.cs" />
+    <Compile Include="RustUpload\RustUploadSettings.cs" />
+    <Compile Include="RustUpload\RustUploadSettingsDialog.cs" />
+    <Compile Include="RustUpload\RustUploadText.cs" />
+    <Compile Include="OfflineLibrary\RustWordPressSync.cs" />
+    <Compile Include="WriterToolsRustHtml.cs" />
+    <Compile Include="RustHtml\RustHtmlDialog.cs" />
+    <Compile Include="RustHtml\RustHtmlFormatter.cs" />
+    <Compile Include="RustHtml\RustHtmlNative.cs" />
+    <Compile Include="RustHtml\RustHtmlProtocol.cs" />
+    <Compile Include="PictureStudio\PictureStudioRustImage.cs" />
+    <Compile Include="WriterToolsSeo.cs" />
+    <Compile Include="SeoSidebar\SeoMetaEdits.cs" />
+    <Compile Include="SeoSidebar\SeoMetaField.cs" />
+    <Compile Include="SeoSidebar\SeoPanel.cs" />
+    <Compile Include="WriterToolsComponents.cs" />
+    <Compile Include="ArticleToc\ArticleToc.cs" />
+    <Compile Include="ArticleToc\ArticleTocDialog.cs" />
+    <Compile Include="ArticleToc\ArticleTocMarkup.cs" />
+    <Compile Include="ArticleComponents\ArticleComponentCatalog.cs" />
+    <Compile Include="ArticleComponents\ArticleComponentDialog.cs" />
+    <Compile Include="ArticleComponents\ArticleComponentStore.cs" />
+    <Compile Include="ArticleComponents\ArticleComponentTemplate.cs" />
+    <Compile Include="ArticleComponents\ArticleComponentTemplateEditor.cs" />
+    <Compile Include="WriterToolsPictureStudio.cs" />
+    <Compile Include="PictureStudio\PictureStudioDialog.cs" />
+    <Compile Include="PictureStudio\PictureStudioImageSource.cs" />
+    <Compile Include="PictureStudio\PictureStudioProcessor.cs" />
+    <Compile Include="PictureStudio\PictureStudioSettings.cs" />
+    <Compile Include="DraftCopy.cs" />
+    <Compile Include="PostHtmlEditing\WebViewToolbar.cs" />
+    <Compile Include="WriterToolsLibrary.cs" />
+    <Compile Include="OfflineLibrary\OfflineLibraryDatabase.cs" />
+    <Compile Include="OfflineLibrary\OfflineLibraryDialog.cs" />
+    <Compile Include="OfflineLibrary\OfflineLibraryStore.cs" />
+    <Compile Include="ContentEditor\StudioBridge.cs" />
+    <Compile Include="WriterToolsEditors.cs" />
+    <Compile Include="WordPressMediaDialog.cs" />
+    <Compile Include="WriterToolsMedia.cs" />
+    <Compile Include="OfflineLibrary\OfflineLibrarySnapshot.cs" />
+    <Compile Include="Configuration\Settings\RestAccountReconfigure.cs" />
+    <Compile Include="Configuration\Settings\RestAccountReconfigureDialog.cs" />
+    <Compile Include="RestAccountDialog.cs" />
+    <Compile Include="WriterTools.cs" />
     <Compile Include="..\GlobalAssemblyInfo.cs" />
     <Compile Include="AboutForm.cs">
       <SubType>Form</SubType>
@@ -523,6 +568,19 @@
     </Compile>
     <Compile Include="PostDeleteHelper.cs" />
     <Compile Include="PostEditorException.cs" />
+    <Compile Include="WebpCodec\WebpEncoder.cs" />
+    <Content Include="WebpCodec\olw-libwebp-x86.dll">
+      <Link>olw-libwebp-x86.dll</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="WebpCodec\libwebp-COPYING.txt">
+      <Link>libwebp-COPYING.txt</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="WebpCodec\libwebp-PATENTS.txt">
+      <Link>libwebp-PATENTS.txt</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
     <Compile Include="PostEditorFile.cs" />
     <Compile Include="PostEditorFileLookupCache.cs" />
     <Compile Include="PostEditorFooter.cs">
@@ -572,6 +630,22 @@
       <SubType>UserControl</SubType>
     </Compile>
     <Compile Include="PostHtmlEditing\WebViewEditorBase.cs" />
+    <Compile Include="SourceStudio\SourceStudioBrowser.cs" />
+    <Compile Include="SourceStudio\SourceStudioDialog.cs" />
+    <Compile Include="SourceStudio\SourceStudioPreview.cs" />
+    <Compile Include="SourceStudio\LivePreviewForm.cs" />
+    <EmbeddedResource Include="SourceStudio\studio.html">
+      <LogicalName>SourceStudio.html</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="SourceStudio\studio.bundle.js">
+      <LogicalName>SourceStudio.bundle.js</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="SourceStudio\THIRD-PARTY-NOTICES.txt">
+      <LogicalName>SourceStudio.ThirdPartyNotices.txt</LogicalName>
+    </EmbeddedResource>
+    <Content Include="SourceStudio\THIRD-PARTY-NOTICES.txt">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
     <EmbeddedResource Include="PostHtmlEditing\WriterFidelity.js">
       <LogicalName>WriterFidelity.js</LogicalName>
     </EmbeddedResource>
@@ -584,6 +658,16 @@
       <LogicalName>WriterLinks.js</LogicalName>
     </EmbeddedResource>
     <Compile Include="PostHtmlEditing\WebViewHome.cs" />
+    <Compile Include="EditorLab\EditorLabDialog.cs" />
+    <EmbeddedResource Include="EditorLab\EditorLab.html">
+      <LogicalName>EditorLab.EditorLab.html</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="EditorLab\EditorLab.js">
+      <LogicalName>EditorLab.EditorLab.js</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="EditorLab\THIRD-PARTY-NOTICES.txt">
+      <LogicalName>EditorLab.THIRD-PARTY-NOTICES.txt</LogicalName>
+    </EmbeddedResource>
     <Compile Include="PostHtmlEditing\WebViewPictureCommands.cs" />
     <EmbeddedResource Include="PostHtmlEditing\WriterPicture.js">
       <LogicalName>WriterPicture.js</LogicalName>

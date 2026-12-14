@@ -1,0 +1,8 @@
+# olw_upload.dll is loaded from Writer's folder only; link the C runtime statically so it
+# needs no VCRUNTIME140.dll beside it (Writer does not ship one). Applies to cargo runs
+# started in this folder, as Use-Rust.ps1 / Test-Bridge.ps1 style scripts do.
+[target.i686-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
+
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

@@ -45,6 +45,11 @@ namespace OpenLiveWriter.PostEditor.SupportingFiles
         }
         public int _nextVersion = 1;
 
+        internal void ForgetUploadDestinations()
+        {
+            _uploadInfos.Clear();
+        }
+
         internal void AddUploadInfo(string uploadContext, int uploadedFileVersion, Uri uploadUri, BlogPostSettingsBag settings)
         {
             SupportingFileUploadInfo uploadInfo = new SupportingFileUploadInfo(uploadedFileVersion, uploadUri, settings);

@@ -361,6 +361,21 @@ namespace OpenLiveWriter.PostEditor
                     string pageParentName = SafeReadString(postStorage, POST_PAGE_PARENT_NAME, String.Empty);
                     blogPost.PageParent = new PostIdAndNameField(pageParentId, pageParentName);
                     blogPost.PageOrder = SafeReadString(postStorage, POST_PAGE_ORDER, String.Empty);
+                    Guid draftKey;
+                    if (Guid.TryParse(SafeReadString(postStorage, "RestDraftKey", String.Empty), out draftKey) && draftKey != Guid.Empty)
+                        blogPost.RestDraftKey = draftKey;
+                    int mediaId;
+                    if (destinationBlogId == SafeReadString(postStorage, "RestFeaturedSite", String.Empty) &&
+                        int.TryParse(SafeReadString(postStorage, "RestFeaturedMediaId", String.Empty),
+                            System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out mediaId))
+                        blogPost.RestFeaturedMediaId = mediaId;
+                    if (destinationBlogId == SafeReadString(postStorage, "RestFeaturedSite", String.Empty))
+                    {
+                        var meta = SafeReadString(postStorage, "RestMeta", String.Empty);
+                        var pending = SafeReadString(postStorage, "RestMetaChanges", String.Empty);
+                        blogPost.RestMetaJson = String.IsNullOrEmpty(meta) ? null : meta;
+                        blogPost.RestMetaChangesJson = String.IsNullOrEmpty(pending) ? null : pending;
+                    }
                     blogPost.ETag = SafeReadString(postStorage, POST_ETAG, String.Empty);
                     blogPost.AtomRemotePost = (XmlDocument)SafeReadXml(postStorage, POST_ATOM_REMOTE_POST, new XmlReadHandler(XmlDocReadHandler), null);
 
@@ -513,6 +528,11 @@ namespace OpenLiveWriter.PostEditor
                         WriteString(postStorage, POST_PAGE_PARENT_NAME, blogPost.PageParent.Name);
                         WriteString(postStorage, POST_PAGE_ORDER, blogPost.PageOrder);
                         WriteString(postStorage, POST_ETAG, blogPost.ETag);
+                        WriteString(postStorage, "RestDraftKey", blogPost.RestDraftKey.ToString("N"));
+                        WriteString(postStorage, "RestFeaturedSite", editingContext.BlogId);
+                        WriteString(postStorage, "RestMeta", blogPost.RestMetaJson ?? String.Empty);
+                        WriteString(postStorage, "RestMetaChanges", blogPost.RestMetaChangesJson ?? String.Empty);
+                        WriteString(postStorage, "RestFeaturedMediaId", blogPost.RestFeaturedMediaId?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? String.Empty);
                         WriteXml(postStorage, POST_ATOM_REMOTE_POST, blogPost.AtomRemotePost, new XmlWriteHandler(XmlDocWriteHandler));
 
                         //save the post info hash

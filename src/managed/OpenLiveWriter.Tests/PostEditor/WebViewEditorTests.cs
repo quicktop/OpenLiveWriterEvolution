@@ -74,6 +74,9 @@ namespace OpenLiveWriter.Tests.PostEditor
                 Assert.Ignore("WebView2 Runtime is required for this integration test.");
 
             string path = Path.Combine(Path.GetTempPath(), "WriterTest-" + Guid.NewGuid().ToString("N"));
+            new RestDraftTests().PrepareIsolatedEnvironment();
+            if (GlobalEditorOptions.ContentTarget == null)
+                GlobalEditorOptions.Init(new OpenLiveWriterContentTarget(), new OpenLiveWriterSettingsProvider());
             if (failStartup) File.WriteAllText(path, "Not a directory");
             Exception error = null;
             using (var form = new Form { ShowInTaskbar = false, Opacity = 0 })
@@ -114,7 +117,7 @@ namespace OpenLiveWriter.Tests.PostEditor
             const string original = "<P class='x'>Hello</P><img src='bad' onerror='window.hacked=1'>";
             editor.LoadHtmlFragment("first", "discard", "", template);
             editor.LoadHtmlFragment("second", original, "", template);
-            for (int i = 0; i < 150 && !failed; i++)
+            for (int i = 0; i < 320 && !failed; i++)
             {
                 await Task.Delay(100);
                 if (web.CoreWebView2 != null &&
@@ -145,21 +148,30 @@ namespace OpenLiveWriter.Tests.PostEditor
             Assert.AreEqual(2, edits);
 
             var images = new BlogPostImageDataList();
-            editor.SetImageContext(new SupportingFileService(new BlogPostSupportingFileStorage()), images);
+            var storage = new BlogPostSupportingFileStorage();
+            var files = new SupportingFileService(storage);
+            editor.SetImageContext(files, images);
             var clipboard = new DataObject();
             using (var bitmap = new System.Drawing.Bitmap(80, 40))
             {
                 clipboard.SetData(DataFormats.Bitmap, bitmap);
+                clipboard.SetData(DataFormats.UnicodeText, "Office text");
                 editor.PasteData(clipboard);
+                Assert.AreEqual(0, images.Count);
+                for (int i = 0; i < 100 && !editor.GetEditedHtmlFast().Contains("Office text"); i++)
+                    await Task.Delay(25);
+                StringAssert.Contains("Office text", editor.GetEditedHtmlFast());
+                editor.PasteData(clipboard, true);
             }
             Assert.AreEqual(1, images.Count);
             const string img = "document.querySelector('main img')";
-            for (int i = 0; i < 60 && await web.ExecuteScriptAsync(img + "?.naturalWidth") != "80"; i++)
+            for (int i = 0; i < 300 && await web.ExecuteScriptAsync(img + "?.naturalWidth") != "80"; i++)
                 await Task.Delay(50);
             StringAssert.Contains("file://", editor.GetEditedHtmlFast());
             StringAssert.DoesNotContain("writer-images.invalid", editor.GetEditedHtmlFast());
             Assert.AreEqual("80", await web.ExecuteScriptAsync(img + ".naturalWidth"));
             var local = editor.GetEditedHtmlFast();
+            CheckClipboardDraft(local, storage, files, images);
             editor.LoadHtmlFragment("attachment", local + "\r\n<!--more-->\r\n<P id='media-edit'>one</P>", "", template);
             await WaitForFidelityDocument(web, "media-edit");
             await web.ExecuteScriptAsync("document.querySelector('#media-edit').textContent='two';" +

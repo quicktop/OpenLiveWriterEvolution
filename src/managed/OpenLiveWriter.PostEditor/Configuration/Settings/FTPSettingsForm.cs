@@ -7,6 +7,7 @@ using System.Diagnostics;
 using System.Drawing;
 using System.Windows.Forms;
 using OpenLiveWriter.BlogClient;
+using OpenLiveWriter.PostEditor.RustUpload;
 using OpenLiveWriter.CoreServices.Layout;
 using OpenLiveWriter.CoreServices.Marketization;
 using OpenLiveWriter.FileDestinations;
@@ -49,6 +50,9 @@ namespace OpenLiveWriter.PostEditor.Configuration.Settings
         private string _originalUrlMapping;
         private System.Windows.Forms.CheckBox checkBoxSavePassword;
         private FtpUploaderSettings _ftpSettings;
+        private RustUploadSettings _transfer;
+
+        private bool UsesNativeTransfer => _transfer != null && _transfer.UsesRustEngine;
 
         public FTPSettingsForm(FtpUploaderSettings ftpSettings)
         {
@@ -177,6 +181,20 @@ namespace OpenLiveWriter.PostEditor.Configuration.Settings
                 if (!ValidateRequiredFields(true, checkBoxSavePassword.Checked))
                     return false;
 
+                // The legacy validator and folder browser always use unencrypted WinInet FTP.
+                // For native protocols only check fields locally. Test via Transfer protocol.
+                if (UsesNativeTransfer)
+                {
+                    string host;
+                    int port;
+                    if (!RustUploadSettings.TryParseServer(HostName, _transfer.Port, _transfer.Protocol, out host, out port))
+                    {
+                        DisplayMessage.Show(MessageId.HostNameRequired, FindForm());
+                        textBoxHostName.Focus();
+                        return false;
+                    }
+                    return true;
+                }
                 if (!Dirty)
                     return true;
 
@@ -310,6 +328,8 @@ namespace OpenLiveWriter.PostEditor.Configuration.Settings
 
         private void buttonBrowse_Click(object sender, EventArgs e)
         {
+            if (UsesNativeTransfer)
+                return;
 
             using (new WaitCursor())
             {
@@ -569,11 +589,22 @@ namespace OpenLiveWriter.PostEditor.Configuration.Settings
             {
                 using (new WaitCursor())
                 {
+                    settingsForm._transfer = new RustUploadSettings(blogSettings.FileUploadSettings);
+                    if (settingsForm.UsesNativeTransfer)
+                    {
+                        settingsForm.buttonBrowse.Enabled = false;
+                        settingsForm.Text += RustUploadText.Chinese
+                            ? " — 請在「傳輸協定」測試連線"
+                            : " — Test connection under Transfer protocol";
+                    }
+                    else
+                        settingsForm.Text += RustUploadText.Chinese ? " — 明文 FTP" : " — Unencrypted FTP";
                     DialogResult result = settingsForm.ShowDialog(owner);
                     if (result == DialogResult.OK)
                     {
                         //be sure to clear the cached FTP credentials
                         FTPBlogFileUploader.ClearCachedCredentials(blogSettings.Id);
+                        RustBlogFileUploader.ClearCachedCredentials();
                     }
                     return result;
                 }

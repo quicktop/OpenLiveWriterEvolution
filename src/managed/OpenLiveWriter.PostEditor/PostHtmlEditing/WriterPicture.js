@@ -132,6 +132,17 @@
             publishRibbonPicture();
             return;
         }
+        if (operation === 'classic') {
+            // Hand the selected picture to a classic picture tool. The host validates the tool name.
+            if (typeof argument !== 'string' || !/^[a-z]+$/.test(argument)) return;
+            const source = el => urls.get(el.src) || el.getAttribute('src') || '';
+            const src = source(before);
+            if (!src) return;
+            // A post may use the same picture more than once.
+            const occurrence = Array.from(root.querySelectorAll('img')).filter(el => source(el) === src).indexOf(before);
+            view.postMessage('pictureTool:' + generation + ':' + argument + ':' + occurrence + ':' + src);
+            return;
+        }
 
         const anchor = pictureAnchor(before);
         const wholeAnchor = anchor && ownsPicture(anchor, before);

@@ -166,7 +166,9 @@ namespace OpenLiveWriter.BlogClient.Detection
 
         public object DetectSettings(IProgressHost progressHost)
         {
-            var canRemoteDetect = CreateBlogClient().RemoteDetectionPossible;
+            IBlogClient initialClient = CreateBlogClient();
+            // The legacy manifest can select an XML-RPC client and assume an XML-RPC endpoint.
+            bool canRemoteDetect = !(initialClient is WordPressRestClient) && initialClient.RemoteDetectionPossible;
 
             using (_silentMode ? new BlogClientUIContextSilentMode() : null)
             {

@@ -4,11 +4,25 @@ This is a community-driven fork of Open Live Writer, focused on modern WordPress
 
 ---
 
+## 0.3.25.0
+
+The x86 portable packages include four optional [Rust modules](src/rust/README.md). Use **Writer tools** for Picture Studio, HTML source comparison and Post Manager. A manual WordPress refresh reads up to 20 pages of posts into the encrypted cache. Cancelling discards late responses, but a page already being saved can finish. Publishing still uses the existing C# client.
+
+For FTPS or SFTP, select **Pictures → Transfer protocol** before entering credentials. The default WinInet FTP connection is unencrypted. If the selected Rust transfer engine is unavailable, Writer stops the upload. The independent x64 Rust app has its own releases and settings.
+
+Use **Writer tools** to copy a saved post, process clipboard images or files in batches, insert HTML components, or generate a table of contents from H2/H3 headings. Import macros only from trusted sources. Static WebP images open in Source when using the classic editor. The SEO sidebar lists scalar fields exposed for editing by the WordPress REST API. Individual write permissions depend on the site.
+
+Open **Writer tools** at the bottom of the main window to add a self-hosted WordPress REST account, browse media, edit HTML, preview or search offline posts. Use HTTPS and an application password. Existing accounts keep their protocol. If a connection drops during creation, check remote drafts and published posts first. Writer blocks another create operation for the same draft when the result is uncertain. If the post is absent, copy the content into a new post.
+
+**Images and FTP** Use the main visual editor. In WebView2 the formatting toolbar appears below the title. Paste an image into the body with Ctrl+V, then use Picture Format to resize it or open the classic watermark tool. The account's picture settings route attachments to FTP or the blog service. Uploads initiated in the media library always go to WordPress. [Illustrated post workflow](docs/Writer-Images.md)
+
+**Editing a copy** CodeMirror and ProseMirror work on copies. Review applied changes in Source before saving. Live preview blocks external resources, including remote images. The offline library fetches WordPress posts on demand and encrypts cached content for the current Windows user. Clearing the cache leaves local drafts intact.
+
 ## Experimental WebView2 editing in 0.3.13.0
 
 The classic MSHTML editor remains the default. In **Options → Editing**, enable **Use WebView2 editor (experimental)** and open a new editor window. The status bar shows **WebView2** during visual editing. If the runtime cannot start, Writer switches that window back to the classic editor.
 
-Test on a draft copy first. Changes are cumulative. Use 0.3.13.0 for the latest fixes.
+Test on a draft copy first. Changes are cumulative.
 
 - **0.3.10 Home** supports the clipboard, fonts, colors, paragraphs, lists, HTML styles, links, Find and Word Count. Click a style to apply it. Spell checking switches to the classic editor. If a pre-publish spelling check triggers this switch, publish again after the check finishes.
 - **0.3.11 Insert** supports pictures, tables, horizontal rules, clear breaks and Read More. Video, maps, tags, emoticons and plugins that need the classic editor switch this window to classic mode and insert at the end of the post.
@@ -72,6 +86,30 @@ Place a `culture.cfg` text file next to the executable containing a culture code
 ---
 
 ## Changelog
+
+### In development (unreleased)
+
+- **Clipboard fixes** WebView2 prefers Office text on normal paste. Use Paste picture from clipboard to choose the bitmap. File drops from the clipboard skip documents. Classic picture tools now report timeouts.
+
+- **0.3.25.0** adds cancellable, read-only background sync for WordPress posts in Post Manager. Start a refresh to cache up to 20 pages. The C# reader remains available when the Rust DLL is absent.
+- **0.3.24.0** adds optional FTP, explicit FTPS and SFTP for picture uploads. WinInet remains the default. Verify the SFTP host fingerprint before saving it. A failed secure upload never falls back to plain FTP.
+- **0.3.23.0** adds Tidy HTML source in Writer Tools. Compare both versions before applying. Extra line breaks are opt-in and ambiguous markup is left alone.
+- **0.3.22.0** adds optional Rust resizing, watermark compositing and PNG, JPEG and WebP encoding in Picture Studio. Without the DLL, Writer uses its existing image tools.
+- **0.3.21.0** adds a searchable SEO and custom fields sidebar. Drafts retain pending changes. Writer checks the original values before updating the fields you changed.
+- **0.3.20.0** adds nine built-in components, custom HTML macros, JSON import and export, and an editable table of contents with heading anchors.
+- **0.3.19.0** adds batch image processing with size, name and watermark presets and PNG, JPEG or static WebP output. Processed attachments use the account's upload settings.
+- **0.3.18.0** adds a three-pane post library with full-text search, filters and independent draft copies. Posts from other sites are read-only.
+
+- **0.3.17.0** adds a collapsible WebView2 formatting toolbar and a SQLite index for local drafts and cached posts, plus a separate live preview window. Offline edits are never published automatically.
+- **0.3.16.0** adds experimental ProseMirror and CodeMirror editors alongside the existing editing modes. The main editor adds PNG clipboard support, a shortcut to classic watermarking and clearer FTP settings.
+- **0.3.15.0** adds the WordPress REST media library, uploads, featured images, excerpts, slugs, scheduling and publishing.
+- **0.3.14.0** adds self-hosted WordPress REST accounts under Writer tools. Use HTTPS and an application password to read raw posts, categories and tags and save remote drafts. Existing XML-RPC accounts remain available.
+
+### 2026-12-14
+
+- **0.3.10.0–0.3.13.0** connected the Home, Insert and Picture Format tabs to WebView2 and improved preservation of source line breaks, indentation and comments. See the editor notes above for limitations.
+- **0.3.9 series** added opt-in WebView2 editing and image paste tools. MSHTML remains the default.
+- **0.3.8.0** restored recent post titles, localized Picture Format and fixed dropdowns closing immediately.
 
 ### 2026-06-15
 - **Full zh-TW Ribbon localization:** All Ribbon tabs, groups, and buttons translated to Traditional Chinese via `LANG_CHINESE_TRADITIONAL` STRINGTABLE in the Ribbon DLL. Single DLL serves both zh-TW and en-US with Windows resource language fallback.

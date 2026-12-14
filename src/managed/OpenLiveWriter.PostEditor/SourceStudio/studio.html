@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <style>
+        html, body { height: 100%; margin: 0; }
+        body { display: flex; flex-direction: column; font: 14px "Segoe UI", sans-serif; }
+        #toolbar { display: flex; flex-wrap: wrap; gap: 4px; padding: 5px; background: #f3f3f3; }
+        button { font: inherit; padding: 3px 8px; }
+        button[aria-pressed="true"] { background: #d5e8ff; }
+        #editor { flex: 1; min-height: 0; }
+    </style>
+    <script defer src="studio.bundle.js"></script>
+</head>
+<body>
+    <div id="toolbar"></div>
+    <div id="editor"></div>
+</body>
+</html>

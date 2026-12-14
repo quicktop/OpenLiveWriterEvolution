@@ -7,6 +7,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Drawing;
 using System.Data;
+using System.Globalization;
 using System.Windows.Forms;
 using OpenLiveWriter.Controls;
 using OpenLiveWriter.CoreServices;
@@ -16,6 +17,7 @@ using OpenLiveWriter.CoreServices.Layout;
 using OpenLiveWriter.Extensibility.BlogClient;
 using OpenLiveWriter.ApplicationFramework.Preferences;
 using OpenLiveWriter.Localization;
+using OpenLiveWriter.PostEditor.RustUpload;
 
 namespace OpenLiveWriter.PostEditor.Configuration.Settings
 {
@@ -29,6 +31,8 @@ namespace OpenLiveWriter.PostEditor.Configuration.Settings
         private System.Windows.Forms.RadioButton radioButtonFtp;
         private System.Windows.Forms.RadioButton radioButtonWeblog;
         private System.Windows.Forms.Button buttonConfigureFtp;
+        private System.Windows.Forms.Button buttonTransferProtocol;
+        private System.Windows.Forms.Label labelTransferProtocol;
         /// <summary>
         /// Required designer variable.
         /// </summary>
@@ -46,6 +50,7 @@ namespace OpenLiveWriter.PostEditor.Configuration.Settings
         {
             // This call is required by the Windows.Forms Form Designer.
             InitializeComponent();
+            InitializeTransferProtocol();
 
             UpdateStrings();
 
@@ -73,6 +78,7 @@ namespace OpenLiveWriter.PostEditor.Configuration.Settings
                     DisplayHelper.AutoFitSystemButton(buttonConfigureFtp, buttonConfigureFtp.Width, int.MaxValue);
 
                     LayoutHelper.NaturalizeHeightAndDistribute(8, radioButtonWeblog, radioButtonFtp, buttonConfigureFtp);
+                    LayoutTransferProtocol(scaledPadding);
                 }
             }
         }
@@ -85,6 +91,27 @@ namespace OpenLiveWriter.PostEditor.Configuration.Settings
             radioButtonWeblog.Text = Res.Get(StringId.ImagesBlogOpt);
             buttonConfigureFtp.Text = Res.Get(StringId.ImagesFtpConfig);
             PanelName = Res.Get(StringId.ImagesPanel);
+
+            // A WordPress REST account's "blog service" is its media library; say so, so that
+            // choosing FTP is clearly a choice to keep pictures out of it.
+            if (RestAccountReconfigurer.IsRestAccount(TemporaryBlogSettings))
+            {
+                bool chinese = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "zh";
+                labelDesc.Text = RestUploadDescription(chinese);
+                radioButtonWeblog.Text = RestMediaLibraryOption(chinese);
+            }
+        }
+
+        internal static string RestUploadDescription(bool chinese)
+        {
+            return chinese
+                ? "此帳號以 WordPress REST API 發佈文章。新增圖片時，要上傳到 WordPress 媒體庫，還是 FTP 站台？選擇 FTP 時，圖片只會透過 FTP 上傳，不會送往媒體庫。"
+                : "This account publishes with the WordPress REST API. When you add pictures, do you want them uploaded to the WordPress media library or to an FTP site? With FTP, pictures are uploaded only over FTP, never to the media library.";
+        }
+
+        internal static string RestMediaLibraryOption(bool chinese)
+        {
+            return chinese ? "WordPress 媒體庫(&B)" : "WordPress &media library";
         }
 
         private void InitializeSettings()
@@ -163,6 +190,76 @@ namespace OpenLiveWriter.PostEditor.Configuration.Settings
         private void ManageControls()
         {
             buttonConfigureFtp.Enabled = (FileUploadSupport == FileUploadSupport.FTP);
+            if (buttonTransferProtocol != null)
+            {
+                buttonTransferProtocol.Enabled = buttonConfigureFtp.Enabled;
+                labelTransferProtocol.Enabled = buttonConfigureFtp.Enabled;
+            }
+        }
+
+        /// <summary>
+        /// "Transfer protocol…" beside "Configure FTP": the built-in WinInet FTP stays the
+        /// default; FTP / explicit FTPS / SFTP through olw_upload.dll are optional.
+        /// </summary>
+        private void InitializeTransferProtocol()
+        {
+            if (TemporaryBlogSettings == null)
+                return;
+            bool chinese = RustUploadText.Chinese;
+            buttonTransferProtocol = new System.Windows.Forms.Button();
+            buttonTransferProtocol.FlatStyle = System.Windows.Forms.FlatStyle.System;
+            buttonTransferProtocol.Name = "buttonTransferProtocol";
+            buttonTransferProtocol.Text = TransferProtocolButtonText(chinese);
+            buttonTransferProtocol.Size = buttonConfigureFtp.Size;
+            buttonTransferProtocol.Location = new System.Drawing.Point(buttonConfigureFtp.Right + 8, buttonConfigureFtp.Top);
+            buttonTransferProtocol.TabIndex = buttonConfigureFtp.TabIndex + 1;
+            buttonTransferProtocol.Click += new EventHandler(buttonTransferProtocol_Click);
+            labelTransferProtocol = new System.Windows.Forms.Label();
+            labelTransferProtocol.FlatStyle = System.Windows.Forms.FlatStyle.System;
+            labelTransferProtocol.Name = "labelTransferProtocol";
+            labelTransferProtocol.Location = new System.Drawing.Point(buttonConfigureFtp.Left, buttonConfigureFtp.Bottom + 6);
+            labelTransferProtocol.Size = new System.Drawing.Size(groupBoxUpload.Width - buttonConfigureFtp.Left - 12, 18);
+            labelTransferProtocol.TabIndex = buttonConfigureFtp.TabIndex + 2;
+            groupBoxUpload.Controls.Add(buttonTransferProtocol);
+            groupBoxUpload.Controls.Add(labelTransferProtocol);
+            UpdateTransferProtocolSummary();
+        }
+
+        internal static string TransferProtocolButtonText(bool chinese)
+        {
+            return chinese ? "傳輸協定(&P)…" : "Transfer &protocol…";
+        }
+
+        private void LayoutTransferProtocol(int scaledPadding)
+        {
+            if (buttonTransferProtocol == null)
+                return;
+            DisplayHelper.AutoFitSystemButton(buttonTransferProtocol, buttonTransferProtocol.Width, int.MaxValue);
+            buttonTransferProtocol.Top = buttonConfigureFtp.Top;
+            buttonTransferProtocol.Height = buttonConfigureFtp.Height;
+            buttonTransferProtocol.Left = buttonConfigureFtp.Right + (int)DisplayHelper.ScaleX(8);
+            labelTransferProtocol.Left = buttonConfigureFtp.Left;
+            labelTransferProtocol.Top = buttonConfigureFtp.Bottom + (int)DisplayHelper.ScaleY(6);
+            labelTransferProtocol.Width = Math.Max(50, groupBoxUpload.Width - labelTransferProtocol.Left - scaledPadding);
+            LayoutHelper.NaturalizeHeight(labelTransferProtocol);
+        }
+
+        private void UpdateTransferProtocolSummary()
+        {
+            if (labelTransferProtocol != null)
+                labelTransferProtocol.Text = RustUploadText.Summary(new RustUploadSettings(TemporaryBlogSettings.FileUploadSettings), RustUploadText.Chinese);
+        }
+
+        private void buttonTransferProtocol_Click(object sender, EventArgs e)
+        {
+            using (RustUploadSettingsDialog dialog = new RustUploadSettingsDialog(TemporaryBlogSettings.FileUploadSettings))
+            {
+                if (dialog.ShowDialog(FindForm()) == DialogResult.OK)
+                {
+                    TemporaryBlogSettingsModified = true;
+                    UpdateTransferProtocolSummary();
+                }
+            }
         }
 
         /// <summary>

@@ -595,6 +595,7 @@ namespace OpenLiveWriter.PostEditor.PostHtmlEditing
             if (_webPictureEditor != null)
             {
                 if (ReferenceEquals(sender, _imageAltTextCommand)) EditWebPictureAltText();
+                else if (ReferenceEquals(sender, _imageWatermarkCommand)) OpenWebPictureInClassicTool(CommandId.Watermark);
                 return;
             }
 

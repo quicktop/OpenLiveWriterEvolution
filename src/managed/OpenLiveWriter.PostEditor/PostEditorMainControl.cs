@@ -62,7 +62,7 @@ namespace OpenLiveWriter.PostEditor
         Test = 31
     }
 
-    internal class PostEditorMainControl : UserControl, IFormClosingHandler, IBlogPostEditor, IBlogPostEditingSite, IUIApplication, ISessionHandler
+    internal partial class PostEditorMainControl : UserControl, IFormClosingHandler, IBlogPostEditor, IBlogPostEditingSite, IUIApplication, ISessionHandler
     {
         #region Private Data Declarations
 
@@ -1041,7 +1041,7 @@ namespace OpenLiveWriter.PostEditor
 
         // implement IBlogPostEditor so we can participating in showing/hiding
         // the property editor control
-        void IBlogPostEditor.Initialize(IBlogPostEditingContext editingContext, IBlogClientOptions clientOptions) { }
+        void IBlogPostEditor.Initialize(IBlogPostEditingContext editingContext, IBlogClientOptions clientOptions) { RefreshSeoPanel(); }
         void IBlogPostEditor.SaveChanges(BlogPost post, BlogPostSaveOptions options) { }
         bool IBlogPostEditor.ValidatePublish()
         {
@@ -1054,16 +1054,18 @@ namespace OpenLiveWriter.PostEditor
             else
                 return true;
         }
-        void IBlogPostEditor.OnPublishSucceeded(BlogPost blogPost, PostResult postResult) { }
+        void IBlogPostEditor.OnPublishSucceeded(BlogPost blogPost, PostResult postResult) { RefreshSeoPanel(); }
         bool IBlogPostEditor.IsDirty { get { return false; } }
         void IBlogPostEditor.OnBlogChanged(Blog newBlog)
         {
             AdaptToBlog(newBlog);
             CheckForServiceUpdates(newBlog);
+            RefreshSeoPanel();
         }
 
         void IBlogPostEditor.OnBlogSettingsChanged(bool templateChanged)
         {
+            RefreshSeoPanel();
             using (Blog blog = new Blog(_editingManager.BlogId))
                 AdaptToBlog(blog);
         }

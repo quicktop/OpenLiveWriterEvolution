@@ -52,6 +52,11 @@
         <file src="OpenLiveWriter.Interop.SHDocVw.dll" target="lib\net451\OpenLiveWriter.Interop.SHDocVw.dll" />
         <file src="OpenLiveWriter.Localization.dll" target="lib\net451\OpenLiveWriter.Localization.dll" />
         <file src="OpenLiveWriter.Mshtml.dll" target="lib\net451\OpenLiveWriter.Mshtml.dll" />
+        <file src="olw_*.dll" target="lib\net451" />
+        <file src="olw_*.NOTICES.txt" target="lib\net451" />
+        <file src="olw-libwebp-x86.dll" target="lib\net451\olw-libwebp-x86.dll" />
+        <file src="libwebp-COPYING.txt" target="lib\net451\libwebp-COPYING.txt" />
+        <file src="libwebp-PATENTS.txt" target="lib\net451\libwebp-PATENTS.txt" />
         <file src="OpenLiveWriter.PostEditor.dll" target="lib\net451\OpenLiveWriter.PostEditor.dll" />
         <file src="OpenLiveWriter.Ribbon.dll" target="lib\net451\OpenLiveWriter.Ribbon.dll" />
         <file src="OpenLiveWriter.SpellChecker.dll" target="lib\net451\OpenLiveWriter.SpellChecker.dll" />

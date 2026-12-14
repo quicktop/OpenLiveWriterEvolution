@@ -17,6 +17,8 @@ namespace OpenLiveWriter.BlogClient.Clients
 
     public sealed class BlogClientManager
     {
+        public const string WordPressRestClientType = "WordPressRest";
+
         public static bool IsValidClientType(string typeName)
         {
             // scan for a client type with a matching name
@@ -33,7 +35,21 @@ namespace OpenLiveWriter.BlogClient.Clients
 
         public static IBlogClient CreateClient(BlogAccount blogAccount, IBlogCredentialsAccessor credentials)
         {
-            return CreateClient(blogAccount.ClientType, blogAccount.PostApiUrl, credentials);
+            IBlogClient client = CreateClient(blogAccount.ClientType, blogAccount.PostApiUrl, credentials);
+            UseVerifiedRestRoot(client, blogAccount.BlogId);
+            return client;
+        }
+
+        /// <summary>
+        /// A WordPress REST account's site ID is the REST root WordPress accepted when the account
+        /// was saved or re-verified. Using it avoids rediscovering a custom root, which could be
+        /// replaced by a guess while the site is unreachable. Roots on another origin are ignored.
+        /// </summary>
+        private static void UseVerifiedRestRoot(IBlogClient client, string siteId)
+        {
+            var restClient = client as WordPressRestClient;
+            if (restClient != null && !string.IsNullOrWhiteSpace(siteId))
+                restClient.UseVerifiedRestRoot(siteId);
         }
 
         public static IBlogClient CreateClient(string clientType, string postApiUrl, IBlogCredentialsAccessor credentials)
@@ -58,7 +74,9 @@ namespace OpenLiveWriter.BlogClient.Clients
 
         public static IBlogClient CreateClient(IBlogSettingsAccessor settings)
         {
-            return CreateClient(settings.ClientType, settings.PostApiUrl, settings.Credentials, settings.ProviderId, settings.OptionOverrides, settings.UserOptionOverrides, settings.HomePageOverrides);
+            IBlogClient client = CreateClient(settings.ClientType, settings.PostApiUrl, settings.Credentials, settings.ProviderId, settings.OptionOverrides, settings.UserOptionOverrides, settings.HomePageOverrides);
+            UseVerifiedRestRoot(client, settings.HostBlogId);
+            return client;
         }
 
         public static IBlogClient CreateClient(string clientType, string postApiUrl, IBlogCredentialsAccessor credentials, string providerId, IDictionary optionOverrides, IDictionary userOptionOverrides, IDictionary homepageOptionOverrides)
@@ -134,6 +152,7 @@ namespace OpenLiveWriter.BlogClient.Clients
                         AddClientType(typeof(BloggerAtomClient));
                         AddClientType(typeof(SharePointClient));
                         AddClientType(typeof(WordPressClient));
+                        AddClientType(typeof(WordPressRestClient));
                         AddClientType(typeof(TistoryBlogClient));
                         AddClientType(typeof(StaticSite.StaticSiteClient));
                     }

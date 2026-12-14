@@ -186,6 +186,7 @@ if ($LASTEXITCODE -ne 0) {
 
 $version = (Get-Content "$PSSCRIPTROOT\version.txt" -Raw).Trim()
 $binDir  = "$PSSCRIPTROOT\src\managed\bin\$env:OLW_CONFIG\i386\Writer"
+& "$PSScriptROOT\src\rust\Build-Modules.ps1" -Configuration $env:OLW_CONFIG
 
 # ---------------------------------------------------------------------------
 # zh-TW portable
@@ -200,7 +201,7 @@ $binDir  = "$PSSCRIPTROOT\src\managed\bin\$env:OLW_CONFIG\i386\Writer"
 $distZhTW = "$PSSCRIPTROOT\dist\OpenLiveWriterEvolution-Portable-zh-TW-$version"
 if (Test-Path $distZhTW) {
     try { Remove-Item $distZhTW -Recurse -Force -ErrorAction Stop }
-    catch { "Warning: could not fully clean dist dir (files may be in use). Copying over existing files." }
+    catch { throw "Could not clean portable directory. Close Writer and retry to avoid packaging stale files. $_" }
 }
 if (-not (Test-Path $distZhTW)) { New-Item $distZhTW -ItemType Directory | Out-Null }
 Get-ChildItem $binDir | Where-Object { $_.Name -ne 'UserData' } | Copy-Item -Destination $distZhTW -Recurse -Force
@@ -231,7 +232,7 @@ Build-EnglishRibbon
 $distEn = "$PSSCRIPTROOT\dist\OpenLiveWriterEvolution-Portable-en-$version"
 if (Test-Path $distEn) {
     try { Remove-Item $distEn -Recurse -Force -ErrorAction Stop }
-    catch { "Warning: could not fully clean dist dir (files may be in use). Copying over existing files." }
+    catch { throw "Could not clean portable directory. Close Writer and retry to avoid packaging stale files. $_" }
 }
 if (-not (Test-Path $distEn)) { New-Item $distEn -ItemType Directory | Out-Null }
 Get-ChildItem $binDir | Where-Object { $_.Name -ne 'UserData' } | Copy-Item -Destination $distEn -Recurse -Force
