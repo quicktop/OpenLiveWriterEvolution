@@ -127,4 +127,316 @@
   <data name="Command.ConfigureWeblog.Keytip" xml:space="preserve">
     <value>B</value>
   </data>
+  <data name="Command.AdjustBottomMargin.LabelTitle" xml:space="preserve">
+    <value>底端</value>
+  </data>
+  <data name="Command.AdjustBottomMargin.TooltipDescription" xml:space="preserve">
+    <value>設定物件下方的留白。</value>
+  </data>
+  <data name="Command.AdjustLeftMargin.LabelTitle" xml:space="preserve">
+    <value>左側</value>
+  </data>
+  <data name="Command.AdjustLeftMargin.TooltipDescription" xml:space="preserve">
+    <value>設定物件左側的留白。</value>
+  </data>
+  <data name="Command.AdjustRightMargin.LabelTitle" xml:space="preserve">
+    <value>右側</value>
+  </data>
+  <data name="Command.AdjustRightMargin.TooltipDescription" xml:space="preserve">
+    <value>設定物件右側的留白。</value>
+  </data>
+  <data name="Command.AdjustTopMargin.LabelTitle" xml:space="preserve">
+    <value>頂端</value>
+  </data>
+  <data name="Command.AdjustTopMargin.TooltipDescription" xml:space="preserve">
+    <value>設定物件上方的留白。</value>
+  </data>
+  <data name="Command.AlignmentGallery.LabelTitle" xml:space="preserve">
+    <value>對齊</value>
+  </data>
+  <data name="Command.AlignmentGallery.TooltipDescription" xml:space="preserve">
+    <value>設定物件在頁面上的位置，文字會自動環繞物件。</value>
+  </data>
+  <data name="Command.AlignmentGroup.LabelTitle" xml:space="preserve">
+    <value>對齊</value>
+  </data>
+  <data name="Command.CustomSizeGallery.LabelTitle" xml:space="preserve">
+    <value>自訂大小</value>
+  </data>
+  <data name="Command.CustomSizeGallery.TooltipDescription" xml:space="preserve">
+    <value>選擇圖片大小。</value>
+  </data>
+  <data name="Command.CustomSizeGallery.TooltipTitle" xml:space="preserve">
+    <value>自訂大小</value>
+  </data>
+  <data name="Command.CustomSizeLarge.LabelTitle" xml:space="preserve">
+    <value>大(&amp;L)</value>
+  </data>
+  <data name="Command.CustomSizeLarge.TooltipTitle" xml:space="preserve">
+    <value>大</value>
+  </data>
+  <data name="Command.CustomSizeMedium.LabelTitle" xml:space="preserve">
+    <value>中(&amp;M)</value>
+  </data>
+  <data name="Command.CustomSizeMedium.TooltipTitle" xml:space="preserve">
+    <value>中</value>
+  </data>
+  <data name="Command.CustomSizeOriginal.LabelTitle" xml:space="preserve">
+    <value>原始(&amp;O)</value>
+  </data>
+  <data name="Command.CustomSizeOriginal.TooltipTitle" xml:space="preserve">
+    <value>原始</value>
+  </data>
+  <data name="Command.CustomSizeSmall.LabelTitle" xml:space="preserve">
+    <value>小(&amp;S)</value>
+  </data>
+  <data name="Command.CustomSizeSmall.TooltipTitle" xml:space="preserve">
+    <value>小</value>
+  </data>
+  <data name="Command.FormatImageAdjustHeight.LabelTitle" xml:space="preserve">
+    <value>高度</value>
+  </data>
+  <data name="Command.FormatImageAdjustHeight.TooltipDescription" xml:space="preserve">
+    <value>設定圖片高度。</value>
+  </data>
+  <data name="Command.FormatImageAdjustHeight.TooltipTitle" xml:space="preserve">
+    <value>高度</value>
+  </data>
+  <data name="Command.FormatImageAdjustWidth.LabelTitle" xml:space="preserve">
+    <value>寬度</value>
+  </data>
+  <data name="Command.FormatImageAdjustWidth.TooltipDescription" xml:space="preserve">
+    <value>設定圖片寬度。</value>
+  </data>
+  <data name="Command.FormatImageAdjustWidth.TooltipTitle" xml:space="preserve">
+    <value>寬度</value>
+  </data>
+  <data name="Command.FormatImageAltText.LabelTitle" xml:space="preserve">
+    <value>替代文字</value>
+  </data>
+  <data name="Command.FormatImageAltText.TooltipDescription" xml:space="preserve">
+    <value>為圖片加上標題和替代文字。</value>
+  </data>
+  <data name="Command.FormatImageAltText.TooltipTitle" xml:space="preserve">
+    <value>替代文字</value>
+  </data>
+  <data name="Command.FormatImageLinkOptions.LabelTitle" xml:space="preserve">
+    <value>連結選項</value>
+  </data>
+  <data name="Command.FormatImageLinkOptions.TooltipDescription" xml:space="preserve">
+    <value>變更圖片的連結選項。</value>
+  </data>
+  <data name="Command.FormatImageLinkOptions.TooltipTitle" xml:space="preserve">
+    <value>連結選項</value>
+  </data>
+  <data name="Command.FormatImageLockAspectRatio.LabelTitle" xml:space="preserve">
+    <value>鎖定長寬比</value>
+  </data>
+  <data name="Command.FormatImageLockAspectRatio.TooltipDescription" xml:space="preserve">
+    <value>調整大小時維持圖片的長寬比例。</value>
+  </data>
+  <data name="Command.FormatImageLockAspectRatio.TooltipTitle" xml:space="preserve">
+    <value>鎖定長寬比</value>
+  </data>
+  <data name="Command.FormatImagePropertiesGroup.LabelTitle" xml:space="preserve">
+    <value>屬性</value>
+  </data>
+  <data name="Command.FormatImagePropertiesGroup.TooltipTitle" xml:space="preserve">
+    <value>屬性</value>
+  </data>
+  <data name="Command.FormatImageRevertSettings.LabelTitle" xml:space="preserve">
+    <value>還原為原始值</value>
+  </data>
+  <data name="Command.FormatImageRevertSettings.TooltipDescription" xml:space="preserve">
+    <value>將圖片還原為原始版本。</value>
+  </data>
+  <data name="Command.FormatImageRevertSettings.TooltipTitle" xml:space="preserve">
+    <value>還原為原始值</value>
+  </data>
+  <data name="Command.FormatImageRotateGroup.LabelTitle" xml:space="preserve">
+    <value>旋轉</value>
+  </data>
+  <data name="Command.FormatImageRotateGroup.TooltipTitle" xml:space="preserve">
+    <value>將圖片向左或向右旋轉</value>
+  </data>
+  <data name="Command.FormatImageSelectLink.LabelTitle" xml:space="preserve">
+    <value>連結到：</value>
+  </data>
+  <data name="Command.FormatImageSelectLink.TooltipDescription" xml:space="preserve">
+    <value>選擇按一下圖片時要開啟的連結。</value>
+  </data>
+  <data name="Command.FormatImageSelectLink.TooltipTitle" xml:space="preserve">
+    <value>圖片連結</value>
+  </data>
+  <data name="Command.FormatImageSettingsGroup.LabelTitle" xml:space="preserve">
+    <value>設定</value>
+  </data>
+  <data name="Command.FormatImageSettingsGroup.TooltipTitle" xml:space="preserve">
+    <value>設定</value>
+  </data>
+  <data name="Command.FormatImageSizeGroup.LabelTitle" xml:space="preserve">
+    <value>大小</value>
+  </data>
+  <data name="Command.FormatImageStyleGroup.LabelTitle" xml:space="preserve">
+    <value>圖片樣式</value>
+  </data>
+  <data name="Command.FormatImageStyleGroup.TooltipTitle" xml:space="preserve">
+    <value>圖片樣式</value>
+  </data>
+  <data name="Command.FormatImageTab.LabelTitle" xml:space="preserve">
+    <value>圖片格式</value>
+  </data>
+  <data name="Command.ImageBorderGallery.LabelTitle" xml:space="preserve">
+    <value>圖片框線</value>
+  </data>
+  <data name="Command.ImageBorderGallery.TooltipDescription" xml:space="preserve">
+    <value>選擇圖片的框線樣式。</value>
+  </data>
+  <data name="Command.ImageBorderGallery.TooltipTitle" xml:space="preserve">
+    <value>圖片框線</value>
+  </data>
+  <data name="Command.ImageContextTabGroup.LabelTitle" xml:space="preserve">
+    <value>圖片工具</value>
+  </data>
+  <data name="Command.ImageContrast.LabelTitle" xml:space="preserve">
+    <value>對比</value>
+  </data>
+  <data name="Command.ImageContrast.TooltipDescription" xml:space="preserve">
+    <value>增加或降低圖片的對比。</value>
+  </data>
+  <data name="Command.ImageContrast.TooltipTitle" xml:space="preserve">
+    <value>對比</value>
+  </data>
+  <data name="Command.ImageCrop.LabelTitle" xml:space="preserve">
+    <value>裁剪</value>
+  </data>
+  <data name="Command.ImageCrop.TooltipDescription" xml:space="preserve">
+    <value>裁剪圖片，只保留選取的區域。</value>
+  </data>
+  <data name="Command.ImageCrop.TooltipTitle" xml:space="preserve">
+    <value>裁剪</value>
+  </data>
+  <data name="Command.ImageEffectsBlurGallery.LabelTitle" xml:space="preserve">
+    <value>模糊(&amp;B)</value>
+  </data>
+  <data name="Command.ImageEffectsBlurGallery.TooltipDescription" xml:space="preserve">
+    <value>為圖片加上模糊效果。</value>
+  </data>
+  <data name="Command.ImageEffectsBlurGallery.TooltipTitle" xml:space="preserve">
+    <value>模糊</value>
+  </data>
+  <data name="Command.ImageEffectsEmbossGallery.LabelTitle" xml:space="preserve">
+    <value>浮雕(&amp;E)</value>
+  </data>
+  <data name="Command.ImageEffectsEmbossGallery.TooltipDescription" xml:space="preserve">
+    <value>為圖片加上浮雕效果。</value>
+  </data>
+  <data name="Command.ImageEffectsEmbossGallery.TooltipTitle" xml:space="preserve">
+    <value>浮雕</value>
+  </data>
+  <data name="Command.ImageEffectsGallery.LabelTitle" xml:space="preserve">
+    <value>圖片效果</value>
+  </data>
+  <data name="Command.ImageEffectsGallery.TooltipDescription" xml:space="preserve">
+    <value>為圖片加上效果。</value>
+  </data>
+  <data name="Command.ImageEffectsGallery.TooltipTitle" xml:space="preserve">
+    <value>圖片效果</value>
+  </data>
+  <data name="Command.ImageEffectsRecolorGallery.LabelTitle" xml:space="preserve">
+    <value>重新著色(&amp;R)</value>
+  </data>
+  <data name="Command.ImageEffectsRecolorGallery.TooltipDescription" xml:space="preserve">
+    <value>變更圖片的色調。</value>
+  </data>
+  <data name="Command.ImageEffectsRecolorGallery.TooltipTitle" xml:space="preserve">
+    <value>重新著色</value>
+  </data>
+  <data name="Command.ImageEffectsSharpenGallery.LabelTitle" xml:space="preserve">
+    <value>銳利化(&amp;S)</value>
+  </data>
+  <data name="Command.ImageEffectsSharpenGallery.TooltipDescription" xml:space="preserve">
+    <value>讓圖片更清晰。</value>
+  </data>
+  <data name="Command.ImageEffectsSharpenGallery.TooltipTitle" xml:space="preserve">
+    <value>銳利化</value>
+  </data>
+  <data name="Command.ImageLinkToNone.LabelTitle" xml:space="preserve">
+    <value>無連結(&amp;N)</value>
+  </data>
+  <data name="Command.ImageLinkToNone.TooltipTitle" xml:space="preserve">
+    <value>移除圖片連結</value>
+  </data>
+  <data name="Command.ImageLinkToSource.LabelTitle" xml:space="preserve">
+    <value>來源圖片(&amp;S)</value>
+  </data>
+  <data name="Command.ImageLinkToSource.TooltipTitle" xml:space="preserve">
+    <value>按一下圖片時開啟原始圖片。</value>
+  </data>
+  <data name="Command.ImageLinkToUrl.LabelTitle" xml:space="preserve">
+    <value>網址...(&amp;W)</value>
+  </data>
+  <data name="Command.ImageLinkToUrl.TooltipTitle" xml:space="preserve">
+    <value>輸入按一下圖片時要開啟的網址。</value>
+  </data>
+  <data name="Command.ImageRotateCCW.LabelTitle" xml:space="preserve">
+    <value>向左旋轉</value>
+  </data>
+  <data name="Command.ImageRotateCCW.TooltipDescription" xml:space="preserve">
+    <value>將圖片向左旋轉 90 度。</value>
+  </data>
+  <data name="Command.ImageRotateCCW.TooltipTitle" xml:space="preserve">
+    <value>向左旋轉 90 度</value>
+  </data>
+  <data name="Command.ImageRotateCW.LabelTitle" xml:space="preserve">
+    <value>向右旋轉</value>
+  </data>
+  <data name="Command.ImageRotateCW.TooltipDescription" xml:space="preserve">
+    <value>將圖片向右旋轉 90 度。</value>
+  </data>
+  <data name="Command.ImageRotateCW.TooltipTitle" xml:space="preserve">
+    <value>向右旋轉 90 度</value>
+  </data>
+  <data name="Command.ImageSaveDefaults.LabelTitle" xml:space="preserve">
+    <value>設為預設值</value>
+  </data>
+  <data name="Command.ImageSaveDefaults.TooltipDescription" xml:space="preserve">
+    <value>將這張圖片的對齊方式、邊界、樣式和屬性設為其他圖片的預設值。</value>
+  </data>
+  <data name="Command.ImageSaveDefaults.TooltipTitle" xml:space="preserve">
+    <value>設為預設值</value>
+  </data>
+  <data name="Command.ImageTilt.LabelTitle" xml:space="preserve">
+    <value>傾斜...</value>
+  </data>
+  <data name="Command.ImageTilt.TooltipDescription" xml:space="preserve">
+    <value>將圖片向左或向右傾斜。</value>
+  </data>
+  <data name="Command.ImageTilt.TooltipTitle" xml:space="preserve">
+    <value>傾斜</value>
+  </data>
+  <data name="Command.MarginsGroup.LabelTitle" xml:space="preserve">
+    <value>邊界</value>
+  </data>
+  <data name="Command.MarginsGroup.TooltipDescription" xml:space="preserve">
+    <value>調整所選物件四周的留白。</value>
+  </data>
+  <data name="Command.SetCustomSizeDefaults.LabelTitle" xml:space="preserve">
+    <value>設定預設大小(&amp;D)...</value>
+  </data>
+  <data name="Command.SetCustomSizeDefaults.TooltipDescription" xml:space="preserve">
+    <value>變更插入圖片時可選用的預設大小。</value>
+  </data>
+  <data name="Command.SetCustomSizeDefaults.TooltipTitle" xml:space="preserve">
+    <value>預設圖片大小</value>
+  </data>
+  <data name="Command.Watermark.LabelTitle" xml:space="preserve">
+    <value>浮水印</value>
+  </data>
+  <data name="Command.Watermark.TooltipDescription" xml:space="preserve">
+    <value>為圖片加上浮水印。</value>
+  </data>
+  <data name="Command.Watermark.TooltipTitle" xml:space="preserve">
+    <value>浮水印</value>
+  </data>
 </root>

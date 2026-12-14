@@ -247,6 +247,7 @@
     <Compile Include="Commands\CommandWeblogPicker.cs" />
     <Compile Include="Commands\ContextAvailabilityCommand.cs" />
     <Compile Include="Commands\CustomTooltipWhenDisabledCommand.cs" />
+    <Compile Include="Commands\DraftPostItemsGalleryCommand.cs" />
     <Compile Include="Commands\DynamicCommandGallery.cs" />
     <Compile Include="Commands\GalleryCommand.cs" />
     <Compile Include="Commands\GroupCommand.cs" />

@@ -55,13 +55,13 @@
       <Command Name="cmdSelectAll" Keytip="AS" LabelTitle="全選" TooltipTitle="Select all (Ctrl+A)" Symbol="cmdSelectAll" Id="1045" Comment="HomeTab-TextEditingGroup-SelectAll"/>
       <!-- Alignment commands -->
       <Command Name="cmdAlignmentGroup" Keytip="ZA" LabelTitle="對齊" Symbol="cmdAlignmentGroup" Id="1050" Comment="MapContextTabGroup-FormatMapTab-AlignmentGroup"/>
-      <Command Name="cmdAlignmentGallery" LabelTitle="對齊" TooltipDescription="Position the selected object on the page. Text is automatically set to wrap around the object." Symbol="cmdAlignmentGallery" Id="1051" Comment="MapContextTabGroup-FormatMapTab-AlignmentGroup-AlignmentGallery"/>
+      <Command Name="cmdAlignmentGallery" LabelTitle="對齊" TooltipDescription="設定物件在頁面上的位置，文字會自動環繞物件。" Symbol="cmdAlignmentGallery" Id="1051" Comment="MapContextTabGroup-FormatMapTab-AlignmentGroup-AlignmentGallery"/>
       <!-- Margin commands -->
-      <Command Name="cmdMarginsGroup" Keytip="ZM" LabelTitle="邊界" TooltipDescription="Change the margins for the selected object." Symbol="cmdMarginsGroup" Id="1052" Comment="MapContextTabGroup-FormatMapTab-MarginsGroup"/>
-      <Command Name="cmdAdjustTopMargin" LabelTitle="頂端" TooltipDescription="Change the margin above this object." Symbol="cmdAdjustTopMargin" Id="1053" Comment="MapContextTabGroup-FormatMapTab-MarginsGroup-AdjustTopMargin"/>
-      <Command Name="cmdAdjustBottomMargin" LabelTitle="底端" TooltipDescription="Change the margin below this object." Symbol="cmdAdjustBottomMargin" Id="1054" Comment="MapContextTabGroup-FormatMapTab-MarginsGroup-AdjustBottomMargin"/>
-      <Command Name="cmdAdjustLeftMargin" LabelTitle="左側" TooltipDescription="Change the margin to the left of this object." Symbol="cmdAdjustLeftMargin" Id="1055" Comment="MapContextTabGroup-FormatMapTab-MarginsGroup-AdjustLeftMargin"/>
-      <Command Name="cmdAdjustRightMargin" LabelTitle="右側" TooltipDescription="Change the margin to the right of this object." Symbol="cmdAdjustRightMargin" Id="1056" Comment="MapContextTabGroup-FormatMapTab-MarginsGroup-AdjustRightMargin"/>
+      <Command Name="cmdMarginsGroup" Keytip="ZM" LabelTitle="邊界" TooltipDescription="調整所選物件四周的留白。" Symbol="cmdMarginsGroup" Id="1052" Comment="MapContextTabGroup-FormatMapTab-MarginsGroup"/>
+      <Command Name="cmdAdjustTopMargin" LabelTitle="頂端" TooltipDescription="設定物件上方的留白。" Symbol="cmdAdjustTopMargin" Id="1053" Comment="MapContextTabGroup-FormatMapTab-MarginsGroup-AdjustTopMargin"/>
+      <Command Name="cmdAdjustBottomMargin" LabelTitle="底端" TooltipDescription="設定物件下方的留白。" Symbol="cmdAdjustBottomMargin" Id="1054" Comment="MapContextTabGroup-FormatMapTab-MarginsGroup-AdjustBottomMargin"/>
+      <Command Name="cmdAdjustLeftMargin" LabelTitle="左側" TooltipDescription="設定物件左側的留白。" Symbol="cmdAdjustLeftMargin" Id="1055" Comment="MapContextTabGroup-FormatMapTab-MarginsGroup-AdjustLeftMargin"/>
+      <Command Name="cmdAdjustRightMargin" LabelTitle="右側" TooltipDescription="設定物件右側的留白。" Symbol="cmdAdjustRightMargin" Id="1056" Comment="MapContextTabGroup-FormatMapTab-MarginsGroup-AdjustRightMargin"/>
       <!-- Video context commands -->
       <Command Name="cmdVideoContextTabGroup" LabelTitle="影片工具" Symbol="cmdVideoContextTabGroup" Id="1057" Comment="VideoContextTabGroup"/>
       <Command Name="cmdFormatVideoTab" Keytip="V" LabelTitle="格式" Symbol="cmdFormatVideoTab" Id="1058" Comment="VideoContextTabGroup-FormatVideoTab"/>
@@ -69,42 +69,42 @@
       <Command Name="cmdVideoWebPreview" Keytip="V" LabelTitle="在線上檢視" TooltipDescription="View this video online using a web browser." Symbol="cmdVideoWebPreview" Id="1060" Comment="VideoContextTabGroup-FormatVideoTab-FormatVideoGroup-VideoWebPreview"/>
       <!-- Picture context commands -->
       <Command Name="cmdImageContextTabGroup" Keytip="IM" LabelTitle="圖片工具" Symbol="cmdImageContextTabGroup" Id="1073" Comment="ImageContextTabGroup"/>
-      <Command Name="cmdFormatImageTab" Keytip="P" LabelTitle="格式" Symbol="cmdFormatImageTab" Id="1074" Comment="ImageContextTabGroup-FormatImageTab"/>
+      <Command Name="cmdFormatImageTab" Keytip="P" LabelTitle="圖片格式" Symbol="cmdFormatImageTab" Id="1074" Comment="ImageContextTabGroup-FormatImageTab"/>
       <Command Name="cmdFormatImageSizeGroup" LabelTitle="大小" Symbol="cmdFormatImageSizeGroup" Id="1075" Comment="ImageContextTabGroup-FormatImageTab-FormatImageSizeGroup"/>
-      <Command Name="cmdImageCrop" Keytip="C" LabelTitle="裁剪" TooltipTitle="Crop" TooltipDescription="Crop the picture so it only contains the current selection." Symbol="cmdImageCrop" Id="1076" Comment="ImageContextTabGroup-FormatImageTab-FormatImageSizeGroup-ImageCrop"/>
-      <Command Name="cmdFormatImageAdjustWidth" Keytip="SW" LabelTitle="寬度" TooltipTitle="Width" TooltipDescription="Set the picture width." Symbol="cmdFormatImageAdjustWidth" Id="1077" Comment="ImageContextTabGroup-FormatImageTab-FormatImageSizeGroup-FormatImageAdjustWidth"/>
-      <Command Name="cmdFormatImageAdjustHeight" Keytip="SH" LabelTitle="高度" TooltipTitle="Height" TooltipDescription="Set the picture height." Symbol="cmdFormatImageAdjustHeight" Id="1078" Comment="ImageContextTabGroup-FormatImageTab-FormatImageSizeGroup-FormatImageAdjustHeight"/>
-      <Command Name="cmdCustomSizeGallery" Keytip="U" LabelTitle="自訂大小" TooltipTitle="Custom size" TooltipDescription="Choose a custom size for this picture." Symbol="cmdCustomSizeGallery" Id="1079" Comment="ImageContextTabGroup-FormatImageTab-FormatImageSizeGroup-CustomSizeGallery"/>
-      <Command Name="cmdSetCustomSizeDefaults" LabelTitle="設定預設大小(&amp;D)..." TooltipTitle="Default picture sizes" TooltipDescription="Change size presets for inline pictures." Symbol="cmdSetCustomSizeDefaults" Id="1080" Comment="ImageContextTabGroup-FormatImageTab-FormatImageSizeGroup-CustomSizeGallery-SetCustomSizeDefaults"/>
-      <Command Name="cmdFormatImageLockAspectRatio" Keytip="L" LabelTitle="鎖定外觀比例" TooltipTitle="Lock aspect ratio" TooltipDescription="Maintain the aspect ratio for this picture." Symbol="cmdFormatImageLockAspectRatio" Id="1081" Comment="ImageContextTabGroup-FormatImageTab-FormatImageSizeGroup-FormatImageLockAspectRatio"/>
-      <Command Name="cmdFormatImageRotateGroup" LabelTitle="旋轉" TooltipTitle="Rotate picture left or right." Symbol="cmdFormatImageRotateGroup" Id="1082" Comment="ImageContextTabGroup-FormatImageTab-FormatImageRotateGroup"/>
-      <Command Name="cmdImageRotateCW" Keytip="RR" LabelTitle="向右旋轉" TooltipTitle="Rotate right 90°" TooltipDescription="Rotate this picture to the right 90°." Symbol="cmdImageRotateCW" Id="1083" Comment="ImageContextTabGroup-FormatImageTab-FormatImageRotateGroup-ImageRotateCW"/>
-      <Command Name="cmdImageRotateCCW" Keytip="RL" LabelTitle="向左旋轉" TooltipTitle="Rotate left 90°" TooltipDescription="Rotate this picture to the left 90°." Symbol="cmdImageRotateCCW" Id="1084" Comment="ImageContextTabGroup-FormatImageTab-FormatImageRotateGroup-ImageRotateCCW"/>
-      <Command Name="cmdImageTilt" Keytip="RT" LabelTitle="傾斜..." TooltipTitle="Tilt" TooltipDescription="Tilt this picture left or right." Symbol="cmdImageTilt" Id="1085" Comment="ImageContextTabGroup-FormatImageTab-FormatImageRotateGroup-ImageTilt"/>
-      <Command Name="cmdFormatImageStyleGroup" LabelTitle="圖片樣式" TooltipTitle="Picture styles" Symbol="cmdFormatImageStyleGroup" Id="1086" Comment="ImageContextTabGroup-FormatImageTab-FormatImageStyleGroup"/>
-      <Command Name="cmdImageBorderGallery" Keytip="B" LabelTitle="圖片框線" TooltipTitle="Picture borders" TooltipDescription="Apply a border style to this picture." Symbol="cmdImageBorderGallery" Id="1087" Comment="ImageContextTabGroup-FormatImageTab-FormatImageStyleGroup-ImageBorderGallery"/>
-      <Command Name="cmdImageEffectsGallery" Keytip="E" LabelTitle="圖片效果" TooltipTitle="Picture effects" TooltipDescription="Add an effect to this picture." Symbol="cmdImageEffectsGallery" Id="1088" Comment="ImageContextTabGroup-FormatImageTab-FormatImageStyleGroup-ImageEffectsGallery"/>
-      <Command Name="cmdImageEffectsRecolorGallery" LabelTitle="重新著色(&amp;R)" TooltipTitle="Color" TooltipDescription="Add a color effect to this picture." Symbol="cmdImageEffectsRecolorGallery" Id="1089" Comment="ImageContextTabGroup-FormatImageTab-FormatImageStyleGroup-ImageEffectsGallery-ImageEffectsRecolorGallery"/>
-      <Command Name="cmdImageEffectsSharpenGallery" LabelTitle="銳利化(&amp;S)" TooltipTitle="Sharpen" TooltipDescription="Add a sharpening filter to this picture." Symbol="cmdImageEffectsSharpenGallery" Id="1090" Comment="ImageContextTabGroup-FormatImageTab-FormatImageStyleGroup-ImageEffectsGallery-ImageEffectsSharpenGallery"/>
-      <Command Name="cmdImageEffectsBlurGallery" LabelTitle="模糊(&amp;B)" TooltipTitle="Blur" TooltipDescription="Add a blur filter to this picture." Symbol="cmdImageEffectsBlurGallery" Id="1091" Comment="ImageContextTabGroup-FormatImageTab-FormatImageStyleGroup-ImageEffectsGallery-ImageEffectsBlurGallery"/>
-      <Command Name="cmdImageEffectsEmbossGallery" LabelTitle="浮雕(&amp;E)" TooltipTitle="Emboss" TooltipDescription="Add an emboss effect to this picture." Symbol="cmdImageEffectsEmbossGallery" Id="1092" Comment="ImageContextTabGroup-FormatImageTab-FormatImageStyleGroup-ImageEffectsGallery-ImageEffectsEmbossGallery"/>
-      <Command Name="cmdImageContrast" Keytip="O" LabelTitle="對比" TooltipTitle="Contrast" TooltipDescription="Increase or decrease the contrast in this picture." Symbol="cmdImageContrast" Id="1093" Comment="ImageContextTabGroup-FormatImageTab-FormatImageStyleGroup-ImageContrast"/>
-      <Command Name="cmdWatermark" Keytip="W" LabelTitle="浮水印" TooltipTitle="Watermark" TooltipDescription="Add a watermark to this picture." Symbol="cmdWatermark" Id="1094" Comment="ImageContextTabGroup-FormatImageTab-FormatImageStyleGroup-Watermark"/>
-      <Command Name="cmdFormatImagePropertiesGroup" LabelTitle="內容" TooltipTitle="Properties" Symbol="cmdFormatImagePropertiesGroup" Id="1095" Comment="ImageContextTabGroup-FormatImageTab-FormatImagePropertiesGroup"/>
-      <Command Name="cmdFormatImageSelectLink" Keytip="KL" LabelTitle="連結到：" TooltipTitle="Link" TooltipDescription="Choose where the link goes to when this picture is clicked." Symbol="cmdFormatImageSelectLink" Id="1096" Comment="ImageContextTabGroup-FormatImageTab-FormatImagePropertiesGroup-FormatImageSelectLink"/>
-      <Command Name="cmdFormatImageLinkOptions" Keytip="KK" LabelTitle="連結選項" TooltipTitle="Link options" TooltipDescription="Change options for the link." Symbol="cmdFormatImageLinkOptions" Id="1097" Comment="ImageContextTabGroup-FormatImageTab-FormatImagePropertiesGroup-FormatImageLinkOptions"/>
-      <Command Name="cmdFormatImageAltText" Keytip="T" LabelTitle="替代文字" TooltipTitle="Alternative text" TooltipDescription="Add a title and alternative text for this picture." Symbol="cmdFormatImageAltText" Id="1098" Comment="ImageContextTabGroup-FormatImageTab-FormatImagePropertiesGroup-FormatImageAltText"/>
-      <Command Name="cmdFormatImageSettingsGroup" LabelTitle="設定" TooltipTitle="Settings" Symbol="cmdFormatImageSettingsGroup" Id="1099" Comment="ImageContextTabGroup-FormatImageTab-FormatImageSettingsGroup"/>
-      <Command Name="cmdFormatImageSaveSettings" Keytip="DS" LabelTitle="設為預設值" TooltipTitle="Set to default" TooltipDescription="Set the alignment, margin, picture style, and properties of this picture as the default for other pictures." Symbol="cmdFormatImageSaveSettings" Id="1100" Comment="ImageContextTabGroup-FormatImageTab-FormatImageSettingsGroup-FormatImageSaveSettings"/>
-      <Command Name="cmdFormatImageRevertSettings" Keytip="DR" LabelTitle="還原為原始值" TooltipTitle="Revert to original" TooltipDescription="Revert to the original version of this picture." Symbol="cmdFormatImageRevertSettings" Id="1101" Comment="ImageContextTabGroup-FormatImageTab-FormatImageSettingsGroup-FormatImageRevertSettings"/>
+      <Command Name="cmdImageCrop" Keytip="C" LabelTitle="裁剪" TooltipTitle="裁剪" TooltipDescription="裁剪圖片，只保留選取的區域。" Symbol="cmdImageCrop" Id="1076" Comment="ImageContextTabGroup-FormatImageTab-FormatImageSizeGroup-ImageCrop"/>
+      <Command Name="cmdFormatImageAdjustWidth" Keytip="SW" LabelTitle="寬度" TooltipTitle="寬度" TooltipDescription="設定圖片寬度。" Symbol="cmdFormatImageAdjustWidth" Id="1077" Comment="ImageContextTabGroup-FormatImageTab-FormatImageSizeGroup-FormatImageAdjustWidth"/>
+      <Command Name="cmdFormatImageAdjustHeight" Keytip="SH" LabelTitle="高度" TooltipTitle="高度" TooltipDescription="設定圖片高度。" Symbol="cmdFormatImageAdjustHeight" Id="1078" Comment="ImageContextTabGroup-FormatImageTab-FormatImageSizeGroup-FormatImageAdjustHeight"/>
+      <Command Name="cmdCustomSizeGallery" Keytip="U" LabelTitle="自訂大小" TooltipTitle="自訂大小" TooltipDescription="選擇圖片大小。" Symbol="cmdCustomSizeGallery" Id="1079" Comment="ImageContextTabGroup-FormatImageTab-FormatImageSizeGroup-CustomSizeGallery"/>
+      <Command Name="cmdSetCustomSizeDefaults" LabelTitle="設定預設大小(&amp;D)..." TooltipTitle="預設圖片大小" TooltipDescription="變更插入圖片時可選用的預設大小。" Symbol="cmdSetCustomSizeDefaults" Id="1080" Comment="ImageContextTabGroup-FormatImageTab-FormatImageSizeGroup-CustomSizeGallery-SetCustomSizeDefaults"/>
+      <Command Name="cmdFormatImageLockAspectRatio" Keytip="L" LabelTitle="鎖定長寬比" TooltipTitle="鎖定長寬比" TooltipDescription="調整大小時維持圖片的長寬比例。" Symbol="cmdFormatImageLockAspectRatio" Id="1081" Comment="ImageContextTabGroup-FormatImageTab-FormatImageSizeGroup-FormatImageLockAspectRatio"/>
+      <Command Name="cmdFormatImageRotateGroup" LabelTitle="旋轉" TooltipTitle="將圖片向左或向右旋轉" Symbol="cmdFormatImageRotateGroup" Id="1082" Comment="ImageContextTabGroup-FormatImageTab-FormatImageRotateGroup"/>
+      <Command Name="cmdImageRotateCW" Keytip="RR" LabelTitle="向右旋轉" TooltipTitle="向右旋轉 90 度" TooltipDescription="將圖片向右旋轉 90 度。" Symbol="cmdImageRotateCW" Id="1083" Comment="ImageContextTabGroup-FormatImageTab-FormatImageRotateGroup-ImageRotateCW"/>
+      <Command Name="cmdImageRotateCCW" Keytip="RL" LabelTitle="向左旋轉" TooltipTitle="向左旋轉 90 度" TooltipDescription="將圖片向左旋轉 90 度。" Symbol="cmdImageRotateCCW" Id="1084" Comment="ImageContextTabGroup-FormatImageTab-FormatImageRotateGroup-ImageRotateCCW"/>
+      <Command Name="cmdImageTilt" Keytip="RT" LabelTitle="傾斜..." TooltipTitle="傾斜" TooltipDescription="將圖片向左或向右傾斜。" Symbol="cmdImageTilt" Id="1085" Comment="ImageContextTabGroup-FormatImageTab-FormatImageRotateGroup-ImageTilt"/>
+      <Command Name="cmdFormatImageStyleGroup" LabelTitle="圖片樣式" TooltipTitle="圖片樣式" Symbol="cmdFormatImageStyleGroup" Id="1086" Comment="ImageContextTabGroup-FormatImageTab-FormatImageStyleGroup"/>
+      <Command Name="cmdImageBorderGallery" Keytip="B" LabelTitle="圖片框線" TooltipTitle="圖片框線" TooltipDescription="選擇圖片的框線樣式。" Symbol="cmdImageBorderGallery" Id="1087" Comment="ImageContextTabGroup-FormatImageTab-FormatImageStyleGroup-ImageBorderGallery"/>
+      <Command Name="cmdImageEffectsGallery" Keytip="E" LabelTitle="圖片效果" TooltipTitle="圖片效果" TooltipDescription="為圖片加上效果。" Symbol="cmdImageEffectsGallery" Id="1088" Comment="ImageContextTabGroup-FormatImageTab-FormatImageStyleGroup-ImageEffectsGallery"/>
+      <Command Name="cmdImageEffectsRecolorGallery" LabelTitle="重新著色(&amp;R)" TooltipTitle="重新著色" TooltipDescription="變更圖片的色調。" Symbol="cmdImageEffectsRecolorGallery" Id="1089" Comment="ImageContextTabGroup-FormatImageTab-FormatImageStyleGroup-ImageEffectsGallery-ImageEffectsRecolorGallery"/>
+      <Command Name="cmdImageEffectsSharpenGallery" LabelTitle="銳利化(&amp;S)" TooltipTitle="銳利化" TooltipDescription="讓圖片更清晰。" Symbol="cmdImageEffectsSharpenGallery" Id="1090" Comment="ImageContextTabGroup-FormatImageTab-FormatImageStyleGroup-ImageEffectsGallery-ImageEffectsSharpenGallery"/>
+      <Command Name="cmdImageEffectsBlurGallery" LabelTitle="模糊(&amp;B)" TooltipTitle="模糊" TooltipDescription="為圖片加上模糊效果。" Symbol="cmdImageEffectsBlurGallery" Id="1091" Comment="ImageContextTabGroup-FormatImageTab-FormatImageStyleGroup-ImageEffectsGallery-ImageEffectsBlurGallery"/>
+      <Command Name="cmdImageEffectsEmbossGallery" LabelTitle="浮雕(&amp;E)" TooltipTitle="浮雕" TooltipDescription="為圖片加上浮雕效果。" Symbol="cmdImageEffectsEmbossGallery" Id="1092" Comment="ImageContextTabGroup-FormatImageTab-FormatImageStyleGroup-ImageEffectsGallery-ImageEffectsEmbossGallery"/>
+      <Command Name="cmdImageContrast" Keytip="O" LabelTitle="對比" TooltipTitle="對比" TooltipDescription="增加或降低圖片的對比。" Symbol="cmdImageContrast" Id="1093" Comment="ImageContextTabGroup-FormatImageTab-FormatImageStyleGroup-ImageContrast"/>
+      <Command Name="cmdWatermark" Keytip="W" LabelTitle="浮水印" TooltipTitle="浮水印" TooltipDescription="為圖片加上浮水印。" Symbol="cmdWatermark" Id="1094" Comment="ImageContextTabGroup-FormatImageTab-FormatImageStyleGroup-Watermark"/>
+      <Command Name="cmdFormatImagePropertiesGroup" LabelTitle="屬性" TooltipTitle="屬性" Symbol="cmdFormatImagePropertiesGroup" Id="1095" Comment="ImageContextTabGroup-FormatImageTab-FormatImagePropertiesGroup"/>
+      <Command Name="cmdFormatImageSelectLink" Keytip="KL" LabelTitle="連結到：" TooltipTitle="圖片連結" TooltipDescription="選擇按一下圖片時要開啟的連結。" Symbol="cmdFormatImageSelectLink" Id="1096" Comment="ImageContextTabGroup-FormatImageTab-FormatImagePropertiesGroup-FormatImageSelectLink"/>
+      <Command Name="cmdFormatImageLinkOptions" Keytip="KK" LabelTitle="連結選項" TooltipTitle="連結選項" TooltipDescription="變更圖片的連結選項。" Symbol="cmdFormatImageLinkOptions" Id="1097" Comment="ImageContextTabGroup-FormatImageTab-FormatImagePropertiesGroup-FormatImageLinkOptions"/>
+      <Command Name="cmdFormatImageAltText" Keytip="T" LabelTitle="替代文字" TooltipTitle="替代文字" TooltipDescription="為圖片加上標題和替代文字。" Symbol="cmdFormatImageAltText" Id="1098" Comment="ImageContextTabGroup-FormatImageTab-FormatImagePropertiesGroup-FormatImageAltText"/>
+      <Command Name="cmdFormatImageSettingsGroup" LabelTitle="設定" TooltipTitle="設定" Symbol="cmdFormatImageSettingsGroup" Id="1099" Comment="ImageContextTabGroup-FormatImageTab-FormatImageSettingsGroup"/>
+      <Command Name="cmdFormatImageSaveSettings" Keytip="DS" LabelTitle="設為預設值" TooltipTitle="設為預設值" TooltipDescription="將這張圖片的對齊方式、邊界、樣式和屬性設為其他圖片的預設值。" Symbol="cmdFormatImageSaveSettings" Id="1100" Comment="ImageContextTabGroup-FormatImageTab-FormatImageSettingsGroup-FormatImageSaveSettings"/>
+      <Command Name="cmdFormatImageRevertSettings" Keytip="DR" LabelTitle="還原為原始值" TooltipTitle="還原為原始值" TooltipDescription="將圖片還原為原始版本。" Symbol="cmdFormatImageRevertSettings" Id="1101" Comment="ImageContextTabGroup-FormatImageTab-FormatImageSettingsGroup-FormatImageRevertSettings"/>
       <Command Name="cmdInsertEmoticon" LabelTitle="表情符號" TooltipTitle="Emoticon" TooltipDescription="Insert an emoticon." Symbol="cmdInsertEmoticon" Id="1102" Comment="InsertTab-MediaGroup-InsertEmoticon"/>
-      <Command Name="cmdCustomSizeSmall" LabelTitle="小(&amp;S)" TooltipTitle="Small" Symbol="cmdCustomSizeSmall" Id="1103" Comment="ImageContextTabGroup-FormatImageTab-FormatImageSizeGroup-CustomSizeGallery-CustomSizeSmall"/>
-      <Command Name="cmdCustomSizeMedium" LabelTitle="中(&amp;M)" TooltipTitle="Medium" Symbol="cmdCustomSizeMedium" Id="1104" Comment="ImageContextTabGroup-FormatImageTab-FormatImageSizeGroup-CustomSizeGallery-CustomSizeMedium"/>
-      <Command Name="cmdCustomSizeLarge" LabelTitle="大(&amp;L)" TooltipTitle="Large" Symbol="cmdCustomSizeLarge" Id="1105" Comment="ImageContextTabGroup-FormatImageTab-FormatImageSizeGroup-CustomSizeGallery-CustomSizeLarge"/>
-      <Command Name="cmdCustomSizeOriginal" LabelTitle="原始(&amp;O)" TooltipTitle="Original" Symbol="cmdCustomSizeOriginal" Id="1106" Comment="ImageContextTabGroup-FormatImageTab-FormatImageSizeGroup-CustomSizeGallery-CustomSizeOriginal"/>
-      <Command Name="cmdImageLinkToSource" LabelTitle="來源圖片(&amp;S)" TooltipTitle="Go to the web address of the source picture when this picture is clicked." Symbol="cmdImageLinkToSource" Id="1107" Comment="ImageContextTabGroup-FormatImageTab-FormatImagePropertiesGroup-FormatImageSelectLink-ImageLinkToSource"/>
-      <Command Name="cmdImageLinkToUrl" LabelTitle="網址...(&amp;W)" TooltipTitle="Choose and enter the web address to go to when this picture is clicked." Symbol="cmdImageLinkToUrl" Id="1108" Comment="ImageContextTabGroup-FormatImageTab-FormatImagePropertiesGroup-FormatImageSelectLink-ImageLinkToUrl"/>
-      <Command Name="cmdImageLinkToNone" LabelTitle="無連結(&amp;N)" TooltipTitle="No link for this picture." Symbol="cmdImageLinkToNone" Id="1109" Comment="ImageContextTabGroup-FormatImageTab-FormatImagePropertiesGroup-FormatImageSelectLink-ImageLinkToNone"/>
+      <Command Name="cmdCustomSizeSmall" LabelTitle="小(&amp;S)" TooltipTitle="小" Symbol="cmdCustomSizeSmall" Id="1103" Comment="ImageContextTabGroup-FormatImageTab-FormatImageSizeGroup-CustomSizeGallery-CustomSizeSmall"/>
+      <Command Name="cmdCustomSizeMedium" LabelTitle="中(&amp;M)" TooltipTitle="中" Symbol="cmdCustomSizeMedium" Id="1104" Comment="ImageContextTabGroup-FormatImageTab-FormatImageSizeGroup-CustomSizeGallery-CustomSizeMedium"/>
+      <Command Name="cmdCustomSizeLarge" LabelTitle="大(&amp;L)" TooltipTitle="大" Symbol="cmdCustomSizeLarge" Id="1105" Comment="ImageContextTabGroup-FormatImageTab-FormatImageSizeGroup-CustomSizeGallery-CustomSizeLarge"/>
+      <Command Name="cmdCustomSizeOriginal" LabelTitle="原始(&amp;O)" TooltipTitle="原始" Symbol="cmdCustomSizeOriginal" Id="1106" Comment="ImageContextTabGroup-FormatImageTab-FormatImageSizeGroup-CustomSizeGallery-CustomSizeOriginal"/>
+      <Command Name="cmdImageLinkToSource" LabelTitle="來源圖片(&amp;S)" TooltipTitle="按一下圖片時開啟原始圖片。" Symbol="cmdImageLinkToSource" Id="1107" Comment="ImageContextTabGroup-FormatImageTab-FormatImagePropertiesGroup-FormatImageSelectLink-ImageLinkToSource"/>
+      <Command Name="cmdImageLinkToUrl" LabelTitle="網址...(&amp;W)" TooltipTitle="輸入按一下圖片時要開啟的網址。" Symbol="cmdImageLinkToUrl" Id="1108" Comment="ImageContextTabGroup-FormatImageTab-FormatImagePropertiesGroup-FormatImageSelectLink-ImageLinkToUrl"/>
+      <Command Name="cmdImageLinkToNone" LabelTitle="無連結(&amp;N)" TooltipTitle="移除圖片連結" Symbol="cmdImageLinkToNone" Id="1109" Comment="ImageContextTabGroup-FormatImageTab-FormatImagePropertiesGroup-FormatImageSelectLink-ImageLinkToNone"/>
       <Command Name="cmdParagraphGroup" Keytip="ZP" LabelTitle="段落" Symbol="cmdParagraphGroup" Id="1114" Comment="HomeTab-ParagraphGroup"/>
       <Command Name="cmdVideoAspectRatioGroup" Keytip="ZR" LabelTitle="長寬比" Symbol="cmdVideoAspectRatioGroup" Id="1115" Comment="VideoContextTabGroup-FormatVideoTab-VideoAspectRatioGroup"/>
       <Command Name="cmdVideoWidescreenAspectRatio" Keytip="W" LabelTitle="寬螢幕 (16:9)" TooltipDescription="Use a widescreen aspect ratio for this video." Symbol="cmdVideoWidescreenAspectRatio" Id="1116" Comment="VideoContextTabGroup-FormatVideoTab-VideoAspectRatioGroup-VideoWidescreenAspectRatio"/>
@@ -190,29 +190,29 @@
     <Command Name="cmdHelp" LabelTitle="線上說明 (F1)" TooltipDescription="Get help on using Open Live Writer." Symbol="cmdHelp" Id="23304" Comment="Help"/>
     <Command Name="cmdSelectBlog" Keytip="P2" TooltipTitle="Blog accounts" TooltipDescription="Change, add, and manage a blog account." Symbol="cmdSelectBlog" Id="23305" Comment="PreviewTab-PublishGroup-SelectBlog"/>
     <Command Name="cmdOpenDraftSplit" LabelTitle="&amp;開啟本機草稿" Keytip="O" TooltipTitle="Open local draft" TooltipDescription="Open a local draft" Symbol="cmdOpenDraftSplit" Id="23306" Comment="FileMenu-OpenDraftSplit"/>
-    <!-- These are the commands corresponding to the recent 10 drafts in the OpenDraft split button command gallery -->
-    <Command Name="cmdOpenDraftMRU0" Symbol="OpenDraftMRU0" Id="23307" Comment="Open draft MRU command 0" LabelTitle="開啟草稿"/>
-    <Command Name="cmdOpenDraftMRU1" Symbol="OpenDraftMRU1" Id="23308" Comment="Open draft MRU command 1" LabelTitle="開啟草稿"/>
-    <Command Name="cmdOpenDraftMRU2" Symbol="OpenDraftMRU2" Id="23309" Comment="Open draft MRU command 2" LabelTitle="開啟草稿"/>
-    <Command Name="cmdOpenDraftMRU3" Symbol="OpenDraftMRU3" Id="23310" Comment="Open draft MRU command 3" LabelTitle="開啟草稿"/>
-    <Command Name="cmdOpenDraftMRU4" Symbol="OpenDraftMRU4" Id="23311" Comment="Open draft MRU command 4" LabelTitle="開啟草稿"/>
-    <Command Name="cmdOpenDraftMRU5" Symbol="OpenDraftMRU5" Id="23312" Comment="Open draft MRU command 5" LabelTitle="開啟草稿"/>
-    <Command Name="cmdOpenDraftMRU6" Symbol="OpenDraftMRU6" Id="23313" Comment="Open draft MRU command 6" LabelTitle="開啟草稿"/>
-    <Command Name="cmdOpenDraftMRU7" Symbol="OpenDraftMRU7" Id="23314" Comment="Open draft MRU command 7" LabelTitle="開啟草稿"/>
-    <Command Name="cmdOpenDraftMRU8" Symbol="OpenDraftMRU8" Id="23315" Comment="Open draft MRU command 8" LabelTitle="開啟草稿"/>
-    <Command Name="cmdOpenDraftMRU9" Symbol="OpenDraftMRU9" Id="23316" Comment="Open draft MRU command 9" LabelTitle="開啟草稿"/>
+    <!-- Leave LabelTitle unset on both sets of MRU commands so Ribbon requests UI_PKEY_Label at runtime. -->
+    <Command Name="cmdOpenDraftMRU0" Symbol="OpenDraftMRU0" Id="23307" Comment="Open draft MRU command 0"/>
+    <Command Name="cmdOpenDraftMRU1" Symbol="OpenDraftMRU1" Id="23308" Comment="Open draft MRU command 1"/>
+    <Command Name="cmdOpenDraftMRU2" Symbol="OpenDraftMRU2" Id="23309" Comment="Open draft MRU command 2"/>
+    <Command Name="cmdOpenDraftMRU3" Symbol="OpenDraftMRU3" Id="23310" Comment="Open draft MRU command 3"/>
+    <Command Name="cmdOpenDraftMRU4" Symbol="OpenDraftMRU4" Id="23311" Comment="Open draft MRU command 4"/>
+    <Command Name="cmdOpenDraftMRU5" Symbol="OpenDraftMRU5" Id="23312" Comment="Open draft MRU command 5"/>
+    <Command Name="cmdOpenDraftMRU6" Symbol="OpenDraftMRU6" Id="23313" Comment="Open draft MRU command 6"/>
+    <Command Name="cmdOpenDraftMRU7" Symbol="OpenDraftMRU7" Id="23314" Comment="Open draft MRU command 7"/>
+    <Command Name="cmdOpenDraftMRU8" Symbol="OpenDraftMRU8" Id="23315" Comment="Open draft MRU command 8"/>
+    <Command Name="cmdOpenDraftMRU9" Symbol="OpenDraftMRU9" Id="23316" Comment="Open draft MRU command 9"/>
     <Command Name="cmdOpenPostSplit" LabelTitle="開啟最近的文章(&amp;R)" Keytip="R" TooltipTitle="Open recent posts" TooltipDescription="Open a recently published post" Symbol="cmdOpenPostSplit" Id="23317" Comment="FileMenu-OpenPostSplit"/>
     <!-- These are the commands corresponding to the recent 10 posts in the OpenPost split button command gallery -->
-    <Command Name="cmdOpenPostMRU0" Symbol="OpenPostMRU0" Id="23318" Comment="Open post MRU command 0" LabelTitle="開啟文章"/>
-    <Command Name="cmdOpenPostMRU1" Symbol="OpenPostMRU1" Id="23319" Comment="Open post MRU command 1" LabelTitle="開啟文章"/>
-    <Command Name="cmdOpenPostMRU2" Symbol="OpenPostMRU2" Id="23320" Comment="Open post MRU command 2" LabelTitle="開啟文章"/>
-    <Command Name="cmdOpenPostMRU3" Symbol="OpenPostMRU3" Id="23321" Comment="Open post MRU command 3" LabelTitle="開啟文章"/>
-    <Command Name="cmdOpenPostMRU4" Symbol="OpenPostMRU4" Id="23322" Comment="Open post MRU command 4" LabelTitle="開啟文章"/>
-    <Command Name="cmdOpenPostMRU5" Symbol="OpenPostMRU5" Id="23323" Comment="Open post MRU command 5" LabelTitle="開啟文章"/>
-    <Command Name="cmdOpenPostMRU6" Symbol="OpenPostMRU6" Id="23324" Comment="Open post MRU command 6" LabelTitle="開啟文章"/>
-    <Command Name="cmdOpenPostMRU7" Symbol="OpenPostMRU7" Id="23325" Comment="Open post MRU command 7" LabelTitle="開啟文章"/>
-    <Command Name="cmdOpenPostMRU8" Symbol="OpenPostMRU8" Id="23326" Comment="Open post MRU command 8" LabelTitle="開啟文章"/>
-    <Command Name="cmdOpenPostMRU9" Symbol="OpenPostMRU9" Id="23327" Comment="Open post MRU command 9" LabelTitle="開啟文章"/>
+    <Command Name="cmdOpenPostMRU0" Symbol="OpenPostMRU0" Id="23318" Comment="Open post MRU command 0"/>
+    <Command Name="cmdOpenPostMRU1" Symbol="OpenPostMRU1" Id="23319" Comment="Open post MRU command 1"/>
+    <Command Name="cmdOpenPostMRU2" Symbol="OpenPostMRU2" Id="23320" Comment="Open post MRU command 2"/>
+    <Command Name="cmdOpenPostMRU3" Symbol="OpenPostMRU3" Id="23321" Comment="Open post MRU command 3"/>
+    <Command Name="cmdOpenPostMRU4" Symbol="OpenPostMRU4" Id="23322" Comment="Open post MRU command 4"/>
+    <Command Name="cmdOpenPostMRU5" Symbol="OpenPostMRU5" Id="23323" Comment="Open post MRU command 5"/>
+    <Command Name="cmdOpenPostMRU6" Symbol="OpenPostMRU6" Id="23324" Comment="Open post MRU command 6"/>
+    <Command Name="cmdOpenPostMRU7" Symbol="OpenPostMRU7" Id="23325" Comment="Open post MRU command 7"/>
+    <Command Name="cmdOpenPostMRU8" Symbol="OpenPostMRU8" Id="23326" Comment="Open post MRU command 8"/>
+    <Command Name="cmdOpenPostMRU9" Symbol="OpenPostMRU9" Id="23327" Comment="Open post MRU command 9"/>
 
     <Command Name="cmdPreviewGroup" Symbol="cmdPreviewGroup" Id="23332" Comment="PreviewTab-PreviewGroup"/>
     
@@ -323,9 +323,9 @@
     <Command Name="cmdMapZoomCityLevel" Symbol="MapZoomCityLevel" Id="23462" Comment=""/>
     <Command Name="cmdMapZoomRegionLevel" Symbol="MapZoomRegionLevel" Id="23463" Comment=""/>
     <Command Name="cmdMapZoomStreetLevel" Symbol="MapZoomStreetLevel" Id="23464" Comment=""/>    
-    <Command Name="cmdOpenDrafts" LabelTitle="&amp;開啟本機草稿" Keytip="O" TooltipTitle="Open local draft" TooltipDescription="Open a local draft" Symbol="OpenDrafts" Id="23465" Comment="FileMenu-OpenDrafts"/>
+    <Command Name="cmdOpenDrafts" Symbol="OpenDrafts" Id="23465" Comment=""/>
     <Command Name="cmdOpenLink" Symbol="OpenLink" Id="23466" Comment=""/>
-    <Command Name="cmdOpenRecentPosts" LabelTitle="開啟最近的文章(&amp;R)" Keytip="R" TooltipTitle="Open recent posts" TooltipDescription="Open a recently published post" Symbol="OpenRecentPosts" Id="23467" Comment="FileMenu-OpenRecentPosts"/>
+    <Command Name="cmdOpenRecentPosts" Symbol="OpenRecentPosts" Id="23467" Comment=""/>
     <Command Name="cmdOpenSpellingForm" Symbol="OpenSpellingForm" Id="23468" Comment=""/>    
     <Command Name="cmdPostProperties" Symbol="PostProperties" Id="23469" Comment=""/>
     <Command Name="cmdRecentPost" Symbol="RecentPost" Id="23470" Comment=""/>
@@ -404,8 +404,8 @@
                 </MenuGroup>
               </SplitButton.MenuGroups>
               </SplitButton>
-              <Button CommandName="cmdOpenDrafts" ApplicationModes="0,1"/>
-              <Button CommandName="cmdOpenRecentPosts" ApplicationModes="0,1"/>
+              <SplitButtonGallery CommandName="cmdOpenDraftSplit" ApplicationModes="0,1"/>
+              <SplitButtonGallery CommandName="cmdOpenPostSplit" ApplicationModes="0,1"/>
               <SplitButton CommandName="cmdSplitSave" ApplicationModes="0,1">
               <SplitButton.ButtonItem>
                 <Button CommandName="cmdSavePost"/>

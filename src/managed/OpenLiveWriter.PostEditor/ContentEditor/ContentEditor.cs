@@ -155,6 +155,9 @@ namespace OpenLiveWriter.PostEditor
             _normalHtmlContentEditor.DocumentComplete += new EventHandler(htmlEditor_DocumentComplete);
             _normalHtmlContentEditor.GotFocus += htmlEditor_GotFocus;
             _normalHtmlContentEditor.LostFocus += htmlEditor_LostFocus;
+            // A native Ribbon popup takes document focus without leaving the active
+            // WinForms editor. Only a move to another control should clear the tabs.
+            _normalHtmlContentEditor.EditorControl.Leave += EditorControl_Leave;
 
             _normalHtmlContentEditor.SelectedImageResized += new SelectedImageResizedHandler(_normalHtmlContentEditor_SelectedImageResized);
             _normalHtmlContentEditor.UpdateImageLink += new UpdateImageLinkHandler(_normalHtmlContentEditor_UpdateImageLink);
@@ -457,78 +460,53 @@ namespace OpenLiveWriter.PostEditor
         private ContextAvailabilityCommand commandFormatTagTab;
         public virtual void UpdateContextAvailability()
         {
-            commandImageContextTabGroup.ContextAvailability = ContextAvailability.NotAvailable;
-            commandFormatImageTab.ContextAvailability = ContextAvailability.NotAvailable;
-
-            commandMapContextTabGroup.ContextAvailability = ContextAvailability.NotAvailable;
-            commandFormatMapTab.ContextAvailability = ContextAvailability.NotAvailable;
-
-            commandTagContextTabGroup.ContextAvailability = ContextAvailability.NotAvailable;
-            commandFormatTagTab.ContextAvailability = ContextAvailability.NotAvailable;
-
-            commandVideoContextTabGroup.ContextAvailability = ContextAvailability.NotAvailable;
-            commandFormatVideoTab.ContextAvailability = ContextAvailability.NotAvailable;
-
-            // No contextual tabs in plain text or preview mode
-            if (CurrentEditingMode == EditingMode.PlainText || CurrentEditingMode == EditingMode.Preview)
+            if (CurrentEditingMode != EditingMode.Wysiwyg || IsEditFieldSelected)
+            {
+                SetContextualTabs();
                 return;
+            }
 
-            bool initialInsertion = _makingInitialInsertion > 0;
-
-            // We want this to get the source ids for any "containing" smart content.
-            IHtmlEditorComponentContext componentContext = _currentEditor as IHtmlEditorComponentContext;
-            MarkupRange selection = componentContext.Selection.SelectedMarkupRange;
-            IHTMLElement smartContentElement = ContentSourceManager.GetContainingSmartContentElement(selection);
-
-            string contentSourceId = smartContentElement != null ? smartContentElement.id : null;
-
-            if (contentSourceId != null)
+            var context = (IHtmlEditorComponentContext)_currentEditor;
+            MarkupRange selection = context.Selection.SelectedMarkupRange;
+            IHTMLElement element = ContentSourceManager.GetContainingSmartContentElement(selection);
+            string sourceId = null;
+            if (element != null && element.id != null)
             {
-                string sourceId;
                 string contentBlockId;
-                ContentSourceManager.ParseContainingElementId(contentSourceId, out sourceId, out contentBlockId);
-
-                if (sourceId == MapContentSource.ID)
-                {
-                    if (ApplicationDiagnostics.TestMode)
-                    {
-                        commandMapContextTabGroup.ContextAvailability = initialInsertion ? ContextAvailability.Active : ContextAvailability.Available;
-                        commandFormatMapTab.ContextAvailability = initialInsertion ? ContextAvailability.Active : ContextAvailability.Available;
-                    }
-                }
-                else if (sourceId == TagContentSource.ID)
-                {
-                    if (ApplicationDiagnostics.TestMode)
-                    {
-                        commandTagContextTabGroup.ContextAvailability = initialInsertion ? ContextAvailability.Active : ContextAvailability.Available;
-                        commandFormatTagTab.ContextAvailability = initialInsertion ? ContextAvailability.Active : ContextAvailability.Available;
-                    }
-                }
-                else if (sourceId == VideoContentSource.ID)
-                {
-                    commandVideoContextTabGroup.ContextAvailability = initialInsertion ? ContextAvailability.Active : ContextAvailability.Available;
-                    commandFormatVideoTab.ContextAvailability = initialInsertion ? ContextAvailability.Active : ContextAvailability.Available;
-                }
+                ContentSourceManager.ParseContainingElementId(element.id, out sourceId, out contentBlockId);
             }
 
-            bool imageSelected = componentContext.Selection.SelectedImage != null &&
-                                 EmoticonsManager.GetEmoticon(componentContext.Selection.SelectedControl) == null;
-            if (imageSelected)
-                commandImageContextTabGroup.ContextAvailability = initialInsertion ? ContextAvailability.Active : ContextAvailability.Available;
-            else
-            {
-                commandImageContextTabGroup.ContextAvailability = ContextAvailability.NotAvailable;
-            }
+            var table = new TableSelection(selection).Table;
+            SetContextualTabs(
+                image: context.Selection.SelectedImage != null &&
+                       EmoticonsManager.GetEmoticon(context.Selection.SelectedControl) == null,
+                table: table != null && ((IHTMLElement3)table).isContentEditable,
+                map: ApplicationDiagnostics.TestMode && sourceId == MapContentSource.ID,
+                tag: ApplicationDiagnostics.TestMode && sourceId == TagContentSource.ID,
+                video: sourceId == VideoContentSource.ID);
+        }
+
+        private void EditorControl_Leave(object sender, EventArgs e)
+        {
+            SetContextualTabs();
+        }
+
+        private void SetContextualTabs(bool image = false, bool table = false, bool map = false,
+                                       bool tag = false, bool video = false)
+        {
+            // Never hide and re-show an unchanged tab during a selection refresh.
+            // Removing the active tab dismisses any open Ribbon gallery.
+            var visible = _makingInitialInsertion > 0 ? ContextAvailability.Active : ContextAvailability.Available;
+            commandImageContextTabGroup.ContextAvailability = image ? visible : ContextAvailability.NotAvailable;
             commandFormatImageTab.ContextAvailability = commandImageContextTabGroup.ContextAvailability;
-
-            TableSelection tableSelection = new TableSelection(selection);
-            bool tableSelected = ((tableSelection.Table != null) &&
-                                  (tableSelection.Table as IHTMLElement3).isContentEditable);
-            if (tableSelected)
-                commandTableContextTabGroup.ContextAvailability = initialInsertion ? ContextAvailability.Active : ContextAvailability.Available;
-            else
-                commandTableContextTabGroup.ContextAvailability = ContextAvailability.NotAvailable;
+            commandTableContextTabGroup.ContextAvailability = table ? visible : ContextAvailability.NotAvailable;
             commandFormatTableTab.ContextAvailability = commandTableContextTabGroup.ContextAvailability;
+            commandMapContextTabGroup.ContextAvailability = map ? visible : ContextAvailability.NotAvailable;
+            commandFormatMapTab.ContextAvailability = commandMapContextTabGroup.ContextAvailability;
+            commandTagContextTabGroup.ContextAvailability = tag ? visible : ContextAvailability.NotAvailable;
+            commandFormatTagTab.ContextAvailability = commandTagContextTabGroup.ContextAvailability;
+            commandVideoContextTabGroup.ContextAvailability = video ? visible : ContextAvailability.NotAvailable;
+            commandFormatVideoTab.ContextAvailability = commandVideoContextTabGroup.ContextAvailability;
         }
 
         void ContentSourceManager_GlobalContentSourceListChanged(object sender, EventArgs e)
@@ -699,6 +677,7 @@ namespace OpenLiveWriter.PostEditor
             htmlEditor.DocumentComplete -= new EventHandler(htmlEditor_DocumentComplete);
             htmlEditor.GotFocus -= new EventHandler(htmlEditor_GotFocus);
             htmlEditor.LostFocus -= new EventHandler(htmlEditor_LostFocus);
+            htmlEditor.EditorControl.Leave -= EditorControl_Leave;
             htmlEditor.KeyboardLanguageChanged -= new EventHandler(_normalHtmlContentEditor_KeyboardLanguageChanged);
             htmlEditor.HelpRequest -= new EventHandler(_normalHtmlContentEditor_HelpRequest);
 
@@ -2225,21 +2204,6 @@ namespace OpenLiveWriter.PostEditor
         public event EventHandler LostFocus;
         private void htmlEditor_LostFocus(object source, EventArgs evt)
         {
-            // When focus leaves the MSHTML document (e.g. user clicks the title
-            // field, a sidebar panel, or any non-document UI element), hide all
-            // contextual ribbon tabs immediately.  MSHTML may still report a
-            // Control (image) selection even without focus, so we cannot rely on
-            // UpdateContextAvailability() — we force NotAvailable directly.
-            commandImageContextTabGroup.ContextAvailability = ContextAvailability.NotAvailable;
-            commandFormatImageTab.ContextAvailability = ContextAvailability.NotAvailable;
-            commandMapContextTabGroup.ContextAvailability = ContextAvailability.NotAvailable;
-            commandFormatMapTab.ContextAvailability = ContextAvailability.NotAvailable;
-            commandTagContextTabGroup.ContextAvailability = ContextAvailability.NotAvailable;
-            commandFormatTagTab.ContextAvailability = ContextAvailability.NotAvailable;
-            commandVideoContextTabGroup.ContextAvailability = ContextAvailability.NotAvailable;
-            commandFormatVideoTab.ContextAvailability = ContextAvailability.NotAvailable;
-            commandTableContextTabGroup.ContextAvailability = ContextAvailability.NotAvailable;
-            commandFormatTableTab.ContextAvailability = ContextAvailability.NotAvailable;
             if (LostFocus != null)
                 LostFocus(source, evt);
         }

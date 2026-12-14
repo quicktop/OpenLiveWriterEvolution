@@ -206,6 +206,11 @@ namespace OpenLiveWriter.PostEditor
             commandPostAsDraft = _htmlEditor.CommandManager.Add(CommandId.PostAsDraft, commandPostAsDraft_Execute);
             commandPostAsDraftAndEditOnline = _htmlEditor.CommandManager.Add(CommandId.PostAsDraftAndEditOnline, commandPostAsDraftAndEditOnline_Execute);
 
+            var draftGallery = new DraftPostItemsGalleryCommand(CommandManager, false, OpenRecentItem);
+            draftGallery.Execute += commandOpenDrafts_Execute;
+            var postGallery = new DraftPostItemsGalleryCommand(CommandManager, true, OpenRecentItem);
+            postGallery.Execute += commandOpenRecentPosts_Execute;
+
             // publish command bar context menu
             _savePostContextMenuDefinition = new CommandContextMenuDefinition(this.components);
             _savePostContextMenuDefinition.CommandBar = true;
@@ -472,6 +477,8 @@ namespace OpenLiveWriter.PostEditor
                 _framework.SetModes(mode);
 
                 CommandManager.Invalidate(CommandId.MRUList);
+                CommandManager.Invalidate(CommandId.OpenDraftSplit);
+                CommandManager.Invalidate(CommandId.OpenPostSplit);
 
                 ApplicationDiagnostics.TestModeChanged += OnTestModeChanged;
                 TestMode = ApplicationDiagnostics.TestMode;
@@ -633,6 +640,12 @@ namespace OpenLiveWriter.PostEditor
         {
             WindowCascadeHelper.SetNextOpenedLocation(this._mainFrameWindow.Location);
             _editingManager.NewPage();
+        }
+
+        private void OpenRecentItem(PostInfo post)
+        {
+            WindowCascadeHelper.SetNextOpenedLocation(_mainFrameWindow.Location);
+            _editingManager.OpenLocalPost(post);
         }
 
         private void commandOpenDrafts_Execute(object sender, EventArgs e)
@@ -1401,6 +1414,8 @@ namespace OpenLiveWriter.PostEditor
                     WriterJumpList.Invalidate(Handle);
 
                     CommandManager.Invalidate(CommandId.MRUList);
+                    CommandManager.Invalidate(CommandId.OpenDraftSplit);
+                    CommandManager.Invalidate(CommandId.OpenPostSplit);
 
                     // now notify all of the listeners asynchronously
                     foreach (DictionaryEntry listener in _postListChangedListeners)

@@ -1,4 +1,48 @@
-# Windows Ribbon Framework bug: Command-type gallery items in ApplicationMenu never refresh their Label
+# File menu draft and recent post titles
+
+## Resolution (2026-12-14)
+
+Keep the localized `LabelTitle` on the two parent `SplitButtonGallery` commands.
+Omit it on all 20 individual `cmdOpenDraftMRU*` and `cmdOpenPostMRU*` commands
+in both Ribbon XML files. With a static row title, the native Ribbon probe
+displayed the placeholder and skipped `UI_PKEY_Label`. Removing the row
+attribute caused the same probe to request the label when the flyout opened.
+The command handler supplies the current post title from the same snapshot
+used for opening the selected row.
+
+An x86 test host loaded the built Ribbon DLL and editor commands with synthetic
+posts. Windows UI Automation read two distinct titles in both Traditional
+Chinese flyouts and selected the second row in each. Both callbacks received
+the second post ID. The NUnit markup tests check both locales.
+
+### English portable verification (0.3.7.0-MRU)
+
+The first English UI Automation run intermittently lost the flyout before
+invoking a row. The host logged focus changes even though the Ribbon had
+received `UI_PKEY_Enabled = true` for both draft commands.
+
+Retested the DLLs extracted from the English ZIP in an x86 host with
+`en-US` UI culture on a separate Windows desktop. The host populated
+`PostListCache` with synthetic entries and used the production command
+manager. Using MSAA, invoke the File tab, the split button's drop-down
+arrow, then the enabled row by title. Check the callback ID as well as
+the visible text. These selections passed without changing the binaries.
+
+| Menu | Selected row | Command | Post ID |
+| --- | --- | --- | --- |
+| Open local draft | Renamed draft A | 23307 | A |
+| Open local draft | Draft B | 23308 | B |
+| Open recent post | Published B | 23319 | B |
+
+The first draft was renamed and the gallery invalidated before opening the
+menu. The host recorded the selected post instead of loading a real file.
+
+For manual verification, save two drafts, expand the local drafts menu, and
+open the second entry. Rename and save it, then check the refreshed titles
+and order. Repeat with two recent posts. Clicking the main part of each split
+button should still open the corresponding full list dialog.
+
+## Original investigation (before the fix)
 
 ## Project context
 

@@ -190,29 +190,29 @@
     <Command Name="cmdHelp" LabelTitle="Online help (F1)" TooltipDescription="Get help on using Open Live Writer." Symbol="cmdHelp" Id="23304" Comment="Help"/>
     <Command Name="cmdSelectBlog" Keytip="P2" TooltipTitle="Blog accounts" TooltipDescription="Change, add, and manage a blog account." Symbol="cmdSelectBlog" Id="23305" Comment="PreviewTab-PublishGroup-SelectBlog"/>
     <Command Name="cmdOpenDraftSplit" LabelTitle="&amp;Open local draft" Keytip="O" TooltipTitle="Open local draft" TooltipDescription="Open a local draft" Symbol="cmdOpenDraftSplit" Id="23306" Comment="FileMenu-OpenDraftSplit"/>
-    <!-- These are the commands corresponding to the recent 10 drafts in the OpenDraft split button command gallery -->
-    <Command Name="cmdOpenDraftMRU0" Symbol="OpenDraftMRU0" Id="23307" Comment="Open draft MRU command 0" LabelTitle="Open Draft"/>
-    <Command Name="cmdOpenDraftMRU1" Symbol="OpenDraftMRU1" Id="23308" Comment="Open draft MRU command 1" LabelTitle="Open Draft"/>
-    <Command Name="cmdOpenDraftMRU2" Symbol="OpenDraftMRU2" Id="23309" Comment="Open draft MRU command 2" LabelTitle="Open Draft"/>
-    <Command Name="cmdOpenDraftMRU3" Symbol="OpenDraftMRU3" Id="23310" Comment="Open draft MRU command 3" LabelTitle="Open Draft"/>
-    <Command Name="cmdOpenDraftMRU4" Symbol="OpenDraftMRU4" Id="23311" Comment="Open draft MRU command 4" LabelTitle="Open Draft"/>
-    <Command Name="cmdOpenDraftMRU5" Symbol="OpenDraftMRU5" Id="23312" Comment="Open draft MRU command 5" LabelTitle="Open Draft"/>
-    <Command Name="cmdOpenDraftMRU6" Symbol="OpenDraftMRU6" Id="23313" Comment="Open draft MRU command 6" LabelTitle="Open Draft"/>
-    <Command Name="cmdOpenDraftMRU7" Symbol="OpenDraftMRU7" Id="23314" Comment="Open draft MRU command 7" LabelTitle="Open Draft"/>
-    <Command Name="cmdOpenDraftMRU8" Symbol="OpenDraftMRU8" Id="23315" Comment="Open draft MRU command 8" LabelTitle="Open Draft"/>
-    <Command Name="cmdOpenDraftMRU9" Symbol="OpenDraftMRU9" Id="23316" Comment="Open draft MRU command 9" LabelTitle="Open Draft"/>
+    <!-- Leave LabelTitle unset on both sets of MRU commands so Ribbon requests UI_PKEY_Label at runtime. -->
+    <Command Name="cmdOpenDraftMRU0" Symbol="OpenDraftMRU0" Id="23307" Comment="Open draft MRU command 0"/>
+    <Command Name="cmdOpenDraftMRU1" Symbol="OpenDraftMRU1" Id="23308" Comment="Open draft MRU command 1"/>
+    <Command Name="cmdOpenDraftMRU2" Symbol="OpenDraftMRU2" Id="23309" Comment="Open draft MRU command 2"/>
+    <Command Name="cmdOpenDraftMRU3" Symbol="OpenDraftMRU3" Id="23310" Comment="Open draft MRU command 3"/>
+    <Command Name="cmdOpenDraftMRU4" Symbol="OpenDraftMRU4" Id="23311" Comment="Open draft MRU command 4"/>
+    <Command Name="cmdOpenDraftMRU5" Symbol="OpenDraftMRU5" Id="23312" Comment="Open draft MRU command 5"/>
+    <Command Name="cmdOpenDraftMRU6" Symbol="OpenDraftMRU6" Id="23313" Comment="Open draft MRU command 6"/>
+    <Command Name="cmdOpenDraftMRU7" Symbol="OpenDraftMRU7" Id="23314" Comment="Open draft MRU command 7"/>
+    <Command Name="cmdOpenDraftMRU8" Symbol="OpenDraftMRU8" Id="23315" Comment="Open draft MRU command 8"/>
+    <Command Name="cmdOpenDraftMRU9" Symbol="OpenDraftMRU9" Id="23316" Comment="Open draft MRU command 9"/>
     <Command Name="cmdOpenPostSplit" LabelTitle="Open &amp;recent post" Keytip="R" TooltipTitle="Open recent posts" TooltipDescription="Open a recently published post" Symbol="cmdOpenPostSplit" Id="23317" Comment="FileMenu-OpenPostSplit"/>
     <!-- These are the commands corresponding to the recent 10 posts in the OpenPost split button command gallery -->
-    <Command Name="cmdOpenPostMRU0" Symbol="OpenPostMRU0" Id="23318" Comment="Open post MRU command 0" LabelTitle="Open post"/>
-    <Command Name="cmdOpenPostMRU1" Symbol="OpenPostMRU1" Id="23319" Comment="Open post MRU command 1" LabelTitle="Open post"/>
-    <Command Name="cmdOpenPostMRU2" Symbol="OpenPostMRU2" Id="23320" Comment="Open post MRU command 2" LabelTitle="Open post"/>
-    <Command Name="cmdOpenPostMRU3" Symbol="OpenPostMRU3" Id="23321" Comment="Open post MRU command 3" LabelTitle="Open post"/>
-    <Command Name="cmdOpenPostMRU4" Symbol="OpenPostMRU4" Id="23322" Comment="Open post MRU command 4" LabelTitle="Open post"/>
-    <Command Name="cmdOpenPostMRU5" Symbol="OpenPostMRU5" Id="23323" Comment="Open post MRU command 5" LabelTitle="Open post"/>
-    <Command Name="cmdOpenPostMRU6" Symbol="OpenPostMRU6" Id="23324" Comment="Open post MRU command 6" LabelTitle="Open post"/>
-    <Command Name="cmdOpenPostMRU7" Symbol="OpenPostMRU7" Id="23325" Comment="Open post MRU command 7" LabelTitle="Open post"/>
-    <Command Name="cmdOpenPostMRU8" Symbol="OpenPostMRU8" Id="23326" Comment="Open post MRU command 8" LabelTitle="Open post"/>
-    <Command Name="cmdOpenPostMRU9" Symbol="OpenPostMRU9" Id="23327" Comment="Open post MRU command 9" LabelTitle="Open post"/>
+    <Command Name="cmdOpenPostMRU0" Symbol="OpenPostMRU0" Id="23318" Comment="Open post MRU command 0"/>
+    <Command Name="cmdOpenPostMRU1" Symbol="OpenPostMRU1" Id="23319" Comment="Open post MRU command 1"/>
+    <Command Name="cmdOpenPostMRU2" Symbol="OpenPostMRU2" Id="23320" Comment="Open post MRU command 2"/>
+    <Command Name="cmdOpenPostMRU3" Symbol="OpenPostMRU3" Id="23321" Comment="Open post MRU command 3"/>
+    <Command Name="cmdOpenPostMRU4" Symbol="OpenPostMRU4" Id="23322" Comment="Open post MRU command 4"/>
+    <Command Name="cmdOpenPostMRU5" Symbol="OpenPostMRU5" Id="23323" Comment="Open post MRU command 5"/>
+    <Command Name="cmdOpenPostMRU6" Symbol="OpenPostMRU6" Id="23324" Comment="Open post MRU command 6"/>
+    <Command Name="cmdOpenPostMRU7" Symbol="OpenPostMRU7" Id="23325" Comment="Open post MRU command 7"/>
+    <Command Name="cmdOpenPostMRU8" Symbol="OpenPostMRU8" Id="23326" Comment="Open post MRU command 8"/>
+    <Command Name="cmdOpenPostMRU9" Symbol="OpenPostMRU9" Id="23327" Comment="Open post MRU command 9"/>
 
     <Command Name="cmdPreviewGroup" Symbol="cmdPreviewGroup" Id="23332" Comment="PreviewTab-PreviewGroup"/>
     
@@ -323,9 +323,9 @@
     <Command Name="cmdMapZoomCityLevel" Symbol="MapZoomCityLevel" Id="23462" Comment=""/>
     <Command Name="cmdMapZoomRegionLevel" Symbol="MapZoomRegionLevel" Id="23463" Comment=""/>
     <Command Name="cmdMapZoomStreetLevel" Symbol="MapZoomStreetLevel" Id="23464" Comment=""/>    
-    <Command Name="cmdOpenDrafts" LabelTitle="&amp;Open local draft" Keytip="O" TooltipTitle="Open local draft" TooltipDescription="Open a local draft" Symbol="OpenDrafts" Id="23465" Comment="FileMenu-OpenDrafts"/>
+    <Command Name="cmdOpenDrafts" Symbol="OpenDrafts" Id="23465" Comment=""/>
     <Command Name="cmdOpenLink" Symbol="OpenLink" Id="23466" Comment=""/>
-    <Command Name="cmdOpenRecentPosts" LabelTitle="Open &amp;recent post" Keytip="R" TooltipTitle="Open recent posts" TooltipDescription="Open a recently published post" Symbol="OpenRecentPosts" Id="23467" Comment="FileMenu-OpenRecentPosts"/>
+    <Command Name="cmdOpenRecentPosts" Symbol="OpenRecentPosts" Id="23467" Comment=""/>
     <Command Name="cmdOpenSpellingForm" Symbol="OpenSpellingForm" Id="23468" Comment=""/>    
     <Command Name="cmdPostProperties" Symbol="PostProperties" Id="23469" Comment=""/>
     <Command Name="cmdRecentPost" Symbol="RecentPost" Id="23470" Comment=""/>
@@ -404,8 +404,8 @@
                 </MenuGroup>
               </SplitButton.MenuGroups>
               </SplitButton>
-              <Button CommandName="cmdOpenDrafts" ApplicationModes="0,1"/>
-              <Button CommandName="cmdOpenRecentPosts" ApplicationModes="0,1"/>
+              <SplitButtonGallery CommandName="cmdOpenDraftSplit" ApplicationModes="0,1"/>
+              <SplitButtonGallery CommandName="cmdOpenPostSplit" ApplicationModes="0,1"/>
               <SplitButton CommandName="cmdSplitSave" ApplicationModes="0,1">
               <SplitButton.ButtonItem>
                 <Button CommandName="cmdSavePost"/>
