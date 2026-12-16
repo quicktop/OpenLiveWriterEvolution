@@ -58,10 +58,29 @@ pub fn publication_log(dir: tauri::State<crate::Directory>, id: String) -> Resul
     read(&dir.0, &id)
 }
 #[tauri::command]
-pub fn open_publication(dir: tauri::State<crate::Directory>, id: String) -> Result<()> {
+pub fn open_publication(dir: tauri::State<crate::Directory>, id: String, link: Option<String>) -> Result<()> {
     let s = state(&dir.0, &id)?;
     let url = Url::parse(s.link.as_deref().ok_or("url")?).map_err(|_| "url")?;
-    browse(url)
+    browse(publication_target(&url, link.as_deref())?)
+}
+
+fn publication_target(saved: &Url, link: Option<&str>) -> Result<Url> {
+    let Some(link) = link else { return Ok(saved.clone()) };
+    let target = Url::parse(link).map_err(|_| "url")?;
+    if target.origin() != saved.origin() || !target.username().is_empty() || target.password().is_some() {
+        return Err("url");
+    }
+    Ok(target)
+}
+
+#[test]
+fn publication_target_stays_on_saved_origin() {
+    let url = Url::parse("https://blog.test/?p=8807").unwrap();
+    assert_eq!(publication_target(&url, None).unwrap(), url);
+    assert_eq!(publication_target(&url, Some("https://blog.test/post/")).unwrap().path(), "/post/");
+    for other in ["https://other.test/", "https://blog.test:444/", "https://x@blog.test/", "http://blog.test/"] {
+        assert!(publication_target(&url, Some(other)).is_err());
+    }
 }
 pub(super) fn browse(url: Url) -> Result<()> {
     if url.scheme() != "https"

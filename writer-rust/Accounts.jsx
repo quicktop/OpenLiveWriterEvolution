@@ -66,16 +66,27 @@ export function payload(c){
 
 export function Accounts({t,close}){
  const [list,setList]=useState(null),[a,setA]=useState(fresh),[busy,wait]=useState(false),[msg,say]=useState(''),[ok,note]=useState(''),[sure,confirmDelete]=useState(false),[offered,offer]=useState('')
+ const initial=React.useRef(a)
+ const latest=React.useRef(a)
+ latest.current=a
+ const [leave,setLeave]=useState(null)
+ function guard(run){
+  if(busy)return
+  if(JSON.stringify(initial.current)===JSON.stringify(a))run()
+  else setLeave(()=>run)
+ }
+ function dismiss(){guard(()=>{load();close()})}
  const c=a.settings
  const pinned=normalizePin(c.fingerprint)
  async function reload(select){
   const all=await invoke('accounts')
   setList(all)
   if(select!==undefined)load(all.find(x=>x.id===select))
+  else if(all.length&&initial.current===latest.current)load(all.find(x=>x.id===localStorage.writerAccount)||all[0])
  }
- function load(x){setA(x?{...x,settings:{...blank,...x.settings}}:fresh());offer('')}
+ function load(x){initial.current=x?{...x,settings:{...blank,...x.settings}}:fresh();setA(initial.current);offer('')}
  useEffect(()=>{reload().catch(e=>say(code(e)))},[])
- function pick(id){load(list.find(x=>x.id===id));say('');note('');confirmDelete(false)}
+ function pick(id){guard(()=>{load(list.find(x=>x.id===id));say('');note('');confirmDelete(false)})}
  function change(k,v){
   const r=edit(c,k,v)
   setA({...a,settings:r.settings,stored:r.forget?{...a.stored,secret:false}:a.stored})
@@ -112,7 +123,7 @@ export function Accounts({t,close}){
  })}
  const file=c.route!=='wp',sftp=c.route==='sftp'
  const server=sftp?['SFTP','SFTP']:['FTP','FTP']
- return <Modal close={()=>{load();close()}} locked={busy}><h2>{t('帳號管理','Accounts')}</h2>
+ return <Modal close={dismiss} locked={busy}><h2>{t('帳號管理','Accounts')}</h2>
  <div className="accounts">
   <ul role="listbox" aria-label={t('帳號','Accounts')}>
    {(list||[]).map(x=><li key={x.id}><button type="button" aria-selected={x.id===a.id} className={x.id===a.id?'on':''} disabled={busy} onClick={()=>pick(x.id)}>
@@ -157,5 +168,9 @@ export function Accounts({t,close}){
  </div>
  {msg&&<p className="warn" role="alert">{t(...(messages[msg]||messages.http))}</p>}
  {ok&&<p className="success" role="status">{ok}</p>}
- <button disabled={busy} onClick={()=>{load();close()}}>{t('關閉','Close')}</button></Modal>
+ <button disabled={busy} onClick={dismiss}>{t('關閉','Close')}</button>
+ {leave&&<Modal close={()=>setLeave(null)}><h2>{t('帳號變更尚未儲存','Unsaved account changes')}</h2>
+ <div className="row"><button type="button" className="primary" onClick={()=>setLeave(null)}>{t('繼續編輯','Keep editing')}</button>
+ <button type="button" name="discard-account" onClick={()=>{setLeave(null);leave()}}>{t('放棄變更','Discard changes')}</button></div></Modal>}
+ </Modal>
 }

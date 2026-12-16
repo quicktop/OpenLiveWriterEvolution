@@ -294,7 +294,7 @@ export function EditorContext({editor, t, editImage, onTableProperties}) {
   let handlePos = null
   handle.type = 'button'
   handle.className = 'olw-table-select'
-  handle.textContent = '?'
+  handle.textContent = '▦'
   handle.title = label('selectTable')
   handle.setAttribute('aria-label', handle.title)
   handle.hidden = true
@@ -318,7 +318,7 @@ export function EditorContext({editor, t, editImage, onTableProperties}) {
     observed = element
    }
    const bounds = element?.getBoundingClientRect()
-   const x = bounds?.left - 9, y = bounds?.top - 19
+   const x = bounds?.left - 9, y = Math.max(bounds?.top - 19, (dom.closest('.paper')?.getBoundingClientRect().top ?? 0)+1)
    const visible = bounds?.width && x >= 0 && y >= 0 && x < win.innerWidth - 18 && y < win.innerHeight - 18 &&
     element.contains(dom.ownerDocument.elementFromPoint?.(bounds.left + 1, bounds.top + 1))
    handle.hidden = !visible

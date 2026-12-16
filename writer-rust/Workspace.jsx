@@ -23,7 +23,7 @@ export function ResizeHandle({ side, t }) {
     const max = Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, window.innerWidth - CENTER_SPACE))
     const next = Math.min(max, Math.max(MIN_WIDTH, Math.round(value)))
     document.documentElement.style.setProperty(`--${side}-width`, `${next}px`)
-    setWidth(next)
+    setWidth(sidebarWidth())
   }
 
   useLayoutEffect(() => {

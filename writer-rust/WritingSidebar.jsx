@@ -1,3 +1,4 @@
+import {DialogClose} from './DialogClose.jsx'
 import {ResizeHandle} from './Workspace.jsx'
 import React, {useEffect, useId, useMemo, useRef, useState} from 'react'
 import {defaultShortcuts, loadShortcuts, saveShortcuts, shortcutActions, shortcutChord, writingStats} from './writing.js'
@@ -81,7 +82,7 @@ export function Shortcuts({t, close}) {
  }
 
  return <dialog className="writing-shortcuts" ref={dialog} aria-labelledby={title}
-  onCancel={event => {event.preventDefault(); close()}}>
+  onCancel={event => {event.preventDefault(); close()}}><DialogClose close={close}/>
   <h2 id={title}>{t('鍵盤快速鍵', 'Keyboard shortcuts')}</h2>
   <p>{t('選取要變更的快速鍵，然後按 Ctrl 或 Meta 加英文字母或數字。可搭配 Shift 或 Alt。',
    'Select a shortcut, then press Ctrl or Meta and a letter or digit. You can add Shift or Alt.')}</p>

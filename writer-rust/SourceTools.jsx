@@ -1,3 +1,4 @@
+import {DialogClose} from './DialogClose.jsx'
 import React,{useEffect,useMemo,useRef,useState} from 'react'
 import {checkHtml,formatHtml,runBounded,htmlToMarkdown,markdownToHtml,conversionLoss,previewDocument} from './source-tools.js'
 import './SourceTools.css'
@@ -78,7 +79,7 @@ export function SourceTools({t,html,apply,close,libs=LIBS,createWorker,timeout=1
  const label={check:t(`檢查（${issues.length}）`,`Check (${issues.length})`),format:t('格式化','Format'),find:t('尋找取代','Find & replace'),markdown:'Markdown'}
  const opt=(k,text)=><label className="srctools-check"><input type="checkbox" checked={find[k]} onChange={e=>setFind({...find,[k]:e.target.checked})}/>{text}</label>
 
- return <dialog ref={ref} className="srctools" aria-labelledby="srctools-title" onCancel={e=>{e.preventDefault();close?.()}}>
+ return <dialog ref={ref} className="srctools" aria-labelledby="srctools-title" onCancel={e=>{e.preventDefault();close?.()}}><DialogClose close={()=>close?.()}/>
   <h2 id="srctools-title">{t('HTML 原始碼工具','HTML source tools')}</h2>
   <div className="srctools-body">
    <textarea ref={area} className="srctools-source" spellCheck={false} aria-label={t('HTML 工作副本','HTML working copy')} value={work} onChange={e=>type(e.target.value)}/>

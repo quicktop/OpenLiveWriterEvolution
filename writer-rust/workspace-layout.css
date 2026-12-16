@@ -1,0 +1,95 @@
+/* Keep navigation reachable when the document strip overflows. */
+.draft-tabs{display:flex;align-items:center;flex:none}
+.draft-tabs-list{flex:1;min-width:0;scrollbar-width:thin}
+.draft-tabs-actions{display:flex;flex:none;white-space:nowrap;padding-inline-end:6px}
+.draft-tabs-actions button{white-space:nowrap;flex:none}
+.draft-tabs-closed{position:absolute;inset:100% 6px auto auto;z-index:30;max-height:50vh;overflow:auto;list-style:none;margin:0;padding:5px;width:min(340px,95%);background:var(--dialog-surface,#fff);border:1px solid var(--dialog-border,#ccd9d7);border-radius:8px;box-shadow:0 5px 18px #0002}
+.draft-tabs-closed button{justify-content:flex-start;width:100%;text-align:start;overflow-wrap:anywhere}
+.olw-table-edge[hidden]{display:none!important}
+:lang(en) .olw-rb-w-lineHeight{width:103px}
+.olw-rb-tabs .olw-rb-tab,.pp-fields .pp-refresh{flex:none;white-space:nowrap}
+.workspace article>header>.row{flex-wrap:wrap;min-width:0;max-width:100%;margin-inline-start:auto}
+.workspace article>header .modes{max-width:100%;overflow-x:auto}
+.workspace .writing-area>article{min-width:0}
+.workspace .writing-area>aside:first-child{overflow-y:auto}
+.workspace .writing-area>aside:first-child section{min-height:80px}
+.workspace .writing-area>aside:first-child .item time{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.workspace article .paper>.ProseMirror{min-height:100%;padding-block-end:0}
+.image-notice-show{margin-right:4px}
+
+/* Leave a dedicated gutter for the sticky button as fields scroll by. */
+dialog:has(>.dialog-corner){padding-inline-end:48px}
+dialog>.dialog-corner{margin-inline-end:-37px}
+dialog .terms>.row:first-child{justify-content:space-between}
+dialog :is(.writer-tool-list,.link) button,dialog :has(>.link)>button:not(.primary){border:1px solid var(--dialog-border,#ccd9d7);border-radius:6px;padding:6px 10px;margin-block:3px}
+dialog .writer-tool-list button{justify-content:flex-start}
+dialog .link{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+dialog .link code{overflow-wrap:anywhere}
+dialog .accounts li button{overflow-wrap:anywhere;text-align:start}
+dialog:has(>.ac-detail)>.ac-detail{max-width:100%;min-width:0;box-sizing:border-box;overflow-wrap:anywhere}
+.ac-detail>*{min-width:0;max-width:100%;box-sizing:border-box}
+.ac-detail .ac-preview{width:100%;flex:none;overflow-wrap:anywhere}
+.ac-detail .ac-preview iframe{max-width:100%;margin:0;box-sizing:border-box}
+.article-center .ac-filter-toggle{display:none}
+@media(max-width:1100px),(max-height:740px){
+ .article-center .ac-filter-toggle{display:inline-flex;flex:none}
+ .ac-main[data-expanded=false]>:is(.ac-server-search,.ac-filters[data-site=true],.ac-dates){display:none}
+ .article-center .ac-main{padding:8px;gap:5px;min-width:0}
+ .article-center .ac-top{flex-wrap:wrap;gap:4px}
+ .article-center .ac-top h3{font-size:15px;margin:0}
+ .article-center .ac-main :is(button,select){padding:4px 6px;min-height:26px;font-size:13px}
+ .article-center h2{padding:4px 12px;font-size:17px}
+ .article-center .ac-main>.ac-actions{flex-wrap:nowrap;overflow:auto;flex:none;scrollbar-width:thin}
+ .article-center .ac-main>.ac-actions button{white-space:nowrap;flex:none}
+ .article-center .ac-table .ac-line{grid-template-columns:var(--ac-compact);min-width:0;padding-inline:6px;gap:4px;font-size:13px}
+ .article-center .ac-table .ac-list{min-width:0}
+ .article-center .ac-main>.ac-table{min-height:155px}
+ .article-center .ac-pages{margin:0}
+}
+@media(max-width:980px){
+ .article-center .ac-panes{display:flex;flex-direction:column}
+ .article-center .ac-sources{display:flex;flex:none;overflow:auto;gap:4px;padding:3px;scrollbar-width:thin}
+ .article-center .ac-sources strong{display:none}
+ .article-center .ac-sources button{width:auto;flex:none;padding:4px 7px}
+ .workspace .olw-rb-bar{gap:3px;padding-inline:3px}
+ .workspace .olw-rb-tab{padding-inline:6px}
+ .workspace .olw-rb-quick button{padding:3px}
+ .workspace .olw-rb-qat{max-width:22vw;overflow-x:auto;scrollbar-width:thin}
+ .workspace .olw-rb-quick .olw-rb-status{display:none}
+}
+@media(max-width:720px){
+ .workspace .writing-area>.properties-panel{flex:0 0 min(208px,39vw);width:min(208px,39vw);max-height:100%;border-inline-start:1px solid var(--properties-line)}
+ .workspace .writing-area:has(.properties-panel) article>header .modes{flex:none;width:100%;justify-content:space-around}
+ .workspace .writing-area:has(.properties-panel) article>header>.row{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin}
+ .workspace .writing-area:has(.properties-panel) article>header>.row button{flex:none}
+ .workspace .draft-tabs-actions button{padding-inline:4px}
+ .workspace .writing-area:has(.properties-panel)>aside:first-child{display:none}
+ .workspace .writing-area>article>header{padding:2px;gap:2px}
+ .workspace article>header button{padding:4px;white-space:nowrap}
+ .workspace article>header>.row{justify-content:flex-start}
+ .workspace .olw-rb-bar{flex-wrap:wrap}
+ .workspace .olw-rb-tabs{order:3;flex:1 0 100%;width:100%}
+}
+@media(max-height:600px){
+ .workspace .writing-area>article>header{min-height:0;padding:1px 5px;gap:2px}
+ .workspace article>header button,.workspace .modes{padding:3px}
+ .workspace .writing-area>article>.title{padding:4px 3%;font-size:19px}
+ .workspace .brand{height:40px;min-height:40px}
+ .workspace .writing-area>aside:first-child{padding:0 6px;gap:2px}
+ .workspace .writing-area>aside:first-child>button{padding-block:3px;min-height:25px}
+ .workspace .writing-area>article>.paper{padding-block:4px}
+ .workspace .picture-actions{flex:none;max-height:30px;overflow:auto;white-space:nowrap;flex-wrap:nowrap;scrollbar-width:thin}
+ .workspace .picture-actions button{flex:none;padding:3px}
+ .workspace .etb-compact-note{display:none}
+ .workspace .draft-tabs-list{padding-block:2px}
+ .workspace .writing-area article>footer,.workspace article .olw-exp-bar{padding-block:1px;min-height:24px}
+}
+:root[data-theme=dark] :is(.article-center,.ac-detail) .ac-x,
+:root[data-theme=dark] .writing-area aside h4,
+:root[data-theme=dark] .writing-area .olw-exp-bar button,
+:root[data-theme=dark] .writing-area .etb-compact-note{color:#dbe9ee}
+:root[data-theme=dark] .writing-area :is(.modes,.olw-exp-bar,.etb-compact,aside label:has(input),aside input,.draft-tabs-closed){background:#203039;color:#deedf0;border-color:#425963}
+:root[data-theme=dark] .workspace .writing-area article>header .modes button.selected{background:#145c56;color:#fff}
+:root[data-theme=dark] .workspace .writing-area article>header .modes button:not(.selected){background:#203039;color:#d1e8ea}
+:root[data-theme=dark] .writing-area aside input::placeholder{color:#b5ced1}
+:root[data-theme=dark] dialog>.dialog-corner>button{background:#203039;color:#edf5fa;border-color:#607980}

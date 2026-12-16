@@ -336,7 +336,7 @@ pub(super) fn cached_terms_for(root: &Path, account: &str, post: u64) -> Result<
     };
     let selected = cache.posts.iter().find(|p| p.id == post && post != 0).map(|p| {
         json!({"id": p.id, "status": p.status, "date": p.date_gmt,
-               "categories": p.categories, "tags": p.tags})
+               "categories": p.categories, "tags": p.tags, "slug":p.slug, "link":p.link})
     });
     Ok(json!({"categories": terms(&cache.categories), "tags": terms(&cache.tags), "post": selected}))
 }

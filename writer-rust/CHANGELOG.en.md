@@ -2,6 +2,37 @@
 
 Newest first. Historical features and limitations describe each release at the time.
 
+## 0.4.0-alpha.57
+
+### Fixed
+
+- Use cached post slugs, confirm unsaved account changes and improve narrow windows, dark mode, tabs and Article Center.
+
+## 0.4.0-alpha.56
+
+### Fixed
+
+- Kept the left sidebar resize handle inside its edge to prevent a stray horizontal scrollbar.
+
+## 0.4.0-alpha.55
+
+### Improved
+
+- Scroll through loaded site posts and pages with a sticky header. Loading more keeps your position. Simplified date filter labels.
+- Added top-right close buttons to dialogs with existing safeguards.
+
+## 0.4.0-alpha.54
+
+### Improved
+
+- Hide the web image notice with × and bring it back with Image notices in the status bar. Writer remembers your choice.
+
+## 0.4.0-alpha.53
+
+### Fixed
+
+- Fixed category wrapping and new category labels in the publish dialog. Post links now use the WordPress permalink template when available.
+
 ## 0.4.0-alpha.52
 
 ### Added

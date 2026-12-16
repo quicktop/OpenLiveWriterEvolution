@@ -1,3 +1,4 @@
+import {DialogClose} from './DialogClose.jsx'
 import React,{useEffect,useMemo,useRef,useState} from 'react'
 import {blockPreview,blockWarnings,warningText} from './html-block-preview.js'
 import './HtmlBlockEditor.css'
@@ -81,7 +82,7 @@ export function HtmlBlockEditor({t,html,apply,close,delay=250}){
 
  const lines=source?source.split('\n').length:0
  const errors=findings.some(w=>w.level==='error')
- return <dialog ref={dialog} className="hblock" aria-busy={busy} onCancel={e=>{e.preventDefault();cancel()}}>
+ return <dialog ref={dialog} className="hblock" aria-busy={busy} onCancel={e=>{e.preventDefault();cancel()}}><DialogClose close={cancel} locked={busy}/>
   <h2>{t('編輯 HTML 區塊','Edit HTML block')}</h2>
   <div className="hblock-toolbar" role="toolbar">
    <button type="button" onClick={undo} disabled={busy||hist.at===0}>{t('復原','Undo')}</button>

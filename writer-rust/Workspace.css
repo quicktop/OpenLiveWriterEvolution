@@ -7,9 +7,15 @@
   cursor: col-resize;
   touch-action: none;
 }
-.workspace-resize-left { inset-inline-end: -4px; }
+.workspace-resize-left { inset-inline-end: 0; }
 .workspace-resize-right { inset-inline-start: -4px; }
 .workspace-resize:hover, .workspace-resize:focus-visible, .workspace-resize:active {
   outline: 0;
   background: var(--accent, #259782);
+}
+
+.writing-area>aside:has(>.workspace-resize-left){overflow-x:hidden;container-type:inline-size}
+@container (max-width:165px){
+ .writing-area>aside>.brand small{display:none}
+ .writing-area>aside>.brand{font-size:18px;gap:4px}
 }

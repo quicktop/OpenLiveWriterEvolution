@@ -1,3 +1,4 @@
+import {DialogClose} from './DialogClose.jsx'
 import React,{useEffect,useId,useRef,useState} from 'react'
 import {codeHtml,codeLanguages,customTagHtml,symbols} from './insert-tools.js'
 import './InsertTools.css'
@@ -27,7 +28,7 @@ export function InsertTools({t,editor,close,insert}){
   if(insert(html)===false){setFailed(true);return}
   close()
  }
- return <dialog ref={ref} className="insert-tools" aria-labelledby={title} onCancel={event=>{event.preventDefault();close()}}>
+ return <dialog ref={ref} className="insert-tools" aria-labelledby={title} onCancel={event=>{event.preventDefault();close()}}><DialogClose close={close}/>
   <form onSubmit={submit}>
    <h2 id={title}>{t('插入內容','Insert content')}</h2>
    <label>{t('類型','Type')}<select value={kind} onChange={event=>{setKind(event.target.value);setFailed(false)}}>

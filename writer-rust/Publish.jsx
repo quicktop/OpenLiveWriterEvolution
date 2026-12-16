@@ -9,7 +9,7 @@ import {SeoPanel} from './SeoPanel'
 import {Merge} from './Merge'
 import {accountBinding,postAccount,rememberPostAccount,buildOptions,fromPost,action,categoryTree,progressText,publishPreferencesKey,readPublishPreferences,
  writePublishPreferences,clearPublishPreferences,mergeRemoteForm,imageQueueStatus,publishAfterPreflight} from './publish-options'
-import {changedFields,validEstimate,publishErrorCode,httpHelp} from './publish-review.js'
+import {publicationLink,changedFields,validEstimate,publishErrorCode,httpHelp} from './publish-review.js'
 import './publish.css'
 
 const messages={
@@ -132,6 +132,18 @@ function PublishDialog({advanced,draft,t,close,block,copy,preflight,open}){
  }
  const [opened,setOpened]=useState(null)
  const initialized=useRef(false)
+ const [linkCache,setLinkCache]=useState(null)
+ useEffect(()=>{
+  let active=true
+  setLinkCache(null)
+  if(!remote?.post||remote.pending||!account||account!==opened?.id||publishPreferencesKey(draft.id,remote.site)!==key)return
+  if(!remote.kind||remote.kind==='post'){
+   invoke('cached_terms',{accountId:account,post:remote.post}).then(data=>{
+    if(active&&data?.post?.id===remote.post)setLinkCache(data.post)
+   }).catch(()=>{})
+  }
+  return ()=>{active=false}
+ },[account,opened,remote,key])
  const details=useRef(null)
  useEffect(()=>{
   if(advanced&&details.current){details.current.open=true;details.current.scrollIntoView({block:'nearest'})}
@@ -312,7 +324,9 @@ function PublishDialog({advanced,draft,t,close,block,copy,preflight,open}){
   finally{stop?.();sending.current=false;block(false);wait(false)}
  }
  const cats=categoryTree(meta?.categories)
- const link=result?result.link:remote?.link
+ const current=meta?.post?.id===remote?.post?meta?.post:account===opened?.id&&remote?.post===linkCache?.id?linkCache:null
+ const post=result||{...remote,link:current?.link||remote?.link,slug:current?.slug}
+ const {link,estimated}=publicationLink(post,result?.slug??(touched.has("slug")?form.slug:current?.slug||form.slug),result?.permalinkTemplate??current?.permalinkTemplate)
  if(mergeConnection)return <Merge t={t} draft={draft} close={()=>setMergeConnection(null)} open={open} connection={mergeConnection} block={block}/>
  return <Modal close={close} locked={busy}><div className="publish-dialog"><h2>WordPress · {remote?.post?'#'+remote.post:t('新增內容','New content')}</h2>
  <p>{draft.title}</p>
@@ -355,7 +369,7 @@ function PublishDialog({advanced,draft,t,close,block,copy,preflight,open}){
   <label className="wide">{t('摘要','Excerpt')}<textarea rows={3} value={form.excerpt} onChange={e=>touch('excerpt',{excerpt:e.target.value})}/></label>
   <div className="terms"><div className="row"><span>{t('分類','Categories')}</span>
    {(meta||touched.has('categories'))&&<button type="button" onClick={()=>touch('categories',{categories:[],newCategories:'',categoryParent:'0',categoryParentName:''})}>{t('清空分類','Clear categories')}</button>}</div>
-   {meta?<div className="cats">{cats.map(x=><label key={x.id} style={{paddingInlineStart:x.depth*14}}><input type="checkbox" checked={form.categories.includes(x.id)} onChange={e=>touch('categories',{categories:e.target.checked?[...form.categories,x.id]:form.categories.filter(id=>id!==x.id)})}/>{x.name}</label>)}</div>:<p className="hint">{t('先讀取網站資料才能勾選既有分類。','Load site data to choose existing categories.')}</p>}
+   {meta?<div className="cats">{cats.map(x=><label key={x.id} style={{paddingInlineStart:6+Math.min(x.depth,6)*14}}><input type="checkbox" checked={form.categories.includes(x.id)} onChange={e=>touch('categories',{categories:e.target.checked?[...form.categories,x.id]:form.categories.filter(id=>id!==x.id)})}/><span>{x.name}</span></label>)}</div>:<p className="hint">{t('先讀取網站資料才能勾選既有分類。','Load site data to choose existing categories.')}</p>}
    <NewCategories t={t} form={form} tree={cats} change={patch=>touch('categories',patch)}/>
   </div>
   <label className="wide">{t('標籤（以逗號分隔，可輸入新標籤）','Tags (comma separated, new ones allowed)')}<input list="publish-tags" value={form.tags} onChange={e=>touch('tags',{tags:e.target.value})}/></label>
@@ -392,7 +406,7 @@ function PublishDialog({advanced,draft,t,close,block,copy,preflight,open}){
  {!!remote?.post&&<label className="check"><input type="checkbox" checked={preserveDate} onChange={e=>setKeepDate(e.target.checked)}/>{t('保留 WordPress 上的發布日期','Keep the WordPress publication date')}</label>}
  {reviewed&&<section className="publish-review" aria-label={t('發布前確認','Publish review')}>
   <h3>{t('將送出的欄位','Fields to send')}</h3>
-  <dl>{changedFields(t,reviewed.job,draft.title,t(...statusText[mode])).map(([label,value])=><React.Fragment key={label}>
+  <dl>{changedFields(t,reviewed.job,draft.title,t(...statusText[mode]),meta).map(([label,value])=><React.Fragment key={label}>
    <dt>{label}</dt><dd>{value}</dd>
   </React.Fragment>)}</dl>
   <p role="status">{t(
@@ -407,7 +421,7 @@ function PublishDialog({advanced,draft,t,close,block,copy,preflight,open}){
   return <li key={i} data-state={state}><span>{file||t(`內嵌圖片 ${i+1}`,`Embedded image ${i+1}`)}</span><span>{label}</span></li>
  })}</ol>}
  <button className="primary" disabled={(!!reviewed&&!ok)||busy||loading||cropBusy||!!cropSource}>{estimating?t('正在估算上傳量…','Estimating uploads…'):checkingPreflight?t('發布前檢查中…','Checking preflight…'):busy?t('傳送中…','Sending…'):reviewed?verb:t('檢查發布內容','Review publish')}</button></fieldset>}</form>}
- {link&&<div className="link"><code>{link}</code> <button onClick={()=>invoke('open_publication',{id:draft.id}).catch(()=>setLinkNote(t('無法開啟此網址','Cannot open this URL')))}>{t('開啟文章','Open post')}</button> <button onClick={()=>copyLink(link)}>{t('複製網址','Copy URL')}</button>
+ {link&&<div className="link">{estimated&&<span>{t('預計網址（發布後生效）','Expected URL after publishing')}</span>}<code>{link}</code> <button onClick={()=>invoke('open_publication',{id:draft.id,link}).catch(()=>setLinkNote(t('無法開啟此網址','Cannot open this URL')))}>{t('開啟文章','Open post')}</button> <button onClick={()=>copyLink(link)}>{t('複製網址','Copy URL')}</button>
   {linkNote&&<span role="status">{linkNote}</span>}</div>}
  {(remote?.pending||msg==='pending')&&!result&&<div>
   {msg!=='pending'&&<p className="warn" role="status">{errorMessage(t,'pending')}</p>}

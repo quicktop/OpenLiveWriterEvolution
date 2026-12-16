@@ -308,6 +308,22 @@ try {
  await until("!!document.querySelector('.article-center [data-account]')")
  if(!await evaluate("!!document.querySelector('.ac-top select')"))await click('.article-center [data-account]')
  assert.ok(await evaluate("(()=>{const [kind,s]=document.querySelectorAll('.ac-top select');return kind.value==='posts'&&s.value==='20'&&Array.from(s.options,x=>x.value).join(',')==='20,50,100,200'&&s.parentElement.scrollWidth<=s.parentElement.clientWidth+1})()"))
+ assert.ok(await evaluate(`(()=>{
+   const table=document.querySelector('.ac-table'),head=table.querySelector('.ac-head')
+   if(document.querySelector('.ac-dates').textContent.includes('UTC'))return false
+   const list=table.querySelector('.ac-continuous')
+   const items=Array.from({length:50},(_,i)=>{
+    const li=document.createElement('li')
+    li.innerHTML='<button class="ac-line">Test '+i+'</button>'
+    list.append(li)
+    return li
+   })
+   try{
+    const y=head.getBoundingClientRect().top
+    table.scrollTop=600
+    return table.scrollTop===600&&Math.abs(head.getBoundingClientRect().top-y)<1
+   }finally{table.scrollTop=0;items.forEach(li=>li.remove())}
+ })()`),'site list scrolls under its fixed heading')
  await click('.ac-offline')
  await until("document.querySelector('.ac-offline')?.getAttribute('aria-pressed')==='true'&&!document.querySelector('.ac-local').disabled")
  assert.ok(await evaluate("!document.querySelector('.ac-preview') && !document.querySelector('.article-center .ac-diff')"))
@@ -346,10 +362,10 @@ try {
  console.log(await evaluate("document.querySelector('.post-props').innerText"))
  // Force overflow even with a single saved tab, in both locales.
  assert.ok(await evaluate(`(()=>{
-   const nav=document.querySelector('.draft-tabs-list'), recent=nav.lastElementChild
-   const before=[recent.textContent,nav.style.width]
+   const nav=document.querySelector('.draft-tabs-list'), recent=document.querySelector('.draft-tabs-actions button:last-child')
+   const before=[recent.textContent,nav.style.maxWidth]
    try{
-     nav.style.width='155px'
+     nav.style.maxWidth='155px'
      const buttons=nav.querySelectorAll('.draft-tabs-item:first-child button')
      const group=buttons[0].parentElement, box=group.getBoundingClientRect()
      return buttons.length===4 && parseFloat(getComputedStyle(group).borderTopWidth)>0 &&
@@ -358,7 +374,7 @@ try {
          recent.textContent=label
          return nav.scrollWidth>nav.clientWidth && recent.offsetHeight<40 && recent.scrollWidth<=recent.clientWidth+1
        })
-   }finally{recent.textContent=before[0];nav.style.width=before[1]}
+   }finally{recent.textContent=before[0];nav.style.maxWidth=before[1]}
  })()`),'Tab actions remain grouped and Recently closed stays horizontal')
  await click('.pp-categories>button')
  for(const width of [1100,750,550,380]){
@@ -407,6 +423,27 @@ try {
  await click('.pp-more')
  await wait(350)
  assert.ok(await evaluate("document.querySelector('details.advanced').open"))
+ // Exercise the actual publish stylesheet without connecting to a site.
+ assert.ok(await evaluate(`(()=>{
+  const list=document.createElement('div')
+  list.className='cats'
+  document.querySelector('details.advanced .terms').append(list)
+  try{
+   for(const name of ['3C','AI相關','Android軟體','APP01','Featured','Category'.repeat(20)]){
+    const row=document.createElement('label')
+    row.innerHTML='<input type="checkbox"><span></span>'
+    row.lastChild.textContent=name
+    list.append(row)
+   }
+   return [230,510].every(width=>{
+    list.style.width=width+'px'
+    return list.scrollWidth<=list.clientWidth+1&&[...list.children].every((row,i)=>{
+     const [box,text]=[...row.children].map(el=>el.getBoundingClientRect())
+     return box.width<=20&&text.left-box.right<=12&&text.width>width/2&&(i===5||text.height<32)
+    })
+   })
+  }finally{list.remove()}
+ })()`),'publish categories should remain left aligned with compact checkboxes')
  assert.equal(await evaluate("document.querySelector('input[list=publish-tags]').value"),'Windows, 教學')
  assert.equal(await evaluate("document.querySelector('.terms .new-categories input').value"),'News')
  assert.equal(await evaluate("document.querySelector('.terms .new-categories select').value"),'5')
@@ -416,8 +453,9 @@ try {
  await click('dialog .primary')
  await until("!!document.querySelector('dialog .publish-review input[type=checkbox]:not(:checked)')")
  assert.ok(await evaluate("document.querySelector('dialog .primary').disabled"))
+ assert.ok(!await evaluate("document.querySelector('.publish-review').textContent.includes('[object Object]')"))
  await type('input[list=publish-tags]','Tags from dialog')
- await click('.publish-dialog>button')
+ await click('dialog:has(.publish-dialog)>.dialog-corner button')
  assert.equal(await evaluate("document.querySelector('.pp-tags>input').value"),'Tags from dialog')
  assert.equal((await invoke('load_draft',{id:draft.id})).revision,draft.revision)
  console.log('Properties, responsive positions, bidirectional preferences, schedule, no writes passed')
@@ -488,6 +526,9 @@ try {
  settings.send(JSON.stringify({id:93000,method:'Emulation.clearDeviceMetricsOverride'}))
  console.log('Account upload selector aligned without horizontal overflow for WordPress, SFTP, FTPS and FTP')
  await evaluate("document.querySelector('.accounts').closest('dialog').dispatchEvent(new Event('cancel',{cancelable:true}))",settings)
+ await wait(180)
+ assert.ok(await evaluate("!!document.querySelector('[name=discard-account]')",settings),'Account changes require confirmation')
+ await evaluate("document.querySelector('[name=discard-account]').click()",settings)
  await wait(180)
  await evaluate("document.querySelector('.prefs nav .pref-category:last-child button:last-child').click()",settings)
  for(let i=0;i<30&&!await evaluate("!!document.querySelector('[name=storage-mode]')",settings);i++)await wait(100)
@@ -651,16 +692,20 @@ try {
   await evaluate("document.querySelector('.prefs nav button:nth-of-type(2)').click()",prefs)
   await wait(180)
   assert.equal(await evaluate("document.querySelector('.release-notes details summary')?.textContent",prefs),release)
-  assert.ok(await evaluate("document.querySelector('.release-notes h3').textContent",prefs)===(lang?'Release notes':'版本更新紀錄'))
+  assert.equal(await evaluate("document.querySelector('.release-notes h3').textContent",prefs),lang?'Release notes':'版本更新紀錄')
   await evaluate("document.querySelector('.prefs nav button').click()",prefs)
   await wait(150)
   await evaluate("(()=>{const select=document.querySelector('.pref-page select');select.value='"+(lang?'zh':'en')+"';select.dispatchEvent(new Event('change',{bubbles:true}))})()",prefs)
   await wait(150)
   await evaluate("document.querySelector('.pref-foot button:last-child').click()",prefs)
+  for(let i=0;i<40&&await evaluate("localStorage.lang",prefs)!==(lang?'zh':'en');i++)await wait(100)
+  assert.equal(await evaluate("localStorage.lang",prefs),lang?'zh':'en')
   await wait(350)
   if(lang){
    await evaluate("document.querySelector('.prefs nav .pref-category:last-child button:nth-of-type(2)').click()",prefs)
    await wait(150)
+   for(let i=0;i<50&&!await evaluate("!!document.querySelector('#settings-history:enabled')",prefs);i++)await wait(100)
+   assert.ok(await evaluate("!!document.querySelector('#settings-history:enabled')",prefs),'History action ready')
    await evaluate("document.querySelector('#settings-history').click();true",prefs).catch(()=>{})
    for(let i=0;i<30&&!await evaluate("!!document.querySelector('.autosave-history')");i++)await wait(100)
    assert.ok(await evaluate("!!document.querySelector('.autosave-history')"),'History opened from Settings')
@@ -691,9 +736,28 @@ try {
  assert.equal(await evaluate("document.querySelector('.tiptap .olw-block-preview')?.getAttribute('sandbox')"),'')
  await evaluate("document.querySelector('.tiptap .olw-raw').dispatchEvent(new MouseEvent('dblclick',{bubbles:true}))")
  await until("!!document.querySelector('dialog.hblock[open]')")
- await evaluate("document.querySelector('dialog.hblock').dispatchEvent(new Event('cancel',{cancelable:true}))")
+ await click('dialog.hblock>.dialog-corner button')
+ await until("!document.querySelector('dialog.hblock[open]')")
  await wait(250)
  console.log('Visual grid, editable legacy table and HTML block dialog passed')
+ assert.ok(await evaluate(`(()=>{
+  const side=document.querySelector('.workspace-resize-left').parentElement
+  const old=side.style.flexBasis
+  try{return [200,245,290].every(w=>{
+    side.style.flexBasis=w+'px'
+    const handle=side.querySelector('.workspace-resize-left').getBoundingClientRect()
+    return side.scrollWidth<=side.clientWidth+1&&handle.right<=side.getBoundingClientRect().right&&handle.width>=7
+  })}finally{side.style.flexBasis=old}
+ })()`),'sidebar resize handle fits without horizontal scrolling')
+ await invoke('save',{draft:{id:'',revision:0,title:'Notice-fixture',html:'<p><img src="https://external.invalid/fixture.png"></p>',updated:0}})
+ await openFixture('Notice-fixture')
+ await until("!!document.querySelector('article>.ac-images .image-notice-close')")
+ await click('article>.ac-images .image-notice-close')
+ await until("!document.querySelector('article>.ac-images')&&!!document.querySelector('footer .image-notice-show')")
+ assert.equal(await evaluate("localStorage.getItem('olw.hideImageNotice')"),'1')
+ await click('footer .image-notice-show')
+ await until("!!document.querySelector('article>.ac-images')")
+ console.log('Sidebar geometry, dialog close buttons and image notice toggle passed')
  const closing=once(app,'exit')
  const closer=spawn('powershell.exe',['-NoProfile','-Command','(Get-Process -Id '+app.pid+').CloseMainWindow()'],{windowsHide:true})
  await once(closer,'exit')

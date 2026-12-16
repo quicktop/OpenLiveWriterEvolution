@@ -374,6 +374,7 @@ pub fn options(root: &Path, account: Option<&str>, raw: Value, id: Option<&str>)
             post = json!({
                 "id": p["id"], "status": p["status"], "categories": p["categories"],
                 "tags": p["tags"], "author": p["author"], "slug": p["slug"],
+                "link": super::public_link(&p), "permalinkTemplate": p["permalink_template"],
                 "excerpt": p["excerpt"]["raw"], "password": p["password"],
                 "date": p["date_gmt"], "featured": p["featured_media"],
                 "seo": super::sync::seo_defaults(&p["meta"]),

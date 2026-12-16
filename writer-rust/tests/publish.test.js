@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {splitImages} from '../parts.js'
-import {changedFields,validEstimate,publishErrorCode,httpHelp} from '../publish-review.js'
+import {publicationLink,changedFields,validEstimate,publishErrorCode,httpHelp} from '../publish-review.js'
 import {JSDOM} from 'jsdom'
 import {build} from 'esbuild'
 import {dirname} from 'node:path'
@@ -115,4 +115,26 @@ export {createRoot} from 'react-dom/client';`,resolveDir:root,loader:'jsx'},
   for(const channel of channels){channel.port1.close();channel.port2.close()}
   dom.window.close()
  }
+})
+
+test('review resolves IDs and new categories with their parents',()=>{
+ const job={options:{categories:[7,{name:'網頁編輯',parent:3},{name:'New',parent:0}],tags:[8,9]}}
+ const meta={categories:[{id:3,name:'文書軟體'},{id:7,name:'3C'}],tags:[{id:8,name:'AI'}]}
+ const rows=Object.fromEntries(changedFields((zh)=>zh,job,'Title','Draft',meta))
+ assert.equal(rows.分類,'3C, 文書軟體 › 網頁編輯, New')
+ assert.equal(rows.標籤,'AI, #9')
+})
+test('publication links use WordPress permalink templates and preserve canonical URLs',()=>{
+ const post={post:8807,link:'https://blog.test/sub/?p=8807'}
+ assert.deepEqual(publicationLink({...post,slug:'saved'},'saved','https://blog.test/%postname%/'),{link:'https://blog.test/saved/',estimated:false})
+ assert.deepEqual(publicationLink(post,'open-live-writer-evolution-rust'),{link:'https://blog.test/sub/open-live-writer-evolution-rust/',estimated:true})
+ assert.equal(publicationLink(post,'new','https://blog.test/sub/2026/12/%postname%.html').link,'https://blog.test/sub/2026/12/new.html')
+ assert.equal(publicationLink(post,'%E6%96%87','https://blog.test/%pagename%/').link,'https://blog.test/%E6%96%87/')
+ assert.equal(publicationLink(post,'軟體','https://blog.test/%postname%/').link,'https://blog.test/'+encodeURIComponent('軟體')+'/')
+ for(const template of ['https://other.test/%postname%/',post.link,'https://blog.test/%year%/%postname%/']){
+  assert.equal(publicationLink(post,'test',template).link,post.link)
+ }
+ for(const slug of ['','..','a%2Fb','%'])assert.equal(publicationLink(post,slug).link,post.link)
+ const existing={...post,slug:'old',link:'https://blog.test/news/old/'}
+ assert.equal(publicationLink(existing,'old','https://blog.test/%postname%/').link,existing.link)
 })

@@ -1,3 +1,4 @@
+import {DialogClose} from './DialogClose.jsx'
 import React, {useEffect, useRef, useState} from 'react'
 import {invoke} from '@tauri-apps/api/core'
 import DOMPurify from 'dompurify'
@@ -87,7 +88,7 @@ export function ExportPost({t, draft, close}) {
  return <dialog ref={dialog} aria-labelledby="export-post-title" onCancel={event => {
   event.preventDefault()
   if (!running.current) close()
- }}>
+ }}><DialogClose close={()=>{if(!running.current)close()}} locked={busy}/>
   <h2 id="export-post-title">{t('匯出文章', 'Export article')}</h2>
   <p>{t('含本機附件時，HTML 和 Markdown 會以 ZIP 下載。PDF 可在列印視窗中儲存，並會嵌入本機圖片。', 'HTML and Markdown download as a ZIP when the article includes local attachments. Choose Save as PDF in the print dialog. Local images are embedded.')}</p>
   <div className="row export-post-actions">

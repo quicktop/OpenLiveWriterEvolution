@@ -146,6 +146,29 @@ export function DraftTabs({ tabs, t }) {
   const [drop, setDrop] = useState({})
   const [menu, setMenu] = useState(null)
   const [showClosed, setShowClosed] = useState(false)
+  React.useLayoutEffect(()=>{
+    const nav=strip.current
+    const reveal=()=>{
+      const item=nav?.querySelector('[aria-current=true]')?.parentElement
+      if(!item)return
+      const box=item.getBoundingClientRect(), area=nav.getBoundingClientRect()
+      if(box.left<area.left||box.width>area.width)nav.scrollLeft+=box.left-area.left
+      else if(box.right>area.right)nav.scrollLeft+=box.right-area.right
+    }
+    reveal()
+    if(!nav||typeof ResizeObserver==='undefined')return
+    const observer=new ResizeObserver(reveal)
+    observer.observe(nav)
+    return ()=>observer.disconnect()
+  },[tabs.activeKey,tabs.items.length])
+  useEffect(()=>{
+    if(!showClosed)return
+    const outside=e=>{if(!e.target.closest?.('.draft-tabs-actions,.draft-tabs-closed'))setShowClosed(false)}
+    const escape=e=>{if(e.key==='Escape')setShowClosed(false)}
+    document.addEventListener('pointerdown',outside)
+    document.addEventListener('keydown',escape)
+    return ()=>{document.removeEventListener('pointerdown',outside);document.removeEventListener('keydown',escape)}
+  },[showClosed])
   const titleOf = tab => tab.title || t('未命名文章', 'Untitled post')
 
   function locateDrop(event, drag) {
@@ -268,10 +291,12 @@ export function DraftTabs({ tabs, t }) {
           <button type="button" aria-label={t('關閉 ', 'Close ') + title} onClick={() => tabs.close(tab.key)} title={t('關閉', 'Close')}><X size={15} aria-hidden="true"/></button>
         </div>
       })}
+    </nav>
+    <div className="draft-tabs-actions">
       <button type="button" aria-label={t('新增文章', 'New post')} onClick={tabs.newPost}>+</button>
       <button type="button" aria-expanded={showClosed && !!tabs.closed.length} disabled={!tabs.closed.length}
         onClick={() => setShowClosed(!showClosed)}>{t('最近關閉', 'Recently closed')}</button>
-    </nav>
+    </div>
     {drop.detach && <div className="draft-tabs-detach-guide" aria-hidden="true">
       {t('放開以移至新視窗', 'Release to move to a new window')}
     </div>}

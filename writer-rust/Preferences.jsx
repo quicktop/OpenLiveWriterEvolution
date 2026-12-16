@@ -55,6 +55,7 @@ export function Preferences(){
  const [section,select]=useState('pictures'),[en,lang]=useState(localStorage.lang==='en')
  const [query,search]=useState('')
  const t=(z,e)=>en?e:z
+ useEffect(()=>{document.documentElement.lang=en?"en":"zh-Hant"},[en])
  const [draft,set]=useState(()=>({...imagePreferences(),en})),[applied,last]=useState(draft)
  const [accounts,show]=useState(false),[dir,path]=useState(''),[failed,error]=useState(false)
  const [sites,setSites]=useState([]),[site,setSite]=useState('')

@@ -7,7 +7,15 @@ import {accountBinding,postAccount,rememberPostAccount,publishPreferencesKey,rea
 import './PostProperties.css'
 
 export function PostProperties({id,t,more,accounts,reload}){
- const [collapsed,collapse]=useState(()=>localStorage.getItem('writer.properties.closed')==='1')
+ const compact='(max-height:520px), (max-width:720px)'
+ const preferred=()=>localStorage.getItem('writer.properties.closed')==='1'
+ const [collapsed,collapse]=useState(()=>preferred()||!!window.matchMedia?.(compact)?.matches)
+ useEffect(()=>{
+  const media=window.matchMedia?.(compact)
+  const adjust=()=>collapse(media.matches||preferred())
+  media?.addEventListener?.('change',adjust)
+  return ()=>media?.removeEventListener?.('change',adjust)
+ },[])
  const [context,setContext]=useState(null)
  useEffect(()=>{
   if(!id||reload)return

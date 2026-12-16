@@ -1,3 +1,4 @@
+import {DialogClose} from './DialogClose.jsx'
 import React, {useEffect, useId, useRef, useState} from 'react'
 import {invoke} from '@tauri-apps/api/core'
 import {checkPreflight} from './preflight.js'
@@ -81,7 +82,7 @@ export function Preflight({t, close, draft, options, seo, proceed}) {
  }
 
  return <dialog className="publish-preflight" ref={dialog} aria-labelledby={headingId}
-  onCancel={event => { event.preventDefault(); if (!running) close() }}>
+  onCancel={event => { event.preventDefault(); if (!running) close() }}><DialogClose close={close} locked={running}/>
   <h2 id={headingId}>{t('發佈前檢查', 'Publish preflight')}</h2>
   <p>{t('檢查文章與本機附件。外部網址僅檢查格式。', 'Checks the post and local attachments. External URLs are checked for syntax only.')}</p>
   <p role="status">{current === null ? t('檢查中…', 'Checking…') :

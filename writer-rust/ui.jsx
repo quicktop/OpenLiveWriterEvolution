@@ -45,6 +45,7 @@ import {blockPreview} from './html-block-preview.js'
 import {BlockTemplates} from './BlockTemplates.jsx'
 import {blockAt,replaceBlock,insertBlock} from './visual-blocks.js'
 import './dialog.css'
+import './workspace-layout.css'
 import {Modal,Picture,autoPaste,originalStore,readFile,loadImage} from './Picture.jsx'
 import {Settings,Columns2} from 'lucide-react'
 import {Preferences} from './Preferences.jsx'
@@ -366,8 +367,8 @@ function Visual({value,change,t,toSource,bind,web,articleBatch}){
  }}>{t(['清理格式','保留格式','純文字'][i],['Clean formatting','Keep formatting','Plain text'][i])}</button>)}
  <button onClick={()=>choosePaste(null)}>{t('取消','Cancel')}</button></Modal>}
  <input ref={file} hidden type="file" accept="image/png,image/jpeg,image/gif,image/webp" onChange={e=>{insert(e.target.files[0]);e.target.value=''}}/>
- <div className="picture-actions">{/<img\b/i.test(value)&&<button disabled={pending} onClick={articleBatch}>{t('批次調整本文圖片','Resize or convert article images')}</button>}<button disabled={pending} onClick={()=>showBatch(true)}><ImagePlus/>{t('批次圖片與浮水印','Batch images & watermarks')}</button>
- {!!session.report.protected&&<button onClick={toSource}>{fidelityMessage(session.report,t)}</button>}</div>
+ {(!!value&&value!=="<p></p>"||!!session.report.protected)&&<div className="picture-actions">{/<img\b/i.test(value)&&<button disabled={pending} onClick={articleBatch}>{t('批次調整本文圖片','Resize or convert article images')}</button>}<button disabled={pending} onClick={()=>showBatch(true)}><ImagePlus/>{t('批次圖片與浮水印','Batch images & watermarks')}</button>
+ {!!session.report.protected&&<button onClick={toSource}>{fidelityMessage(session.report,t)}</button>}</div>}
  {capturing&&<Capture t={t} close={()=>capture(false)} insert={async ({src,alt})=>{
     try{
      const path=await storeImage(src)
@@ -439,7 +440,14 @@ function App({initial}){
  const detached=!!initial
  const [panel,show]=useState(''), [pref,update]=useState(preferences)
  const [publishing,showPublish]=useState(false)
+ useEffect(()=>{
+  const narrow=window.matchMedia('(max-width:720px)')
+  const resize=()=>{if(narrow.matches)toggleLeft(false)}
+  narrow.addEventListener('change',resize)
+  return ()=>narrow.removeEventListener('change',resize)
+ },[])
  const [en,language]=useState(localStorage.lang==='en'), t=(z,e)=>en?e:z
+ useEffect(()=>{document.documentElement.lang=en?'en':'zh-Hant'},[en])
  const [items,setItems]=useState([]),[draft,setDraft]=useState(initial||blank),[mode,setMode]=useState(0),[key,newKey]=useState(0),[query,search]=useState(''),[problem,error]=useState(''),[skipped,skip]=useState(0),[ask,confirm]=useState(null)
  const [history,showHistory]=useState(false),[accounts,showAccounts]=useState(false)
  const latest=useRef()
@@ -473,7 +481,7 @@ function App({initial}){
  const {dirty,busy,open}=auto
  const guard=action=>auto.leave(action,proceed=>confirm(()=>proceed))
  const save=()=>auto.save()
- const [visual,bind]=useState(null),[left,toggleLeft]=useState(true),[right,toggleRight]=useState(false),[focus,setFocus]=useState(false)
+ const [visual,bind]=useState(null),[left,toggleLeft]=useState(()=>window.innerWidth>720),[right,toggleRight]=useState(false),[focus,setFocus]=useState(false)
  const [properties,setProperties]=useState(false)
  const readingSnapshot=useRef(null)
  const [readable,setReadable]=useState(true)
@@ -509,7 +517,14 @@ function App({initial}){
    return ()=>{ed.off('selectionUpdate',context);ed.off(TABLE_PROPERTIES_EVENT,reopen);ed.off('olwBlockProperties',openBlock)}
  },[visual])
  const [gate,setGate]=useState(null)
- const web=useArticleImages(draft.html,key,t,draft.id)
+ const [imagesHidden,setImagesHidden]=useState(()=>{
+   try{return localStorage.getItem('olw.hideImageNotice')==='1'}catch{return false}
+ })
+ function hideImageNotice(hidden){
+   setImagesHidden(hidden)
+   try{localStorage.setItem('olw.hideImageNotice',hidden?'1':'0')}catch{}
+ }
+ const web=useArticleImages(draft.html,key,t,draft.id,undefined,()=>hideImageNotice(true))
  const keep=React.useMemo(()=>[draft],[draft])
  const tabs=useTabs({persistSession:!detached,detach:detached?undefined:id=>invoke('detach_draft',{id}),editor:visual?.editor,draft,guard,open,blank,invoke,dirty,controller:auto.controller})
  const canPublish=!!draft.id&&!busy&&!dirty&&!auto.status.conflict&&!!draft.title.trim()
@@ -628,14 +643,14 @@ function App({initial}){
  }}/>
  <input className="title" aria-label={t('文章標題','Post title')} value={draft.title} placeholder={t('輸入文章標題','Post title')} onChange={e=>setDraft({...draft,title:e.target.value})}/>
  {!focus&&!publishing&&<PostProperties key={draft.id} id={draft.id} t={t} more={canPublish?()=>showPublish('advanced'):null} accounts={()=>showAccounts(true)} reload={accounts}/>}
- {mode!==1&&web.notice}
+ {mode!==1&&!imagesHidden&&web.notice}
  {mode===0?<Visual articleBatch={()=>show('articleBatch')} web={web} bind={bind} key={key} value={draft.html} t={t} change={change} toSource={()=>switchMode(1)}/>:mode===1?<Source readable={readable} key={key+String(readable)+':'+pref.wrap} value={draft.html} change={change} wrap={pref.wrap} onError={()=>error(t('圖片寫入失敗','Could not save image'))}/>:mode===2?<Preview key={key} reading images={web.images} html={draft.html}/>:<SplitEditor imageRevision={web.images} readable={readable} pasteExtension={imagePaste(()=>error(t('圖片寫入失敗','Could not save image')))} key={key+String(readable)} t={t} value={draft.html} change={change} resolveHtml={async html=>forDisplay(await resolveHtml(html),web.images)}/>}
  <EditorExperience t={t} mode={mode} editor={visual?.editor} html={draft.html}/>
- <footer><AutosaveStatus auto={auto} t={t}/><span>{t('離線編輯','Offline')}　·　<button onClick={actions.shortcuts}>{t('快捷鍵','Shortcuts')}</button></span></footer></article>
+ <footer><AutosaveStatus auto={auto} t={t}/><span>{mode!==1&&imagesHidden&&web.notice&&<><button className="image-notice-show" onClick={()=>hideImageNotice(false)} title={t('顯示圖片提示','Show image notices')}>{t('圖片提示','Image notices')}</button>　·　</>}{t('離線編輯','Offline')}　·　<button onClick={actions.shortcuts}>{t('快捷鍵','Shortcuts')}</button></span></footer></article>
  {properties&&visual&&!focus?<Properties editor={visual.editor} t={t} close={()=>setProperties(false)} editImage={visual.editImage}/>:right&&!focus&&<WritingSidebar draft={draft} actions={actions} t={t}/>}</div>
  <React.Suspense fallback={<div role="status" className="overlay">{t('載入工具中…','Loading tools…')}</div>}>
  {panel==='workspaceTools'&&<Modal close={close}><h2>{t('更多工具','More tools')}</h2>
- <div style={{display:'grid',gap:10}}>
+ <div className="writer-tool-list" style={{display:'grid',gap:10}}>
  {[
  ['siteLibrary','多站文章庫','Site library'],['workflow','圖片工作流程','Image workflows'],['articleOriginals','下載本文原圖','Download article originals'],['imageCache','網站圖片快取','Website image cache'],
  ['legacy','匯入 .wpost','Import .wpost'],['backup','備份與還原','Backups and restore'],

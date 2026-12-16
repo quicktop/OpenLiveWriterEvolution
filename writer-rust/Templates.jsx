@@ -1,3 +1,4 @@
+import {DialogClose} from './DialogClose.jsx'
 import React, {useEffect, useRef, useState} from 'react'
 import {TEMPLATE_FILE_LIMIT, exportTemplates, importTemplates, loadTemplates, renderTemplate,
  saveTemplates, starterTemplates, templateVariables} from './templates.js'
@@ -109,7 +110,7 @@ export function Templates({t, close, apply, html}) {
  }
 
  return <dialog className="article-templates" ref={dialog} aria-labelledby="article-template-heading"
-  onCancel={event => {event.preventDefault(); if (!busy) close()}}>
+  onCancel={event => {event.preventDefault(); if (!busy) close()}}><DialogClose close={close} locked={busy}/>
   <h2 id="article-template-heading">{t('文章範本', 'Article templates')}</h2>
   {library === null && <p role="alert">{t('無法讀取自訂範本庫。', 'Could not read the custom template library.')}</p>}
   {editing ? <form onSubmit={save}>

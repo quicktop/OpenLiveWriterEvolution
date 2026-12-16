@@ -516,14 +516,20 @@ test('loads additional results and filters by inclusive UTC publication date',as
  const v=await mount()
  try{
   await click(button(v.host,'Sync'))
+  assert.equal($$(siteList(v.host),'li').length,20)
+  assert.equal($(v.host,'[aria-label="Next page"]'),null)
+  const scroller=$(v.host,'.ac-table')
+  scroller.scrollTop=120
   await click(button(v.host,'Load more'))
+  assert.equal(scroller.scrollTop,120)
+  assert.equal($$(siteList(v.host),'li').length,b.posts.length)
   assert.deepEqual(b.calls.filter(([c])=>c==='center_list').map(([,a])=>a.offset),[0,20])
   assert.equal(button(v.host,'Load more'),undefined)
-  await type($(v.host,'[aria-label="Published from (UTC)"]'),'2026-04-03')
-  await type($(v.host,'[aria-label="Published through (UTC)"]'),'2026-04-03')
+  await type($(v.host,'[aria-label="Published from"]'),'2026-04-03')
+  await type($(v.host,'[aria-label="Published through"]'),'2026-04-03')
   await settle()
   assert.equal($(siteList(v.host),'b').textContent,'More 0')
-  assert.match(v.host.textContent,/of 20/)
+  assert.match(v.host.textContent,/20 of /)
  }finally{await v.unmount()}
 })
 

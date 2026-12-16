@@ -120,3 +120,14 @@ dialog:has(>.ac-detail){width:min(940px,93vw);padding:0}
 .ac-columns input{margin:0}
 .ac-columns input[type=range]{width:115px}
 .ac-quick textarea{width:100%;box-sizing:border-box;font:inherit}
+
+.ac-images .image-notice-close{margin-inline-start:auto;flex:none;justify-content:center;width:28px;height:28px;padding:0;text-decoration:none;font-size:20px;line-height:1}
+article>footer .image-notice-show{padding:0 4px;white-space:nowrap;color:inherit;text-decoration:underline}
+
+.ac-table .ac-head{flex-shrink:0}
+.ac-table .ac-list.ac-continuous{display:block;flex:none}
+.ac-continuous li{content-visibility:auto;contain-intrinsic-block-size:36px}
+.ac-list.ac-continuous button.ac-line{height:36px;scroll-margin-top:40px}
+.ac-table{overscroll-behavior:contain;scrollbar-gutter:stable}
+.ac-dates label{white-space:nowrap;max-width:100%;min-width:0}
+.ac-dates input[type=date]{width:10.5em;min-width:0;flex:0 1 auto}

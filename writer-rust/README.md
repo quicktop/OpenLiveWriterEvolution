@@ -1,4 +1,4 @@
-# Open Live Writer Evolution Rust · 0.4.0-alpha.52
+# Open Live Writer Evolution Rust · 0.4.0-alpha.57
 
 [繁體中文更新紀錄](CHANGELOG.md) · [English changelog](CHANGELOG.en.md) · [開發路線圖](ROADMAP.md)
 

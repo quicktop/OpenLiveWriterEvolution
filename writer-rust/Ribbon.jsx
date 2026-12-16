@@ -357,7 +357,18 @@ export function Ribbon({t=(z)=>z,actions={},mode,editor=null,canPublish=false,bu
  const theme=themeProp??own.theme,setTheme=setThemeProp??own.setTheme
  const [baseId,setBaseId]=useState(()=>{const v=readKey(TAB_KEY,'home');return TABS.some(x=>x.id===v)?v:'home'})
  const [ctxId,setCtxId]=useState(null)
- const [collapsed,setCollapsed]=useState(()=>readKey(COLLAPSE_KEY,'0')==='1')
+ const [collapsed,setCollapsed]=useState(()=>window.innerHeight<=600||readKey(COLLAPSE_KEY,'0')==='1')
+ useEffect(()=>{
+  let small=window.innerHeight<=600
+  const resize=()=>{
+   if(small===(window.innerHeight<=600))return
+   small=!small
+   setPeek(false)
+   setCollapsed(small||readKey(COLLAPSE_KEY,'0')==='1')
+  }
+  window.addEventListener('resize',resize)
+  return ()=>window.removeEventListener('resize',resize)
+ },[])
  const [density,setDensityState]=useState(()=>normalizeDensity(readKey(DENSITY_KEY,'compact')))
  const [qat,setQatState]=useState(loadQat)
  const [layout,setLayoutState]=useState(loadLayout)
@@ -406,6 +417,15 @@ export function Ribbon({t=(z)=>z,actions={},mode,editor=null,canPublish=false,bu
   if(fresh&&autoContext){setCtxId(fresh);setCount(Infinity);setTight(false);setPop(null)}
  },[ctxKey]) // eslint-disable-line react-hooks/exhaustive-deps
 
+ useLayoutEffect(()=>{
+  const nav=tabsRef.current
+  const reveal=()=>nav?.querySelector('[aria-selected=true]')?.scrollIntoView?.({block:'nearest',inline:'nearest'})
+  reveal()
+  if(!nav||typeof ResizeObserver==='undefined')return
+  const observer=new ResizeObserver(reveal)
+  observer.observe(nav)
+  return ()=>observer.disconnect()
+ },[tab.id,allTabs.length])
  const toggleCollapse=useCallback(()=>setCollapsed(c=>{writeKey(COLLAPSE_KEY,c?'0':'1');return !c}),[])
  const setDensity=d=>{const n=normalizeDensity(d);writeKey(DENSITY_KEY,n);setDensityState(n);setCount(Infinity);setTight(false)}
  const setQat=list=>setQatState(saveQat(list))

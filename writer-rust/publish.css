@@ -16,8 +16,11 @@
 .publish-dialog .advanced .wide input,.publish-dialog .advanced .wide textarea{width:100%;box-sizing:border-box}
 .publish-dialog .advanced .row{display:flex;align-items:center;gap:6px}
 .publish-dialog .advanced .terms{margin:0 0 10px}
-.publish-dialog .advanced .cats{max-height:150px;overflow:auto;border:1px solid #e3ecea;border-radius:6px;padding:4px 8px;margin:4px 0}
-.publish-dialog .advanced .cats label{display:flex;align-items:center;gap:6px;font-size:13px;margin:2px 0}
+.publish-dialog .advanced .cats{max-height:min(32vh,280px);overflow:auto;border:1px solid #e3ecea;border-radius:6px;padding:4px 8px;margin:4px 0}
+.publish-dialog .advanced .cats label{display:flex;align-items:center;justify-content:flex-start;gap:8px;font-size:13px;margin:0;padding:5px 6px;min-width:0;border:0;background:transparent;cursor:pointer}
+.publish-dialog .advanced .cats label:hover,.publish-dialog .advanced .cats label:focus-within{background:#16897818}
+.publish-dialog .advanced .cats label input[type=checkbox]{flex:none;width:15px;min-width:15px;height:15px;margin:0;padding:0;accent-color:#156c60}
+.publish-dialog .advanced .cats label span{flex:1;min-width:0;text-align:start;white-space:normal;overflow-wrap:anywhere;line-height:1.45}
 .publish-dialog .advanced .featured{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 10px}
 .publish-dialog .advanced .featured .chosen{display:inline-flex;align-items:center;gap:6px;font-size:13px}
 .publish-dialog .advanced .featured img{width:40px;height:40px;object-fit:cover;border-radius:4px}

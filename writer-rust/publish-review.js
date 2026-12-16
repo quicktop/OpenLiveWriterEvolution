@@ -4,13 +4,21 @@ const fields={
  featured:['精選圖片','Featured image']
 }
 
-export function changedFields(t,job,title,status){
+export function changedFields(t,job,title,status,meta={}){
  const blank=t('清空','Clear')
  const visibility={public:t('公開','Public'),private:t('私密','Private'),password:t('密碼保護','Password protected')}
  const render=(key,value)=>{
   if(key==='visibility')return visibility[value]
   if(key==='featured')return value?'#'+value:t('移除','Remove')
-  if(Array.isArray(value))return value.map(item=>typeof item==='number'?'#'+item:item).join(', ')||blank
+  if(Array.isArray(value)){
+   const names=new Map((meta?.[key]||[]).map(term=>[term.id,term.name]))
+   const name=id=>names.get(id)||'#'+id
+   return value.map(item=>{
+    if(typeof item==='number')return name(item)
+    if(typeof item==='string')return item
+    return item.parent?name(item.parent)+' › '+item.name:item.name
+   }).join(', ')||blank
+  }
   if(key==='author')return '#'+value
   return value||blank
  }
@@ -54,4 +62,34 @@ export function httpHelp(t,code){
   :status>=500?t('請在 WordPress 確認結果及網站狀態後再重試。','Check the outcome in WordPress and the site’s status before retrying.')
   :t('請核對發布欄位及 WordPress REST API 設定。','Check the publish fields and WordPress REST API configuration.')
  return t(`WordPress 回傳 HTTP ${status}。`,`WordPress returned HTTP ${status}. `)+hint
+}
+
+// WordPress often returns ?p=ID for drafts even on pretty-permalink sites.
+export function publicationLink(post,slug,template){
+ const link=post?.link
+ const fallback={link,estimated:false}
+ if(!link||!slug?.trim())return fallback
+ try{
+  const saved=new URL(link)
+  if(saved.protocol!=='https:'||saved.username||saved.password)return fallback
+  const query=[...saved.searchParams]
+  const idLink=query.length===1&&['p','page_id'].includes(query[0][0])&&query[0][1]===String(post.post)
+  if(!idLink&&slug===post.slug)return fallback
+  const raw=decodeURIComponent(slug.trim())
+  if(!raw||raw==='.'||raw==='..'||/[\/\\?#\x00-\x1f]/.test(raw))return fallback
+  const segment=encodeURIComponent(raw)
+  let target
+  if(template){
+   if(!/%(?:postname|pagename)%/.test(template))return fallback
+   const resolved=template.replace(/%(?:postname|pagename)%/g,segment)
+   if(/%[a-z_]{3,}%/i.test(resolved))return fallback
+   target=new URL(resolved)
+  }else if(idLink){
+   target=new URL(saved)
+   target.search=''
+   target.pathname=target.pathname.replace(/\/?$/,'/')+segment+'/'
+  }else return fallback
+  if(target.origin!==saved.origin||target.username||target.password)return fallback
+  return {link:target.href,estimated:target.href!==saved.href&&(!template||slug!==post.slug)}
+ }catch{return fallback}
 }

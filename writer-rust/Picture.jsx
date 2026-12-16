@@ -1,3 +1,4 @@
+import {DialogClose} from './DialogClose.jsx'
 import React,{useEffect,useRef,useState} from 'react'
 import {invoke} from '@tauri-apps/api/core'
 import {LIMITS,FORMATS,POSITIONS,POSITION_LABELS,RATIOS,FULL_CROP,BUILTIN_PRESETS,normalizePreset,loadPresets,savePreset,deletePreset,presetName,allPresets,applyPreset,
@@ -20,10 +21,10 @@ import './PictureBatch.css'
 
 export {formatOf}
 
-export function Modal({children,close,locked=false}){
+export function Modal({children,close,locked=false,hasClose=false}){
  const ref=useRef()
  useEffect(()=>{const d=ref.current;d.showModal();return ()=>d.close()},[])
- return <dialog ref={ref} onCancel={e=>{e.preventDefault();if(!locked)close()}}>{children}</dialog>
+ return <dialog ref={ref} onCancel={e=>{e.preventDefault();if(!locked)close()}}>{!hasClose&&<DialogClose close={close} locked={locked}/>}{children}</dialog>
 }
 
 // ---- Rendering helpers (browser only) ----------------------------------------------------

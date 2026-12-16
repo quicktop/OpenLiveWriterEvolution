@@ -145,7 +145,7 @@ export function releasePlan(map,size,limit,{keep,backed,pinned}={}){
 const ORIGINAL_JOBS={original:'manual','auto-original':'prefer','fallback-original':'fallback'}
 const isOriginalJob=m=>m in ORIGINAL_JOBS
 
-export function useArticleImages(html,session,t,draftId,accountId){
+export function useArticleImages(html,session,t,draftId,accountId,hideNotice){
  const urls=useMemo(()=>webImages(html),[html])
  const [state,set]=useState({}),seq=useRef(0)
  const visible=useRef(new Set()),backed=useRef(new Set())
@@ -293,6 +293,7 @@ export function useArticleImages(html,session,t,draftId,accountId){
    {failed?reason:remaining.length?t('將連線至外部圖片網站，每次最多 40 張。','Contacts external image hosts for up to 40 images at a time.'):refresh.length?t('部分圖片來自過期的本機快取。','Some images come from an outdated local cache.'):null}
    {!!candidates.length&&route==='FTP'&&t('FTP 會以明文傳送帳密。','FTP sends credentials unencrypted.')}
   </>}
+  {hideNotice&&<button type="button" className="image-notice-close" title={t('隱藏圖片提示','Hide image notices')} aria-label={t('隱藏圖片提示','Hide image notices')} onClick={hideNotice}>×</button>}
  </div>}
 }
 

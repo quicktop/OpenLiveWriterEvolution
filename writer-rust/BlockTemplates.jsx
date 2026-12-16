@@ -1,3 +1,4 @@
+import {DialogClose} from './DialogClose.jsx'
 import React, { useEffect, useId, useRef, useState } from 'react'
 import { blockTemplateHtml, blockTemplates } from './block-templates.js'
 import './BlockTemplates.css'
@@ -39,7 +40,7 @@ export function BlockTemplates({ t, close, insert }) {
 
   return (
     <dialog ref={dialogRef} className="block-templates" aria-labelledby={titleId}
-      onCancel={event => { event.preventDefault(); close() }}>
+      onCancel={event => { event.preventDefault(); close() }}><DialogClose close={close}/>
       <form onSubmit={submit}>
         <h2 id={titleId}>{t('插入區塊範本', 'Insert block template')}</h2>
         <label>

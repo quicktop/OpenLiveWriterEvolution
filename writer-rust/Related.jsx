@@ -1,3 +1,4 @@
+import {DialogClose} from './DialogClose.jsx'
 import React, {useEffect, useMemo, useRef, useState} from 'react'
 import {invoke} from '@tauri-apps/api/core'
 import {sameSite, textOf} from './article-center.js'
@@ -119,7 +120,7 @@ export function Related({t, draft, close, insert}) {
  return <dialog className="related-dialog" ref={dialog} aria-labelledby="related-title" onCancel={event => {
   event.preventDefault()
   if (!pending.current) close()
- }}>
+ }}><DialogClose close={()=>{if(!pending.current)close()}} locked={busy}/>
   <h2 id="related-title">{t('相關文章與片段', 'Related posts and snippets')}</h2>
   <div className="related-actions" role="group" aria-label={t('插入類型', 'Insertion type')}>
    <button aria-pressed={panel === 'posts'} onClick={() => {setPanel('posts');setMessage('')}}>{t('相關文章', 'Related posts')}</button>

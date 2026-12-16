@@ -1,3 +1,4 @@
+import {DialogClose} from './DialogClose.jsx'
 import React,{useEffect,useMemo,useRef,useState} from 'react'
 import {pictureDetails,patchDetails,safeHref,captionHtmlProblem} from './existing-images.js'
 import './ExistingDetails.css'
@@ -22,7 +23,7 @@ const message=(t,code)=>{const m=MESSAGES[code]||MESSAGES.image;return t(m[0],m[
 function Dialog({children,close,busy}){
  const ref=useRef()
  useEffect(()=>{const d=ref.current;d?.showModal?.();return ()=>d?.close?.()},[])
- return <dialog ref={ref} className="existing-details" onCancel={e=>{e.preventDefault();if(!busy)close()}}>{children}</dialog>
+ return <dialog ref={ref} className="existing-details" onCancel={e=>{e.preventDefault();if(!busy)close()}}><DialogClose close={close} locked={busy}/>{children}</dialog>
 }
 
 function Alternatives({t,list}){

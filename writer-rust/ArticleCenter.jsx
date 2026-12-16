@@ -75,7 +75,7 @@ export function ArticleCenter({t,close,open,current,flush,Preview,downloadImages
  // ---- Local drafts ----
  const [query,setQuery]=useState(''),[rows,setRows]=useState([]),[total,setTotal]=useState(0)
  const [searching,setSearching]=useState(false),[localError,setLocalError]=useState(null)
- const [localPage,localPageTo]=useState(0),[sitePage,sitePageTo]=useState(0)
+ const [localPage,localPageTo]=useState(0)
  const [previewing,showPreview]=useState(false),[optionsOpen,showOptions]=useState(false)
  const [columnView,setColumnView]=useState(savedColumns),[sort,setSort]=useState(defaultSort)
  const listRef=useRef(null)
@@ -140,7 +140,7 @@ export function ArticleCenter({t,close,open,current,flush,Preview,downloadImages
  const itemLabel=isPost?t('文章','Posts'):t('頁面','Pages')
  function switchList(siteAccount,nextKind,offline,size){
   request.current++
-  resetView();sitePageTo(0);setPostId(0);setRemoteError(null);setSyncing(false)
+  resetView();setPostId(0);setRemoteError(null);setSyncing(false)
   setFull(false);setConfirmFull(false);showOptions(false);setFilter(emptyFilter)
   setServerList(null);setField('keyword');setSiteQuery('')
   setSynced(cache.get(cacheKey(siteAccount,nextKind,offline,size))||null)
@@ -166,7 +166,7 @@ export function ArticleCenter({t,close,open,current,flush,Preview,downloadImages
   const offset=append?synced.offset:0
   const current=()=>alive.current&&token===request.current
   setConfirmFull(false);resetView();setServerList(null);setSyncing(true);setRemoteError(null)
-  if(serverList){setFilter(emptyFilter);sitePageTo(0);setPostId(0)}
+  if(serverList){setFilter(emptyFilter);setPostId(0)}
   try{
    const r=complete
     ?await invoke('sync_posts',{accountId,details:true,full:true})
@@ -177,7 +177,7 @@ export function ArticleCenter({t,close,open,current,flush,Preview,downloadImages
     offset:offset+raw.length,warnings:r?.warnings,at:Date.now()}
    if(!current())return
    cache.set(key,entry);setSynced(entry)
-   if(!append){sitePageTo(0);setPostId(0)}
+   if(!append){setPostId(0);if(listRef.current)listRef.current.scrollTop=0}
   }catch(e){if(current())setRemoteError(e)}
   finally{if(current())setSyncing(false)}
  }
@@ -193,7 +193,7 @@ export function ArticleCenter({t,close,open,current,flush,Preview,downloadImages
   resetView();setSyncing(true);setRemoteError(null)
   if(!append){
    setServerList({field:nextField,query:args.query,posts:[],more:false,offset:0})
-   setFilter(emptyFilter);sitePageTo(0);setPostId(0)
+   setFilter(emptyFilter);setPostId(0)
   }
   try{
    const r=await invoke('center_search',args)
@@ -204,41 +204,41 @@ export function ArticleCenter({t,close,open,current,flush,Preview,downloadImages
   finally{if(current())setSyncing(false)}
  }
  function leaveSearch(){
-  resetView();setServerList(null);setRemoteError(null);setFilter(emptyFilter);sitePageTo(0);setPostId(0)
+  resetView();setServerList(null);setRemoteError(null);setFilter(emptyFilter);setPostId(0)
  }
  const posts=(serverList||synced)?.posts||[]
  const inTrash=serverList?.field==='trash'
  const options=useMemo(()=>facets(posts),[posts])
  const shown=useMemo(()=>sortRows(filterRemote(posts,filter),sort,t,en),[posts,filter,sort,t,en])
  const local=!accountId
- const page=local?localPage:sitePage,count=local?total:shown.length
- const visible=local?(sort===defaultSort?rows:sortRows(rows,sort,t,en)):shown.slice(page*SIZE,(page+1)*SIZE)
+ const page=local?localPage:0,count=local?total:shown.length
+ const visible=local?(sort===defaultSort?rows:sortRows(rows,sort,t,en)):shown
  const pages=Math.ceil(count/SIZE)
  const start=Math.max(0,Math.min(page-2,pages-5))
  const selected=visible.find(p=>p.id===(local?localId:postId))
  const post=local?null:selected
  const active=local?(draft?.id===selected?.id?draft:null):post
 
- useEffect(()=>{if(listRef.current)listRef.current.scrollTop=0},[local,accountId,page,filter,query,synced,serverList,sort])
+ useEffect(()=>{if(listRef.current)listRef.current.scrollTop=0},[local,accountId,page,filter,query,kind,cached,limit,full,sort])
  function changeColumn(key,patch){
   const next=columnPrefs({...columnView,[key]:{...columnView[key],...patch}})
   setColumnView(next)
   try{localStorage.setItem(COLUMN_PREFS,JSON.stringify(next))}catch{}
  }
+ const [expandedFilters,setExpandedFilters]=useState(false)
  const shownColumns=Object.keys(columns).filter(key=>columnView[key].visible&&(!local||!['id','slug'].includes(key)))
  const tracks=shownColumns.map(key=>key==='title'?`minmax(${columnView[key].width}px,1fr)`:`${columnView[key].width}px`).join(' ')
  const minWidth=shownColumns.reduce((sum,key)=>sum+columnView[key].width,28+(shownColumns.length-1)*8)
  function sortBy(key){
   resetView();setSort({key,dir:sort.key===key?-sort.dir:key==='updated'?-1:1})
-  if(!local)sitePageTo(0)
  }
  function filterBy(key,value){
-  resetView();sitePageTo(0);setPostId(0);setFilter({...filter,[key]:value})
+  resetView();setPostId(0);setFilter({...filter,[key]:value})
  }
  function pageTo(n){
   resetView()
   if(local)localPageTo(n)
-  else {sitePageTo(n);setPostId(0)}
+  else {setPostId(0)}
  }
  function choose(id){
   resetView()
@@ -314,7 +314,7 @@ export function ArticleCenter({t,close,open,current,flush,Preview,downloadImages
    const key=cacheKey(account,kind,offline,size)
    if(key!==keep)cache.delete(key)
   }
-  setQuick(null);setTrashPrompt(null);sitePageTo(0);setPostId(0)
+  setQuick(null);setTrashPrompt(null);setPostId(0)
   if(serverList)return searchSite({nextField:serverList.field,query:serverList.query})
  }
  function startQuick(){
@@ -446,7 +446,7 @@ export function ArticleCenter({t,close,open,current,flush,Preview,downloadImages
   else if(cached||row.status==='trash'){choose(row.id);showPreview(true)}
   else editPost(row.id)
  }
- return <><Modal close={()=>menu?context(null):close()} locked={!!busy}>
+ return <><Modal hasClose close={()=>menu?context(null):close()} locked={!!busy}>
  <div className="article-center">
  <h2><Files/>{t('文章中心','Article center')}<button className="ac-x" aria-label={closeLabel} disabled={!!busy} onClick={close}><X/></button></h2>
  {menu&&selected&&<div className="ac-menu ac-actions" style={menu} role="group">{commands}
@@ -461,9 +461,10 @@ export function ArticleCenter({t,close,open,current,flush,Preview,downloadImages
   {accounts?.map(a=><button key={a.id} data-account={a.id} title={a.name} aria-pressed={accountId===a.id} disabled={!!busy||syncing} onClick={()=>pickAccount(a.id)}><Globe/><span>{a.name}</span></button>)}
   {accounts&&!accounts.length&&<p>{remoteError?errorText(t,remoteError):t('請先新增網站帳號。','Add a site account first.')}</p>}
  </div>
- <div className="ac-main">
+ <div className="ac-main" data-expanded={expandedFilters}>
   <div className="ac-top">
    <h3>{local?localLabel:account.name}</h3>
+   {!local&&<button className="ac-filter-toggle" aria-expanded={expandedFilters} onClick={()=>setExpandedFilters(v=>!v)}>{expandedFilters?t('收合篩選','Hide filters'):t('搜尋與篩選','Search & filter')}</button>}
    {!local&&<>
    <select aria-label={t('網站內容類型','Site content type')} value={kind} disabled={locked} onChange={e=>changeKind(e.target.value)}>
     <option value="posts">{t('文章','Posts')}</option><option value="pages">{t('頁面','Pages')}</option>
@@ -497,7 +498,7 @@ export function ArticleCenter({t,close,open,current,flush,Preview,downloadImages
    <button disabled={locked} type="submit"><Search/>{field==='trash'?t('查看回收桶','View Trash'):t('搜尋網站','Search site')}</button>
    {serverList&&<button disabled={locked} type="button" onClick={leaveSearch}>{t('返回同步清單','Back to synced list')}</button>}
   </form>}
-  <div className="ac-filters">
+  <div className="ac-filters" data-site={!local}>
    <label className="ac-search"><Search/><input type="search" maxLength={200} aria-label={local?t('全文搜尋草稿','Search all drafts'):isPost?t('篩選網站文章','Filter site posts'):t('篩選網站頁面','Filter site pages')} placeholder={t('搜尋文章標題或內容','Search titles or content')} value={local?query:filter.query} onChange={e=>{if(local){setQuery(e.target.value);pageTo(0)}else filterBy('query',e.target.value)}}/></label>
    {!local&&<>
     <select aria-label={t('狀態','Status')} value={filter.status} onChange={e=>filterBy('status',e.target.value)}><option value="">{t('全部狀態','All statuses')}</option>{options.status.map(o=><option key={o.value} value={o.value}>{statusLabel(t,o.value)} ({o.count})</option>)}</select>
@@ -506,8 +507,8 @@ export function ArticleCenter({t,close,open,current,flush,Preview,downloadImages
    </>}
   </div>
   {!local&&<div className="ac-dates">
-   <label>{t('發布日期起（UTC）','Published from (UTC)')} <input type="date" aria-label={t('發布日期起（UTC）','Published from (UTC)')} value={filter.from} onChange={e=>filterBy('from',e.target.value)}/></label>
-   <label>{t('至（UTC）','Through (UTC)')} <input type="date" aria-label={t('發布日期迄（UTC）','Published through (UTC)')} value={filter.through} onChange={e=>filterBy('through',e.target.value)}/></label>
+   <label>{t('發布日期起','Published from')} <input type="date" aria-label={t('發布日期起','Published from')} value={filter.from} onChange={e=>filterBy('from',e.target.value)}/></label>
+   <label>{t('至','Through')} <input type="date" aria-label={t('發布日期迄','Published through')} value={filter.through} onChange={e=>filterBy('through',e.target.value)}/></label>
   </div>}
   <div className="ac-actions">{commands}
    {!local&&<button disabled={!writeable||trashed} onClick={startQuick}><SquarePen/>{t('快速編輯','Quick edit')}</button>}
@@ -535,13 +536,13 @@ export function ArticleCenter({t,close,open,current,flush,Preview,downloadImages
     </fieldset>
    </details>
   </div>
-  <div ref={listRef} className="ac-table" onScroll={()=>context(null)} style={{'--ac-tracks':tracks,'--ac-min-width':minWidth+'px'}}>
+  <div ref={listRef} className="ac-table" onScroll={()=>context(null)} style={{'--ac-compact':shownColumns.map(k=>k==='title'?'minmax(130px,1fr)':k==='updated'?'126px':'minmax(65px,12%)').join(' '),'--ac-tracks':tracks,'--ac-min-width':minWidth+'px'}}>
    <div className="ac-line ac-head">{shownColumns.map(key=><button type="button" key={key} disabled={locked} aria-label={t(
     `依${columns[key].label[0]}排序${sort.key===key?(sort.dir>0?'（目前升冪）':'（目前降冪）'):''}`,
     `Sort by ${columns[key].label[1]}${sort.key===key?(sort.dir>0?' (currently ascending)':' (currently descending)'):''}`)} onClick={()=>sortBy(key)}>
     <span>{t(...columns[key].label)}</span>{sort.key===key&&(sort.dir>0?<ArrowUp/>:<ArrowDown/>)}
    </button>)}</div>
-   <ul className="ac-list" role="listbox" aria-label={local?localLabel:isPost?t('網站文章','Site posts'):t('網站頁面','Site pages')}>
+   <ul className={local?'ac-list':'ac-list ac-continuous'} role="listbox" aria-label={local?localLabel:isPost?t('網站文章','Site posts'):t('網站頁面','Site pages')}>
    {visible.map(r=><li key={r.id}><button className="ac-line" role="option" aria-selected={r===selected} disabled={locked}
     onClick={()=>choose(r.id)} onDoubleClick={()=>activate(r)}
     onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();activate(r)}
@@ -562,19 +563,21 @@ export function ArticleCenter({t,close,open,current,flush,Preview,downloadImages
     :!synced?t('按「同步」下載網站文章以供離線使用。','Press Sync to download site content for offline use.'):!posts.length?t('網站上沒有可讀取的文章','No readable posts on the site'):t('沒有符合篩選條件的文章','No posts match the filters')}</p>}
   </div>
   <div className="ac-pages">
-   {t('顯示第 '+(count?page*SIZE+1:0)+'–'+(page*SIZE+visible.length)+' 篇，共 '+count+' 篇',(count?page*SIZE+1:0)+'–'+(page*SIZE+visible.length)+' of '+count)}
+   {!local?t('顯示 '+count+' 篇，已載入 '+posts.length+' 篇',count+' of '+posts.length+' loaded'):t('顯示第 '+(count?page*SIZE+1:0)+'–'+(page*SIZE+visible.length)+' 篇，共 '+count+' 篇',(count?page*SIZE+1:0)+'–'+(page*SIZE+visible.length)+' of '+count)}
    {!local&&(serverList?serverList.more:!full&&synced?.more)&&<button disabled={locked} onClick={()=>serverList?searchSite({append:true,nextField:serverList.field,query:serverList.query}):sync({append:true})}>{t('載入更多','Load more')}</button>}
    {!modal&&message}
    {!previewing&&busy==='images'&&<span role="status">{t('正在下載圖片…','Downloading images…')}</span>}
    {busy==='import'&&<span role="status">{t('正在讀取網站文章…','Reading site post…')}</span>}
+   {local&&pages>1&&<>
    <button aria-label={t('上一頁','Previous page')} disabled={!page||locked} onClick={()=>pageTo(page-1)}><ChevronLeft/></button>
    {Array.from({length:Math.min(5,pages)},(_,i)=>start+i).map(n=><button key={n} className={page===n?'primary':''} aria-current={page===n?'page':undefined} disabled={locked} onClick={()=>pageTo(n)}>{n+1}</button>)}
    <button aria-label={t('下一頁','Next page')} disabled={page+1>=pages||locked} onClick={()=>pageTo(page+1)}><ChevronRight/></button>
+   </>}
   </div>
  </div>
  </div>
  </div></Modal>
- {(previewing||choice)&&<Modal close={resetView} locked={!!busy}>
+ {(previewing||choice)&&<Modal hasClose close={resetView} locked={!!busy}>
   <div ref={detail} className="ac-detail">
    <h2><Eye/>{comparing?t('版本比對','Compare versions'):choice?t('選擇版本','Choose version'):!local&&!isPost?t('頁面預覽','Page preview'):t('文章預覽','Post preview')}<button className="ac-x" aria-label={closeLabel} disabled={!!busy} onClick={resetView}><X/></button></h2>
    {post&&isPost&&(draft||choice)&&<div className="ac-actions"><button disabled={!!busy} onClick={()=>compareNow(!comparing)}><GitCompare/>{comparing?t('返回預覽','Back to preview'):t('比對版本','Compare versions')}</button></div>}
@@ -635,7 +638,7 @@ export function ArticleCenter({t,close,open,current,flush,Preview,downloadImages
    </div>
   </div>
  </Modal>}
- {quick&&<Modal close={resetView} locked={!!busy}>
+ {quick&&<Modal hasClose close={resetView} locked={!!busy}>
   <div className="ac-detail ac-quick">
    <h2><SquarePen/>{t('快速編輯','Quick edit')}<button className="ac-x" aria-label={closeLabel} disabled={!!busy} onClick={resetView}><X/></button></h2>
    <div className="ac-card"><FileText/><div><b>{quick.row.title||untitled}</b><small>{itemLabel} · #{quick.row.id}</small></div></div>

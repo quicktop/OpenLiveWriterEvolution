@@ -752,6 +752,7 @@ pub fn publish_with(root: &Path, job: Job, progress: &dyn Fn(Value)) -> Result<V
         "images": total,
         "link": s.link,
         "date": result["date_gmt"],
+        "slug": result["slug"], "permalinkTemplate": result["permalink_template"],
     }))
 }
 #[cfg(test)]
