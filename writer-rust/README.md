@@ -1,5 +1,7 @@
 # Open Live Writer Evolution Rust · 0.4.0-alpha.57
 
+[完整功能介紹與清單](https://github.com/quicktop/OpenLiveWriterEvolution/blob/master/writer-rust/FEATURES.md) · [Feature guide and checklist](https://github.com/quicktop/OpenLiveWriterEvolution/blob/master/writer-rust/FEATURES.en.md) · [下載 / Download](https://github.com/quicktop/OpenLiveWriterEvolution/releases/tag/writer-rust-v0.4.0-alpha.57)
+
 [繁體中文更新紀錄](CHANGELOG.md) · [English changelog](CHANGELOG.en.md) · [開發路線圖](ROADMAP.md)
 
 離線查看歷次版本請開啟「設定 → 關於」。草稿的版本歷史仍在「設定 → 資料」。

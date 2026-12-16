@@ -4,7 +4,9 @@ This is a community-driven fork of Open Live Writer, focused on modern WordPress
 
 ## Writer Rust · Windows x64 公開測試版 / Public preview
 
-**0.4.0-alpha.52** · [使用與建置說明](writer-rust/README.md) · [繁中更新紀錄](writer-rust/CHANGELOG.md) · [English changelog](writer-rust/CHANGELOG.en.md) · [Roadmap](writer-rust/ROADMAP.md)
+**[0.4.0-alpha.57 下載 / Download](https://github.com/quicktop/OpenLiveWriterEvolution/releases/tag/writer-rust-v0.4.0-alpha.57)** · [完整功能介紹與清單](writer-rust/FEATURES.md) · [Feature guide and checklist](writer-rust/FEATURES.en.md)
+
+[使用與建置說明](writer-rust/README.md) · [繁中更新紀錄](writer-rust/CHANGELOG.md) · [English changelog](writer-rust/CHANGELOG.en.md) · [Roadmap](writer-rust/ROADMAP.md)
 
 在 Windows 上離線撰寫 WordPress 文章，切換視覺、原始碼、並排與預覽模式，並直接編輯圖片、表格與版面區塊。這個版本仍在測試，請先備份文庫，並用測試網站確認舊文排版和圖片上傳。
 
