@@ -1,0 +1,28 @@
+﻿.writer-diagnostics {
+ box-sizing: border-box;
+ width: min(32rem, calc(100vw - 4rem));
+ display: grid;
+ gap: .85rem;
+}
+.writer-diagnostics h2,
+.writer-diagnostics h3,
+.writer-diagnostics p {
+ margin: 0;
+}
+.writer-diagnostics section {
+ display: grid;
+ justify-items: start;
+ gap: .6rem;
+ min-width: 0;
+}
+.writer-diagnostics label {
+ display: inline-flex;
+ align-items: baseline;
+ gap: .4rem;
+}
+.writer-diagnostics > button { justify-self: end; }
+.writer-diagnostics .writer-release-url {
+ box-sizing: border-box;
+ width: 100%;
+}
+.writer-diagnostics [role="status"]:empty { display: none; }

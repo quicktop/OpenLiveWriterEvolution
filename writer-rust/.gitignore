@@ -1,0 +1,21 @@
+/target/
+/node_modules/
+/dist/
+/gen/
+/out/
+
+/Data/
+/Drafts/
+/Backups/
+/Restored/
+.env*
+*.sqlite*
+*.olwmig
+*.olwbak
+*.remote
+*.pem
+*.pfx
+*.key
+
+# Override the legacy Visual Studio Backup*/ rule for Rust source.
+!/src/backup/

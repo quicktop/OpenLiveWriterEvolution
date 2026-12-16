@@ -1,0 +1,614 @@
+import {Extension,getSchema,generateJSON,getHTMLFromFragment} from '@tiptap/core'
+import {parseFragment} from 'parse5'
+
+// Legacy table adapter for fidelity.js.
+// prepareTable(source) turns one existing table block (bare <table>, or a figure/div wrapper such as
+// Gutenberg's figure.wp-block-table) into a single canonical Tiptap table and returns
+// {html, restore(editedHtml)}. restore() writes the edit back into the ORIGINAL source: wrapper,
+// caption, colgroup, thead/tbody/tfoot, every untouched attribute, inline style, whitespace and
+// cell byte stays as it was; only edited cells, changed styles/alignment/spans and structural
+// changes (rows/columns added, removed, merged, split, header toggled) are rewritten.
+// Tables that cannot be edited without loss (nested tables, comments, unknown cell markup,
+// ragged grids, rowspans crossing sections, unclosed markup ...) return null: keep them raw.
+//
+// Hidden identities: rows and cells carry data-olw-legacy ids so restore() can match edited rows
+// and cells to the source after rows/columns are inserted or deleted. Add legacyTableExtensions to
+// the editor so Tiptap keeps them; without them matching falls back to position.
+// Use stripLegacyMarkers(html) on HTML of tables that were NOT restored (e.g. a legacy table copied
+// and pasted as a new table) so the ids never reach the published post.
+
+const ATTR='data-olw-legacy'
+
+/** Keeps the hidden row/cell identities on Table, TableRow, TableCell and TableHeader. */
+export const legacyTableExtensions=[Extension.create({
+ name:'olwLegacyTable',
+ addGlobalAttributes:()=>[{
+  types:['table','tableRow','tableCell','tableHeader'],
+  attributes:{olwLegacy:{default:null,parseHTML:e=>e.getAttribute(ATTR),renderHTML:a=>a.olwLegacy?{[ATTR]:a.olwLegacy}:{}}}
+ }]
+})]
+
+/** Removes data-olw-legacy attributes (only inside tags). */
+export const stripLegacyMarkers=html=>String(html??'').replace(/<[a-z][^<>]*>/gi,tag=>tag.replace(/\s+data-olw-legacy\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi,''))
+
+// ---- helpers -----------------------------------------------------------------------------------
+let seq=0
+const WS=/^[ \t\n\r\f]*$/
+const isWs=n=>n.nodeName==='#text'&&WS.test(n.value)
+const kids=n=>(n.content||n).childNodes||[]
+const attrOf=(n,name)=>n.attrs?.find(a=>a.name===name)?.value
+const loc=n=>n.sourceCodeLocation
+const esc=s=>String(s).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+const at=(name,v)=>v==null?'':` ${name}="${esc(v)}"`
+const VOID=new Set('area base br col embed hr img input link meta source track wbr'.split(' '))
+const BLOCK=new Set('address article aside blockquote details dialog dd div dl dt fieldset figcaption figure footer form h1 h2 h3 h4 h5 h6 header hgroup hr li main nav ol p pre section table ul img'.split(' '))
+const ALIASES={b:'strong',i:'em',strike:'s',del:'s'}
+const SECTION=new Set(['thead','tbody','tfoot'])
+const ALIGNS=new Set(['left','center','right','justify'])
+
+function innerRange(n){const l=loc(n);return [l.startTag.endOffset,l.endTag?l.endTag.startOffset:l.endOffset]}
+function splice(text,base,edits){
+ let out=text
+ for(const e of [...edits].sort((a,b)=>b.start-a.start))out=out.slice(0,e.start-base)+e.text+out.slice(e.end-base)
+ return out
+}
+function span(v){
+ if(v==null)return 1
+ const m=/^\s*(\d+)\s*$/.exec(v)
+ const n=m?Number(m[1]):0
+ return n>=1&&n<=1000?n:null
+}
+
+// Ordered [[prop,value,raw]] from a style attribute; quotes and parentheses respected.
+function decls(style){
+ const out=[],parts=[]
+ let cur='',q=null,depth=0
+ for(const ch of String(style??'')){
+  if(q){if(ch===q)q=null}
+  else if(ch==='"'||ch==="'")q=ch
+  else if(ch==='(')depth++
+  else if(ch===')')depth=Math.max(0,depth-1)
+  else if(ch===';'&&!depth){parts.push(cur);cur='';continue}
+  cur+=ch
+ }
+ parts.push(cur)
+ for(const raw of parts){
+  const i=raw.indexOf(':')
+  if(i<0||!raw.trim())continue
+  const p=raw.slice(0,i).trim().toLowerCase(),v=raw.slice(i+1).trim()
+  if(p&&v)out.push([p,v,raw])
+ }
+ return out
+}
+const normValue=v=>String(v??'').trim().replace(/\s+/g,' ').toLowerCase()
+const canonStyle=s=>decls(s).map(([p,v])=>p+':'+normValue(v)).sort().join(';')
+
+// Applies {prop:value|null} to the original style text, keeping untouched declarations byte for byte.
+function editStyle(style,changes){
+ const list=decls(style).map(d=>[...d])
+ const sep=/;\s/.test(style||'')||!style?'; ':';'
+ for(const [p,v] of Object.entries(changes)){
+  const i=list.findIndex(d=>d[0]===p)
+  if(v==null){if(i>=0)list.splice(i,1)}
+  else if(i>=0)list[i]=[p,v,`${list[i][2].slice(0,list[i][2].indexOf(':')+1)}${/:\s/.test(list[i][2])?' ':''}${v}`]
+  else list.push([p,v,`${p}: ${v}`])
+ }
+ return list.map(d=>d[2].trim()).join(sep)||null
+}
+
+// ---- canonical comparison of cell content -------------------------------------------------------
+function canonNodes(nodes,inPre){
+ const out=[]
+ for(const n of nodes){
+  if(n.nodeName==='#text'){
+   if(out.at(-1)?.t!=null)out.at(-1).t+=n.value
+   else out.push({t:n.value})
+  }else if(n.nodeName==='#comment')out.push({comment:n.data})
+  else if(n.tagName){
+   const tag=ALIASES[n.tagName]||n.tagName
+   const attrs=n.attrs.filter(a=>a.name!==ATTR&&!(a.name==='class'&&!a.value.trim())&&!(a.name==='style'&&!decls(a.value).length))
+    .map(a=>a.name+'='+(a.name==='class'?a.value.trim().split(/\s+/).sort().join(' '):a.name==='style'?canonStyle(a.value):a.value)).sort()
+   out.push({tag,attrs,c:canonNodes(kids(n),inPre||tag==='pre'||tag==='code')})
+  }
+ }
+ const res=[]
+ for(const n of out){
+  if(n.t!=null){const t=inPre?n.t:n.t.replace(/[ \t\n\r\f]+/g,' ');if(t)res.push({t})}
+  else{
+   if(n.tag==='li'){
+    const real=n.c.filter(c=>!(c.t!=null&&!c.t.trim()))
+    if(real.length===1&&real[0].tag==='p'&&!real[0].attrs.length)n.c=real[0].c
+   }
+   res.push(n)
+  }
+ }
+ if(inPre)return res
+ const isBlock=n=>n?.tag&&(BLOCK.has(n.tag)||n.tag==='br')
+ for(let i=0;i<res.length;i++){
+  const n=res[i]
+  if(n.t==null)continue
+  if(i===0||isBlock(res[i-1]))n.t=n.t.replace(/^ /,'')
+  if(i===res.length-1||isBlock(res[i+1]))n.t=n.t.replace(/ $/,'')
+ }
+ return res.filter(n=>n.t==null||n.t)
+}
+// Cell content as Tiptap sees it: inline runs become paragraphs, an empty cell is one empty paragraph.
+function canonCell(html){
+ const nodes=canonNodes(parseFragment(html||'').childNodes,false)
+ const out=[]
+ let run=null
+ for(const n of nodes){
+  if(n.tag&&BLOCK.has(n.tag)){run=null;out.push(n);continue}
+  if(!run){run={tag:'p',attrs:[],c:[]};out.push(run)}
+  run.c.push(n)
+ }
+ if(!out.length)out.push({tag:'p',attrs:[],c:[]})
+ return JSON.stringify(out)
+}
+
+// ---- cell content safety ------------------------------------------------------------------------
+const PRES=['class','style','id','dir','lang']
+const CELL_BLOCKS={p:PRES,h1:PRES,h2:PRES,h3:PRES,h4:PRES,h5:PRES,h6:PRES,ul:PRES,ol:[...PRES,'start'],li:PRES,blockquote:PRES}
+const CELL_INLINE={strong:[],b:[],em:[],i:[],u:[],s:[],strike:[],del:[],code:[],br:[],sub:[],sup:[],a:['href','title','target','rel'],span:['style']}
+const SPAN_PROPS=new Set(['color','font-family','font-size','line-height'])
+
+// Markup checks that hold for every editor configuration.
+function structureOk(cell){
+ const walk=nodes=>{
+  for(const n of nodes){
+   if(n.nodeName==='#text')continue
+   if(!n.tagName)return false // comments, doctype
+   const l=loc(n)
+   if(!l||!l.startTag||(!VOID.has(n.tagName)&&!l.endTag))return false // implied or unclosed markup
+   if(['table','tr','td','th','thead','tbody','tfoot','caption','colgroup','col','template','script','style','svg','math','iframe','object','embed','form','input','textarea','select','button'].includes(n.tagName))return false
+   if(!walk(kids(n)))return false
+  }
+  return true
+ }
+ return walk(kids(cell))
+}
+// Conservative whitelist used when no editor extensions are given.
+function whitelistOk(cell){
+ const walk=(nodes,ctx)=>{
+  for(const n of nodes){
+   if(n.nodeName==='#text')continue
+   const tag=n.tagName
+   const block=CELL_BLOCKS[tag],inline=CELL_INLINE[tag]
+   if(!block&&!inline)return false
+   if(block&&ctx==='inline')return false
+   if(tag==='li'&&ctx!=='list')return false
+   if((ctx==='list')!==(tag==='li'))return false
+   const allowed=block||inline
+   for(const a of n.attrs){
+    if(!allowed.includes(a.name))return false
+    if(tag==='span'&&decls(a.value).some(([p])=>!SPAN_PROPS.has(p)))return false
+   }
+   if(tag==='span'&&!n.attrs.length)return false
+   const next=tag==='ul'||tag==='ol'?'list':tag==='li'||tag==='blockquote'?'flow':block?'inline':'inline'
+   if(!walk(kids(n),next))return false
+  }
+  return true
+ }
+ return walk(kids(cell),'flow')
+}
+const schemas=new WeakMap()
+function exactOk(html,extensions){
+ let schema=schemas.get(extensions)
+ if(!schema){schema=getSchema(extensions);schemas.set(extensions,schema)}
+ const doc=schema.nodeFromJSON(generateJSON(html,extensions))
+ return canonCell(getHTMLFromFragment(doc.content,schema))===canonCell(html)
+}
+
+// ---- prepare ------------------------------------------------------------------------------------
+function analyse(source,extensions){
+ if(typeof source!=='string'||!/<table[\s>]/i.test(source))return null
+ const top=parseFragment(source,{sourceCodeLocationInfo:true}).childNodes
+ const els=top.filter(n=>!isWs(n))
+ if(els.length!==1||!els[0].tagName||!loc(els[0]))return null
+ let tables=0
+ const count=nodes=>{for(const n of nodes){if(n.tagName==='table')tables++;if(n.tagName)count(kids(n))}}
+ count(els)
+ if(tables!==1)return null
+
+ let el=els[0],depth=0
+ while(el.tagName==='figure'||el.tagName==='div'){
+  if(++depth>3||!loc(el).endTag)return null
+  const inner=kids(el).filter(n=>!isWs(n))
+  const main=inner.filter(n=>n.tagName!=='figcaption')
+  if(main.length!==1||!main[0].tagName||!loc(main[0]))return null
+  if(inner.some(n=>!n.tagName||(n.tagName==='figcaption'&&(el.tagName!=='figure'||!loc(n)?.endTag))))return null
+  el=main[0]
+ }
+ if(el.tagName!=='table'||!loc(el).endTag)return null
+
+ const sections=[],rows=[],cells=[]
+ for(const n of kids(el)){
+  if(isWs(n))continue
+  if(!n.tagName)return null // stray text or comments
+  if(n.tagName==='caption'){if(!loc(n)?.endTag)return null;continue}
+  if(n.tagName==='colgroup'){
+   // a bare <col> (Excel) gets an implied colgroup without source location
+   if(kids(n).some(c=>!isWs(c)&&(c.tagName!=='col'||!loc(c))))return null
+   if(!loc(n)&&!kids(n).some(c=>c.tagName==='col'))return null
+   continue
+  }
+  if(!SECTION.has(n.tagName))return null
+  const implied=!loc(n)
+  const sec={node:n,implied,rows:[],index:sections.length,tag:n.tagName}
+  for(const r of kids(n)){
+   if(isWs(r))continue
+   if(r.tagName!=='tr'||!loc(r)?.startTag)return null
+   const row={id:null,node:r,section:sec,cells:[],style:attrOf(r,'style')??null}
+   for(const c of kids(r)){
+    if(isWs(c))continue
+    if((c.tagName!=='td'&&c.tagName!=='th')||!loc(c)?.startTag)return null
+    const colspan=span(attrOf(c,'colspan')),rowspan=span(attrOf(c,'rowspan'))
+    if(colspan==null||rowspan==null)return null
+    if(!structureOk(c))return null
+    const [s,e]=innerRange(c),inner=source.slice(s,e)
+    if(extensions?!exactOk(inner,extensions):!whitelistOk(c))return null
+    const cell={id:null,node:c,tag:c.tagName,colspan,rowspan,style:attrOf(c,'style')??null,align:attrOf(c,'align')??null,
+     inner:[s,e],canon:canonCell(inner),inline:!kids(c).some(k=>k.tagName&&BLOCK.has(k.tagName)),row}
+    row.cells.push(cell);cells.push(cell)
+   }
+   if(!row.cells.length)return null
+   sec.rows.push(row);rows.push(row)
+  }
+  if(sec.rows.length)sections.push(sec)
+  else if(implied)return null
+ }
+ if(!rows.length)return null
+
+ // the grid must be rectangular and no rowspan may leave its section (Tiptap has one grid)
+ let width=null
+ for(const sec of sections){
+  const filled=[]
+  sec.rows.forEach((row,r)=>{
+   let col=0
+   for(const c of row.cells){
+    while(filled[r]?.[col])col++
+    if(r+c.rowspan>sec.rows.length){width=-1;return}
+    for(let dr=0;dr<c.rowspan;dr++)for(let dc=0;dc<c.colspan;dc++){
+     const line=filled[r+dr]||(filled[r+dr]=[])
+     if(line[col+dc]){width=-1;return}
+     line[col+dc]=true
+    }
+    col+=c.colspan
+   }
+  })
+  if(width===-1)return null
+  for(const line of filled){
+   const w=line.length
+   for(let i=0;i<w;i++)if(!line[i])return null
+   if(width!=null&&w!==width)return null
+   width=w
+  }
+ }
+ return {source,table:el,sections,rows,cells,width}
+}
+
+/**
+ * prepareTable(source, {extensions}?) -> null | {html, restore(editedHtml)}.
+ * Pass the editor's extensions to check each cell for an exact round trip (allows more markup);
+ * without them a conservative whitelist of cell markup is accepted.
+ */
+export function prepareTable(source,options={}){
+ let model
+ try{model=analyse(source,options?.extensions)}catch{model=null}
+ if(!model)return null
+ const prefix='L'+(++seq).toString(36)+Math.random().toString(36).slice(2,6)
+ model.prefix=prefix
+ const schema=options.extensions&&getSchema(options.extensions)
+ model.advanced=!!schema?.nodes.table.spec.attrs?.dir
+ model.formatting=!!schema?.nodes.tableCell.spec.attrs?.style
+ const carry=(node,keys)=>keys.map(k=>at(k,attrOf(node,k))).join('')
+ model.rows.forEach((r,i)=>{r.id=`${prefix}-r${i}`})
+ model.cells.forEach((c,i)=>{c.id=`${prefix}-c${i}`})
+ const html=`<table${at(ATTR,prefix)}${carry(model.table,model.advanced?['id','class','dir']:[])}${at('style',attrOf(model.table,'style'))}><tbody>`+
+  model.rows.map(r=>`<tr${at(ATTR,r.id)}${at('style',r.style)}>`+r.cells.map(c=>
+   `<${c.tag}${at(ATTR,c.id)}${carry(c.node,['dir','colwidth'])}${c.colspan>1?at('colspan',c.colspan):''}${c.rowspan>1?at('rowspan',c.rowspan):''}${at('style',c.style)}${at('align',c.align)}>${source.slice(...c.inner)}</${c.tag}>`
+  ).join('')+'</tr>').join('')+'</tbody></table>'
+ return {html,restore:edited=>restoreTable(model,edited)}
+}
+
+// ---- restore ------------------------------------------------------------------------------------
+function readEdited(html){
+ const find=nodes=>{for(const n of nodes){if(n.tagName==='table')return n;if(n.tagName){const t=find(kids(n));if(t)return t}}return null}
+ const table=find(parseFragment(html,{sourceCodeLocationInfo:true}).childNodes)
+ if(!table)throw Error('legacy table: edited HTML contains no table')
+ const rows=[]
+ const readRow=r=>{
+  const row={id:attrOf(r,ATTR)??null,style:attrOf(r,'style')??null,cells:[]}
+  for(const c of kids(r)){
+   if(c.tagName!=='td'&&c.tagName!=='th')continue
+   const [s,e]=innerRange(c)
+   row.cells.push({node:c,id:attrOf(c,ATTR)??null,tag:c.tagName,colspan:span(attrOf(c,'colspan'))||1,rowspan:span(attrOf(c,'rowspan'))||1,style:attrOf(c,'style')??null,inner:html.slice(s,e)})
+  }
+  rows.push(row)
+ }
+ for(const n of kids(table)){
+  if(n.tagName==='tr')readRow(n)
+  else if(SECTION.has(n.tagName))for(const r of kids(n))if(r.tagName==='tr')readRow(r)
+ }
+ return {node:table,style:attrOf(table,'style')??null,rows}
+}
+
+function gridWidth(rows){
+ const filled=[]
+ let w=0
+ rows.forEach((row,r)=>{
+  let col=0
+  for(const c of row.cells){
+   while(filled[r]?.[col])col++
+   for(let dr=0;dr<c.rowspan;dr++)for(let dc=0;dc<c.colspan;dc++)(filled[r+dr]||(filled[r+dr]=[]))[col+dc]=true
+   col+=c.colspan
+  }
+ })
+ for(const l of filled)w=Math.max(w,l?.length||0)
+ return w
+}
+
+// Rewrites attributes of a start tag (text starts at offset base); changes: {name: value|null}.
+function patchTag(text,base,node,changes,rename){
+ const l=loc(node),edits=[]
+ for(const [name,value] of Object.entries(changes)){
+  const a=l.attrs?.[name]
+  if(a){
+   if(value==null){
+    let s=a.startOffset
+    while(s>base&&/\s/.test(text[s-1-base]))s--
+    edits.push({start:s,end:a.endOffset,text:''})
+   }else edits.push({start:a.startOffset,end:a.endOffset,text:`${name}="${esc(value)}"`})
+  }else if(value!=null){
+   const end=base+text.length-(text.match(/\s*\/?>$/)?.[0].length??1)
+   edits.push({start:end,end,text:` ${name}="${esc(value)}"`})
+  }
+ }
+ if(rename)edits.push({start:base+1,end:base+1+node.tagName.length,text:rename})
+ return splice(text,base,edits)
+}
+
+// Longhand property -> {n: normalized value, v: value} as the browser sees a style attribute.
+// Editors hand styles back through the DOM (#eee -> rgb(238, 238, 238), border -> longhands),
+// so both sides are compared after the same normalization.
+function cssMap(style){
+ const m=new Map()
+ if(typeof document==='undefined'){for(const [p,v] of decls(style))m.set(p,{n:normValue(v),v});return m}
+ const el=document.createElement('div')
+ el.setAttribute('style',style||'')
+ for(let i=0;i<el.style.length;i++){
+  const p=el.style[i],v=el.style.getPropertyValue(p)+(el.style.getPropertyPriority(p)?' !important':'')
+  m.set(p,{n:normValue(v),v})
+ }
+ return m
+}
+function wholeValue(style,prop){
+ if(typeof document==='undefined')return decls(style).find(([p])=>p===prop)?.[1]||''
+ const el=document.createElement('div')
+ el.setAttribute('style',style||'')
+ return el.style.getPropertyValue(prop)
+}
+// New style for `orig` carrying the changes between what the editor was given (presented) and
+// what it returned (edited); undefined when nothing changed. Untouched declarations, including
+// ones the browser does not know (mso-*), keep their exact text.
+function restyle(orig,presented,edited,drop=()=>false){
+ const P=cssMap(presented),E=cssMap(edited),changed=new Set()
+ for(const [p,{n}] of E)if(!drop(p,P.get(p)?.n,n)&&P.get(p)?.n!==n)changed.add(p)
+ for(const [p,{n}] of P)if(!E.has(p)&&!drop(p,n,undefined))changed.add(p)
+ if(!changed.size)return undefined
+ const out=[],covered=new Set()
+ for(const [p,v,raw] of decls(orig)){
+  const longs=[...cssMap(`${p}: ${v}`).keys()]
+  if(!longs.length)longs.push(p)
+  longs.forEach(l=>covered.add(l))
+  if(!longs.some(l=>changed.has(l))){out.push(raw.trim());continue}
+  const whole=longs.length>1||longs[0]!==p?wholeValue(edited,p):E.get(p)?.v
+  if(whole){out.push(`${p}: ${whole}`);continue}
+  for(const l of longs)if(E.has(l))out.push(`${l}: ${E.get(l).v}`)
+ }
+ for(const l of changed)if(!covered.has(l)&&E.has(l))out.push(`${l}: ${E.get(l).v}`)
+ return out.join(/;\s/.test(orig||'')||!orig?'; ':';')||null
+}
+const tidyList=html=>html.replace(/<li([^>]*)><p>((?:(?!<\/?p[\s>]|<\/?li[\s>]).)*?)<\/p><\/li>/gs,'<li$1>$2</li>')
+
+function restoreTable(model,edited){
+ const src=model.source
+ const ed=readEdited(String(edited??''))
+ const rowById=new Map(model.rows.map(r=>[r.id,r])),cellById=new Map(model.cells.map(c=>[c.id,c]))
+
+ // identities: hidden ids when the editor kept them, else position
+ const anyIds=ed.rows.some(r=>r.id||r.cells.some(c=>c.id))
+ const usedRows=new Set(),usedCells=new Set()
+ ed.rows.forEach((r,i)=>{
+  let o=anyIds?rowById.get(r.id):model.rows[i]
+  if(o&&usedRows.has(o.id))o=null
+  if(o)usedRows.add(o.id)
+  r.orig=o||null
+  r.cells.forEach((c,j)=>{
+   let oc=anyIds?cellById.get(c.id):model.rows[i]?.cells[j]
+   if(oc&&usedCells.has(oc.id))oc=null
+   if(oc)usedCells.add(oc.id)
+   c.orig=oc||null
+  })
+ })
+
+ // inline styles only count when the editor carries them (TableFormatting); otherwise ignore them
+ const meaningful=s=>decls(s).some(([p])=>p!=='text-align')
+ const styled=model.formatting||ed.rows.some(r=>meaningful(r.style)||r.cells.some(c=>meaningful(c.style)))||
+  !model.rows.some(r=>meaningful(r.style)||r.cells.some(c=>meaningful(c.style)))
+ const total=model.cells.length,inlineCells=model.cells.filter(c=>c.inline).length
+ const mostlyInline=inlineCells*2>=total
+
+ const startText=n=>src.slice(loc(n).startTag.startOffset,loc(n).startTag.endOffset)
+ const endText=n=>loc(n).endTag?src.slice(loc(n).endTag.startOffset,loc(n).endTag.endOffset):''
+
+ function cellChanges(c,o,presentedStyle,presentedAlignAttr,origStyle,fresh){
+  const changes={}
+  for(const k of model.advanced?['dir','colwidth']:['colwidth']){
+   const value=attrOf(c.node,k)
+   if(value!==attrOf(o?.node||{},k))changes[k]=value??null
+  }
+  if(c.colspan!==(o?.colspan??1))changes.colspan=c.colspan>1?String(c.colspan):null
+  if(c.rowspan!==(o?.rowspan??1))changes.rowspan=c.rowspan>1?String(c.rowspan):null
+  const edAlign=decls(c.style).find(([p])=>p==='text-align')?.[1]?.trim().toLowerCase()||null
+  const styleAlign=decls(presentedStyle).find(([p])=>p==='text-align')?.[1]?.trim().toLowerCase()
+  const shownAlign=(styleAlign||presentedAlignAttr||'').trim().toLowerCase()
+  const shown=ALIGNS.has(shownAlign)?shownAlign:null
+  let style=origStyle,touched=false
+  if(styled&&!(fresh&&!meaningful(c.style))){
+   const next=restyle(origStyle,presentedStyle,c.style,p=>p==='text-align')
+   if(next!==undefined){style=next;touched=true}
+  }
+  // a new cell without styles of its own (inserted row/column) inherits its template's look
+  if(edAlign!==shown&&!(edAlign==null&&shownAlign&&!shown)&&!(fresh&&!c.style)){
+   if(styleAlign!=null||presentedAlignAttr==null){style=editStyle(style,{'text-align':edAlign});touched=true}
+   else changes.align=edAlign
+  }
+  if(touched)changes.style=style
+  return changes
+ }
+ function newInner(c,o){
+  let html=stripLegacyMarkers(tidyList(c.inner))
+  if(o?o.inline:mostlyInline){
+   const m=/^<p>((?:(?!<\/?p[\s>]).)*)<\/p>$/s.exec(html)
+   if(m)html=m[1]
+  }
+  if(o){
+   const old=src.slice(...o.inner)
+   if(old.trim())html=old.match(/^\s*/)[0]+html+old.match(/\s*$/)[0]
+  }
+  return html
+ }
+ function cellOut(c,template){
+  const o=c.orig
+  if(o){
+   const st=loc(o.node).startTag
+   const start=patchTag(startText(o.node),st.startOffset,o.node,cellChanges(c,o,o.style,o.align,o.style,false),c.tag!==o.tag?c.tag:null)
+   const inner=canonCell(c.inner)===o.canon?src.slice(...o.inner):newInner(c,o)
+   const end=loc(o.node).endTag?(c.tag!==o.tag?`</${c.tag}>`:endText(o.node)):''
+   return start+inner+end
+  }
+  if(template){
+   const t=template,st=loc(t.node).startTag
+   const changes=cellChanges(c,null,t.style,t.align,t.style,true)
+   // spans come from the edit, not from the template
+   changes.colspan=c.colspan>1?String(c.colspan):null
+   changes.rowspan=c.rowspan>1?String(c.rowspan):null
+   for(const a of ['id','headers'])if(attrOf(t.node,a)!=null)changes[a]=null
+   return patchTag(startText(t.node),st.startOffset,t.node,changes,c.tag!==t.tag?c.tag:null)+newInner(c,null)+`</${c.tag}>`
+  }
+  return `<${c.tag}${c.colspan>1?at('colspan',c.colspan):''}${c.rowspan>1?at('rowspan',c.rowspan):''}${styled&&c.style?at('style',c.style):''}>${newInner(c,null)}</${c.tag}>`
+ }
+ const gaps=(text,ranges,start,end)=>{
+  // leading, between and trailing whitespace of a list of children inside [start,end)
+  if(!ranges.length)return {lead:'',between:'',trail:''}
+  const lead=text.slice(start,ranges[0][0]),trail=text.slice(ranges.at(-1)[1],end)
+  const between=ranges.length>1?text.slice(ranges[0][1],ranges[1][0]):lead
+  return {lead:WS.test(lead)?lead:'',between:WS.test(between)?between:'',trail:WS.test(trail)?trail:''}
+ }
+ const rangeOf=n=>[loc(n).startOffset,loc(n).endOffset]
+ function rowOut(r,template,prevRowCells){
+  const o=r.orig
+  const tpl=c=>{
+   // template for a new cell: a matched neighbour in this row, else the source cell in the same column of the template row
+   const i=r.cells.indexOf(c)
+   for(let k=i-1;k>=0;k--)if(r.cells[k].orig)return r.cells[k].orig
+   for(let k=i+1;k<r.cells.length;k++)if(r.cells[k].orig)return r.cells[k].orig
+   const base=o||template
+   return base?.cells[Math.min(i,base.cells.length-1)]||prevRowCells?.[0]||null
+  }
+  if(o){
+   const st=loc(o.node).startTag
+   const rs=styled?restyle(o.style,o.style,r.style):undefined
+   const start=patchTag(startText(o.node),st.startOffset,o.node,rs!==undefined?{style:rs}:{})
+   const [is,ie]=innerRange(o.node)
+   const same=r.cells.length===o.cells.length&&r.cells.every((c,i)=>c.orig===o.cells[i])
+   let inner
+   if(same)inner=splice(src.slice(is,ie),is,r.cells.map((c,i)=>{const [s,e]=rangeOf(o.cells[i].node);return {start:s,end:e,text:cellOut(c,null)}}))
+   else{
+    const g=gaps(src,o.cells.map(c=>rangeOf(c.node)),is,ie)
+    inner=g.lead+r.cells.map(c=>cellOut(c,c.orig?null:tpl(c))).join(g.between)+g.trail
+   }
+   return start+inner+(loc(o.node).endTag?endText(o.node):'')
+  }
+  const t=template
+  let start='<tr>',g={lead:'',between:'',trail:''}
+  if(t){
+   const st=loc(t.node).startTag
+   start=patchTag(startText(t.node),st.startOffset,t.node,{id:null,...(styled&&meaningful(r.style)?{style:r.style}:{})})
+   const [is,ie]=innerRange(t.node)
+   g=gaps(src,t.cells.map(c=>rangeOf(c.node)),is,ie)
+  }else if(styled&&r.style)start=`<tr${at('style',r.style)}>`
+  return start+g.lead+r.cells.map(c=>cellOut(c,tpl(c))).join(g.between)+g.trail+'</tr>'
+ }
+
+ // rows go to the section of their source row; new rows follow the previous row (order is kept)
+ const secs=model.sections
+ const defaultSec=Math.max(0,secs.findIndex(s=>s.tag==='tbody'))
+ let cur=ed.rows.find(r=>r.orig)?.orig.section.index??defaultSec
+ const assigned=secs.map(()=>[])
+ for(const r of ed.rows){
+  const own=r.orig?.section.index
+  if(own!=null&&own>=cur)cur=own
+  assigned[cur].push(r)
+ }
+
+ const tableStart=loc(model.table).startTag
+ const edits=[]
+ // table start tag: style (Tiptap recomputes width/min-width in px, those are not written back)
+ const tableChanges={}
+ if(model.advanced)for(const k of ['id','class','dir']){
+  const before=attrOf(model.table,k),after=attrOf(ed.node,k)
+  if(before!==after)tableChanges[k]=after??null
+ }
+ if(styled){
+  const ts=attrOf(model.table,'style')
+  const next=restyle(ts,ts,ed.style,(p,pv,ev)=>p==='min-width'||(p==='width'&&(/px\s*$/i.test(pv||'')||/px\s*$/i.test(ev||''))))
+  if(next!==undefined)tableChanges.style=next
+ }
+ if(Object.keys(tableChanges).length){
+  const text=patchTag(startText(model.table),tableStart.startOffset,model.table,tableChanges)
+  edits.push({start:tableStart.startOffset,end:tableStart.endOffset,text})
+ }
+ const prevWs=n=>{
+  const list=kids(model.table),i=list.indexOf(n)
+  const p=list[i-1]
+  return p&&isWs(p)&&loc(p)?loc(p).startOffset:null
+ }
+ let lastTemplate=null
+ secs.forEach((sec,si)=>{
+  const rows=assigned[si]
+  const ranges=sec.rows.map(r=>rangeOf(r.node))
+  if(!rows.length){
+   // section emptied: drop it (an implied tbody only has its rows)
+   if(sec.implied)edits.push({start:ranges[0][0],end:ranges.at(-1)[1],text:''})
+   else edits.push({start:prevWs(sec.node)??loc(sec.node).startOffset,end:loc(sec.node).endOffset,text:''})
+   return
+  }
+  const same=rows.length===sec.rows.length&&rows.every((r,i)=>r.orig===sec.rows[i])
+  let prevCells=null
+  const out=rows.map(r=>{
+   const t=r.orig||lastTemplate||sec.rows[0]
+   const text=rowOut(r,r.orig?null:t,prevCells)
+   if(r.orig)lastTemplate=r.orig
+   prevCells=r.orig?.cells||prevCells
+   return {r,text}
+  })
+  if(same)out.forEach(({text},i)=>edits.push({start:ranges[i][0],end:ranges[i][1],text}))
+  else{
+   const [s,e]=sec.implied?[ranges[0][0],ranges.at(-1)[1]]:innerRange(sec.node)
+   const g=gaps(src,ranges,s,e)
+   edits.push({start:s,end:e,text:g.lead+out.map(x=>x.text).join(g.between)+g.trail})
+  }
+ })
+ // colgroup widths no longer match when the column count changes
+ if(gridWidth(ed.rows)!==model.width){
+  for(const n of kids(model.table)){
+   if(n.tagName!=='colgroup')continue
+   const cols=kids(n).filter(c=>c.tagName==='col')
+   const [s,e]=loc(n)?[loc(n).startOffset,loc(n).endOffset]:[loc(cols[0]).startOffset,loc(cols.at(-1)).endOffset]
+   edits.push({start:prevWs(n)??s,end:e,text:''})
+  }
+ }
+ return splice(src,0,edits)
+}

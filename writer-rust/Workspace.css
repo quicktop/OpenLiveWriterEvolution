@@ -1,0 +1,15 @@
+﻿.writing-area > :has(> .workspace-resize) { position: relative; }
+.workspace-resize {
+  position: absolute;
+  z-index: 2;
+  inset-block: 0;
+  width: 8px;
+  cursor: col-resize;
+  touch-action: none;
+}
+.workspace-resize-left { inset-inline-end: -4px; }
+.workspace-resize-right { inset-inline-start: -4px; }
+.workspace-resize:hover, .workspace-resize:focus-visible, .workspace-resize:active {
+  outline: 0;
+  background: var(--accent, #259782);
+}

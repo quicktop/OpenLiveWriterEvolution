@@ -1,0 +1,21 @@
+/* Article tools dialog (#09). Scoped to .at; base dialog styles come from dialog.css. */
+.at{display:grid;gap:10px}
+.at h3{font-size:14px;margin:14px 0 4px}
+.at-tabs{display:flex;gap:4px;border-bottom:1px solid #dbe5e3}
+.at-tabs button{border:none;background:none;padding:7px 12px;border-bottom:2px solid transparent;color:#4c6664;cursor:pointer}
+.at-tabs button.selected{color:#137466;border-bottom-color:#137466;font-weight:600}
+.at-body{display:grid;gap:10px;max-height:58vh;overflow:auto;padding-right:4px}
+.at-body textarea{font:12px Consolas,'Courier New',monospace;border:1px solid #ccd9d7;border-radius:5px;padding:6px;resize:vertical}
+.at-hint{color:#5a7270;font-size:12px;margin:0}
+.at-count{font-weight:600;margin:0}
+.at-outline{list-style:none;margin:0;padding:8px 10px;background:#f8faf9;border-radius:6px;max-height:22vh;overflow:auto;font-size:13px}
+.at-outline li{padding:2px 0}
+.at-outline code,.at-list code{font-size:11px;color:#5a7270;margin-left:6px}
+.at-list{width:100%;border-collapse:collapse;font-size:13px}
+.at-list td{padding:4px 6px;border-bottom:1px solid #edf1f0;overflow-wrap:anywhere}
+.at-list td:last-child{text-align:right;width:1%}
+.at-preview{max-height:18vh;overflow:auto;background:#f8faf9;border-radius:6px;padding:8px;font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere;margin:0}
+.at-actions{flex-wrap:wrap;justify-content:flex-start}
+.at-actions input{flex:1;min-width:140px}
+.at-error{color:#b3261e;margin:0}
+.at-status{min-height:1.2em;margin:0;color:#12675b}

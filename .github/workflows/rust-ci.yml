@@ -1,0 +1,59 @@
+name: Writer Rust Windows x64
+on:
+  pull_request:
+    paths: ['writer-rust/**', 'src/rust/**', '.github/workflows/rust-*.yml', 'license.txt']
+  push:
+    branches: [master, main]
+    paths: ['writer-rust/**', 'src/rust/**', '.github/workflows/rust-*.yml', 'license.txt']
+  workflow_dispatch:
+  workflow_call:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 75
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: writer-rust
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: writer-rust/package-lock.json
+      - name: Check release tag and toolchain
+        run: |
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -cne "writer-rust-v$version") { throw 'Version mismatch' }
+          rustup default stable-x86_64-pc-windows-msvc
+          if ($LASTEXITCODE) { throw 'Missing Rust toolchain' }
+          rustc -V
+      - name: Test and build locked dependencies
+        run: |
+          $env:WRITER_UI_LAYOUT_EDGE = "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe"
+          if (!(Test-Path $env:WRITER_UI_LAYOUT_EDGE)) { throw 'Edge missing' }
+          ./build.ps1
+      - name: Exercise the packaged editor in an isolated profile
+        run: |
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          node tests/smoke.mjs "out/WriterRust-$version-win-x64/WriterRust.exe"
+      - name: Verify storage and portable mode across restarts
+        run: |
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          node tests/storage-smoke.mjs "out/WriterRust-$version-win-x64/WriterRust.exe"
+      - name: Verify setup and calculate SHA-256
+        run: ./release.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: writer-rust-win-x64
+          if-no-files-found: error
+          path: |
+            writer-rust/out/WriterRust-*-win-x64.zip
+            writer-rust/out/WriterRust-*-win-x64-portable.zip
+            writer-rust/out/WriterRust-*-win-x64-setup.exe
+            writer-rust/out/SHA256SUMS.txt

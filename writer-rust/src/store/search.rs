@@ -1,0 +1,265 @@
+//! Plain-text extraction, query parsing and excerpts for the FTS5 index.
+//!
+//! The index uses the `trigram` tokenizer so Chinese, Japanese and other text
+//! without spaces is searchable by substring. Terms of three or more
+//! characters go through `MATCH` (ranked with bm25); shorter terms, common in
+//! Chinese, fall back to `LIKE` on the same table.
+//!
+//! 全文檢索：trigram 分詞讓中文可依子字串搜尋；少於三字的詞改用 LIKE。
+use rusqlite::types::Value;
+
+const BLOCK: &[&str] = &[
+    "address", "article", "aside", "blockquote", "br", "dd", "div", "dl", "dt", "figcaption",
+    "figure", "footer", "h1", "h2", "h3", "h4", "h5", "h6", "header", "hr", "img", "li", "main",
+    "nav", "ol", "p", "pre", "section", "table", "td", "th", "tr", "ul",
+];
+
+fn entity(s: &str) -> Option<(char, usize)> {
+    let semi = s.as_bytes().iter().take(12).position(|&c| c == b';')?;
+    let name = &s[1..semi];
+    let c = match name {
+        "amp" => '&',
+        "lt" => '<',
+        "gt" => '>',
+        "quot" => '"',
+        "apos" => '\'',
+        "nbsp" => ' ',
+        _ => {
+            let n = name.strip_prefix('#')?;
+            let code = match n.strip_prefix(['x', 'X']) {
+                Some(hex) => u32::from_str_radix(hex, 16).ok()?,
+                None => n.parse().ok()?,
+            };
+            char::from_u32(code)?
+        }
+    };
+    Some((c, semi + 1))
+}
+
+/// Visible text of an HTML fragment: tags, comments, scripts and styles are
+/// dropped, common entities decoded and whitespace collapsed.
+pub(crate) fn text(html: &str) -> String {
+    let b = html.as_bytes();
+    let mut out = String::with_capacity(html.len() / 2);
+    let mut i = 0;
+    while i < b.len() {
+        match b[i] {
+            b'<' if html[i..].starts_with("<!--") => {
+                i = html[i + 4..].find("-->").map_or(b.len(), |e| i + 4 + e + 3);
+                out.push(' ');
+            }
+            b'<' if b
+                .get(i + 1)
+                .is_some_and(|c| c.is_ascii_alphabetic() || matches!(c, b'/' | b'!' | b'?')) =>
+            {
+                let (tag, end) = match html[i..].find('>') {
+                    Some(e) => (&html[i + 1..i + e], i + e + 1),
+                    None => (&html[i + 1..], b.len()),
+                };
+                let closing = tag.starts_with('/');
+                let name = tag
+                    .trim_start_matches('/')
+                    .bytes()
+                    .take_while(u8::is_ascii_alphanumeric)
+                    .map(|c| c.to_ascii_lowercase() as char)
+                    .collect::<String>();
+                i = end;
+                if !closing && (name == "script" || name == "style") {
+                    let close = format!("</{name}");
+                    i = html[i..]
+                        .to_ascii_lowercase()
+                        .find(&close)
+                        .map_or(b.len(), |p| {
+                            let p = i + p;
+                            html[p..].find('>').map_or(b.len(), |e| p + e + 1)
+                        });
+                }
+                if BLOCK.contains(&name.as_str()) {
+                    out.push(' ');
+                }
+            }
+            b'&' => match entity(&html[i..]) {
+                Some((c, len)) => {
+                    out.push(c);
+                    i += len;
+                }
+                None => {
+                    out.push('&');
+                    i += 1;
+                }
+            },
+            _ => {
+                let c = html[i..].chars().next().unwrap_or(' ');
+                out.push(c);
+                i += c.len_utf8();
+            }
+        }
+    }
+    out.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// Search terms: whitespace separated, at most 16, each at most 128 chars.
+pub(crate) fn terms(query: &str) -> Vec<String> {
+    query
+        .split_whitespace()
+        .take(16)
+        .map(|t| t.chars().take(128).collect())
+        .collect()
+}
+
+fn like(term: &str) -> String {
+    let mut s = String::from("%");
+    for c in term.chars() {
+        if matches!(c, '%' | '_' | '\\') {
+            s.push('\\');
+        }
+        s.push(c);
+    }
+    s.push('%');
+    s
+}
+
+/// `FROM ... WHERE ...` part shared by the search, summary and count
+/// statements, its parameters and whether bm25 ranking applies. With no
+/// terms the statement reads `drafts` directly (using `drafts_by_updated`).
+fn filter(terms: &[String]) -> (String, Vec<Value>, bool) {
+    if terms.is_empty() {
+        return (
+            " FROM drafts d LEFT JOIN docs m ON m.id=d.id LEFT JOIN search ON search.rowid=m.n WHERE 1".into(),
+            Vec::new(),
+            false,
+        );
+    }
+    let mut sql = String::from(
+        " FROM search JOIN docs m ON m.n=search.rowid JOIN drafts d ON d.id=m.id WHERE 1",
+    );
+    let mut values = Vec::new();
+    let long: Vec<String> = terms
+        .iter()
+        .filter(|t| t.chars().count() >= 3)
+        .map(|t| format!("\"{}\"", t.replace('"', "\"\"")))
+        .collect();
+    if !long.is_empty() {
+        sql.push_str(" AND search MATCH ?");
+        values.push(Value::Text(long.join(" AND ")));
+    }
+    for t in terms.iter().filter(|t| t.chars().count() < 3) {
+        sql.push_str(" AND (search.title LIKE ? ESCAPE '\\' OR search.body LIKE ? ESCAPE '\\')");
+        let pattern = like(t);
+        values.push(Value::Text(pattern.clone()));
+        values.push(Value::Text(pattern));
+    }
+    (sql, values, !long.is_empty())
+}
+
+fn paged(columns: &str, terms: &[String], offset: u64, limit: u64) -> (String, Vec<Value>) {
+    let (from, mut values, ranked) = filter(terms);
+    let mut sql = format!("SELECT {columns}{from} ORDER BY ");
+    if ranked {
+        sql.push_str("bm25(search),");
+    }
+    sql.push_str(" d.updated DESC, d.id LIMIT ? OFFSET ?");
+    values.push(Value::Integer(limit.min(i64::MAX as u64) as i64));
+    values.push(Value::Integer(offset.min(i64::MAX as u64) as i64));
+    (sql, values)
+}
+
+/// Builds the paged search statement and its parameters. Without terms only
+/// the start of each body is read (enough for [`excerpt`]).
+pub(crate) fn statement(terms: &[String], offset: u64, limit: u64) -> (String, Vec<Value>) {
+    let body = if terms.is_empty() {
+        "COALESCE(substr(search.body,1,400),'')"
+    } else {
+        "search.body"
+    };
+    paged(&format!("d.id,d.title,d.updated,d.revision,{body}"), terms, offset, limit)
+}
+
+/// Paged `id,title,updated,revision` without any body text.
+pub(crate) fn summaries(terms: &[String], offset: u64, limit: u64) -> (String, Vec<Value>) {
+    paged("d.id,d.title,d.updated,d.revision", terms, offset, limit)
+}
+
+/// Number of drafts matching `terms` (same filter as [`statement`]).
+pub(crate) fn count(terms: &[String]) -> (String, Vec<Value>) {
+    if terms.is_empty() {
+        return ("SELECT count(*) FROM drafts".into(), Vec::new());
+    }
+    let (from, values, _) = filter(terms);
+    (format!("SELECT count(*){from}"), values)
+}
+
+fn fold(c: char) -> char {
+    let mut l = c.to_lowercase();
+    match (l.next(), l.next()) {
+        (Some(x), None) => x,
+        _ => c,
+    }
+}
+
+/// A short window of `body` around the first hit of any term, or its start.
+pub(crate) fn excerpt(body: &str, terms: &[String]) -> String {
+    const BEFORE: usize = 40;
+    const LENGTH: usize = 160;
+    let chars: Vec<char> = body.chars().collect();
+    let folded: Vec<char> = chars.iter().copied().map(fold).collect();
+    let hit = terms
+        .iter()
+        .filter_map(|t| {
+            let t: Vec<char> = t.chars().map(fold).collect();
+            if t.is_empty() {
+                return None;
+            }
+            folded.windows(t.len()).position(|w| w == t.as_slice())
+        })
+        .min();
+    let start = hit.map_or(0, |h| h.saturating_sub(BEFORE));
+    let end = (start + LENGTH).min(chars.len());
+    let start = end.saturating_sub(LENGTH).min(start);
+    let mut s: String = chars[start..end].iter().collect();
+    if start > 0 {
+        s.insert(0, '…');
+    }
+    if end < chars.len() {
+        s.push('…');
+    }
+    s
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn text_drops_markup_and_decodes_entities() {
+        let html = "<!-- wp:paragraph --><p>Hello&nbsp;<b>Wor</b>ld &amp; 中文&#x4E2D;&#25991;</p>\
+                    <script>var x='<p>hidden</p>';</script><STYLE>p{}</STYLE><p>a < b &bogus; c</p>\
+                    <img src=x alt=y><li>one</li><li>two</li>";
+        assert_eq!(
+            text(html),
+            "Hello World & 中文中文 a < b &bogus; c one two"
+        );
+        assert_eq!(text("<p>unterminated <b"), "unterminated");
+        assert_eq!(text("<!-- open"), "");
+    }
+
+    #[test]
+    fn terms_and_like_escaping() {
+        assert_eq!(terms("  a  中文 \t\"x\" "), vec!["a", "中文", "\"x\""]);
+        assert_eq!(like("50%_a\\"), "%50\\%\\_a\\\\%");
+        let (sql, values) = statement(&terms("寫作 hello \"q\"uote"), 20, 10);
+        assert!(sql.contains("MATCH") && sql.contains("LIKE") && sql.contains("bm25"));
+        assert_eq!(values.len(), 5);
+        assert_eq!(values[0], Value::Text("\"hello\" AND \"\"\"q\"\"uote\"".into()));
+    }
+
+    #[test]
+    fn excerpt_centres_on_the_first_hit() {
+        let body = format!("{}關鍵字{}", "前".repeat(100), "後".repeat(300));
+        let e = excerpt(&body, &["關鍵字".into()]);
+        assert!(e.starts_with('…') && e.ends_with('…') && e.contains("關鍵字"));
+        assert_eq!(e.chars().count(), 162);
+        assert_eq!(excerpt("Short TEXT", &["text".into()]), "Short TEXT");
+        assert_eq!(excerpt("abc", &[]), "abc");
+    }
+}

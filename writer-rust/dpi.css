@@ -1,0 +1,161 @@
+/* Work in logical viewport pixels, including when Windows scaling reduces the work area. */
+:root {
+  --dialog-surface: #fff;
+  --dialog-field: #f8faf9;
+  --dialog-text: #203c3b;
+  --dialog-muted: #526968;
+  --dialog-border: #b6cbc7;
+  --dialog-control-border: #758d89;
+  --dialog-hover: #e1eeeb;
+  --dialog-accent: #136f63;
+  --dialog-accent-hover: #105d53;
+  --dialog-focus: #13796a;
+  --dialog-success: #12675b;
+  --dialog-warning: #795000;
+  --dialog-warning-bg: #fff4d9;
+  --dialog-danger: #a3261b;
+  --dialog-padding: clamp(12px, 3vmin, 24px);
+}
+
+:root[data-theme=dark] {
+  color-scheme: dark;
+  --dialog-surface: #1d2c34;
+  --dialog-field: #16252b;
+  --dialog-text: #e1ecf2;
+  --dialog-muted: #b4cbcd;
+  --dialog-border: #526c75;
+  --dialog-control-border: #728e98;
+  --dialog-hover: #29515b;
+  --dialog-accent: #167569;
+  --dialog-accent-hover: #0d6459;
+  --dialog-focus: #70d6c4;
+  --dialog-success: #89e0c9;
+  --dialog-warning: #ffe0a0;
+  --dialog-warning-bg: #49391e;
+  --dialog-danger: #ffb1a8;
+}
+
+:root dialog,
+:root .overlay > [role=dialog] {
+  box-sizing: border-box;
+  max-inline-size: calc(100vw - 16px);
+  max-block-size: calc(100dvh - 16px);
+  padding: var(--dialog-padding);
+  background: var(--dialog-surface);
+  color: var(--dialog-text);
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+
+:root dialog:has(> :is(.article-center, .ac-detail)) {
+  padding: 0;
+  overflow: hidden;
+  scrollbar-gutter: auto;
+}
+
+:root .overlay {
+  padding: 8px;
+  overflow: auto;
+}
+
+:is(dialog, .overlay > [role=dialog], .prefs) :is(button, select, input, textarea) {
+  font-family: inherit;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+:is(dialog, .overlay > [role=dialog], .prefs) :is(button, select) {
+  min-block-size: 32px;
+}
+
+:is(dialog, .overlay > [role=dialog], .prefs) button {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+:is(dialog, .overlay > [role=dialog], .prefs) :is(button, select, input, textarea, summary):focus-visible {
+  outline: 2px solid var(--dialog-focus);
+  outline-offset: 1px;
+}
+
+:root :is(dialog, .overlay > [role=dialog], .prefs) select {
+  background: var(--dialog-field);
+  color: var(--dialog-text);
+  border-color: var(--dialog-control-border);
+  text-overflow: ellipsis;
+}
+
+:root :is(dialog, .overlay > [role=dialog]) :where(h2, h3, label, legend, p) {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+:root :is(dialog, .overlay > [role=dialog]) :is(fieldset, .row) {
+  min-inline-size: 0;
+}
+
+:root :is(dialog, .overlay > [role=dialog]) .row {
+  flex-wrap: wrap;
+}
+
+dialog .fields {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+@media (max-width: 540px) {
+  dialog .fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+:root[data-theme=dark] :is(dialog, .overlay > [role=dialog]) :where(label, textarea, input:not([type=range])) {
+  background-color: var(--dialog-field);
+  color: var(--dialog-text);
+  border-color: var(--dialog-control-border);
+}
+
+/* Article Center uses its own action colors. */
+:root[data-theme=dark] :is(dialog, .overlay > [role=dialog])
+  button:where(:not(.primary, .danger, .on, [aria-pressed=true], [aria-selected=true], .article-center *, .ac-detail *)) {
+  color: var(--dialog-text);
+}
+
+:root[data-theme=dark] :is(dialog, .overlay > [role=dialog])
+  button:where(:not(.primary, :disabled, .article-center *, .ac-detail *)):is(:hover, .on, [aria-pressed=true], [aria-selected=true]) {
+  background-color: var(--dialog-hover);
+}
+
+:root[data-theme=dark] :is(dialog, .overlay > [role=dialog])
+  button:where(.on, [aria-pressed=true], [aria-selected=true]):not(.primary, .danger, .article-center *, .ac-detail *) {
+  color: var(--dialog-text);
+}
+
+:root[data-theme=dark] :is(dialog, .overlay > [role=dialog]) .primary:where(:not(.ac-menu *)),
+:root[data-theme=dark] .pref-foot .primary {
+  background: var(--dialog-accent);
+  color: white;
+}
+
+:root[data-theme=dark] :is(dialog, .overlay > [role=dialog]) .primary:where(:not(.ac-menu *)):hover:not(:disabled),
+:root[data-theme=dark] .pref-foot .primary:hover:not(:disabled) {
+  background: var(--dialog-accent-hover);
+}
+
+:root[data-theme=dark] :is(dialog, .overlay > [role=dialog]) .warn {
+  background: var(--dialog-warning-bg);
+  color: var(--dialog-warning);
+}
+
+:root[data-theme=dark] :is(dialog, .overlay > [role=dialog]) .warn:where(button),
+:root[data-theme=dark] :is(dialog, .overlay > [role=dialog]) .warn button {
+  color: var(--dialog-warning);
+}
+
+:root[data-theme=dark] :is(dialog, .overlay > [role=dialog]) .success {
+  color: var(--dialog-success);
+}
+
+:root[data-theme=dark] :is(dialog, .overlay > [role=dialog]) .danger {
+  color: var(--dialog-danger);
+}

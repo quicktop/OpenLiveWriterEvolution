@@ -1,0 +1,104 @@
+/* Editor toolbar: wraps on narrow windows; secondary groups collapse behind "More" below 760px. */
+.etb{container-type:inline-size;display:flex;flex-wrap:wrap;align-items:center;gap:2px 4px;padding:6px 10px;border-bottom:1px solid #e2e9e9;background:#fbfcfc;position:relative;z-index:5}
+.etb-g{display:flex;align-items:center;gap:1px;padding-right:5px;margin-right:1px;border-right:1px solid #e3eaea}
+.etb-g:last-of-type,.etb-g:has(+ .etb-end){border-right:0}
+.etb-end{margin-left:auto}
+.etb button{padding:6px 7px;min-width:30px;min-height:30px;border-radius:6px}
+.etb button.etb-danger:hover{background:#fbe5e2;color:#a52b1d}
+.etb select{font:13px 'Segoe UI','Microsoft JhengHei UI',sans-serif;color:#263c42;border:1px solid #dbe4e4;border-radius:6px;background:white;height:30px;padding:0 4px;max-width:130px;margin:0 2px}
+.etb select:focus-visible{outline:2px solid #259782}
+.etb select:disabled{opacity:.52}
+.etb .etb-block{width:110px}.etb .etb-font{width:122px}.etb .etb-size{width:64px}.etb .etb-lineHeight{width:84px}
+.etb-anchor{position:relative;display:inline-flex}
+.etb-more{display:none!important;margin-left:auto}
+.etb-ctx{flex-basis:100%;display:flex;flex-wrap:wrap;align-items:center;gap:2px;padding-top:5px;margin-top:3px;border-top:1px dashed #dbe4e4}
+.etb-ctx button{font-size:13px}
+.etb-pop{position:absolute;top:calc(100% + 6px);left:0;z-index:20;background:white;border:1px solid #d6e0e0;border-radius:9px;box-shadow:0 10px 28px rgba(20,50,50,.16);padding:10px;min-width:210px;max-width:min(320px,calc(100vw - 24px))}
+.etb-form{display:flex;flex-direction:column;gap:8px;min-width:260px;max-width:100%}
+.etb-form label{display:flex;flex-direction:column;align-items:stretch;gap:4px;margin:0;padding:0;border:0;background:none;color:#4d6266;font-size:12px}
+.etb-form input:not([type=checkbox]){border:1px solid #dbe4e4;border-radius:6px;padding:7px 8px;font-size:14px;color:#263c42}
+.etb-form input:focus{border-color:#168976}
+.etb-form input[aria-invalid=true]{border-color:#c0392b}
+.etb-form .etb-check{flex-direction:row;align-items:center;font-size:13px}
+.etb-form .etb-check input{width:auto}
+.etb-error{color:#b03a2e;margin:0;font-size:12px}
+.etb-row{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:6px;margin-top:8px}
+.etb-row label{display:flex;flex-direction:row;align-items:center;gap:6px;margin:0;padding:0;border:0;font-size:12px;color:#4d6266;margin-right:auto}
+.etb-row input[type=color]{width:30px;height:26px;padding:0;border:1px solid #dbe4e4;border-radius:5px;background:none}
+.etb-swatches{display:grid;grid-template-columns:repeat(5,28px);gap:6px}
+.etb-swatches button{min-width:0;min-height:0;width:28px;height:28px;padding:0;border:1px solid rgba(0,0,0,.15)}
+.etb-swatches button:hover{outline:2px solid #259782;outline-offset:1px}
+.etb-grid{display:grid;grid-template-columns:repeat(6,22px);gap:3px}
+.etb-grid button{min-width:0;min-height:0;width:22px;height:22px;padding:0;border:1px solid #d6e0e0;border-radius:3px;background:white}
+.etb-grid button.on{background:#cfe8e3;border-color:#259782}
+.etb-size{margin:8px 0 0;font-size:12px;color:#4d6266;text-align:center}
+/* Editor content styling for the new marks and nodes. */
+.ProseMirror table{border-collapse:collapse;width:100%;margin:1em 0;table-layout:fixed;overflow:hidden}
+.ProseMirror td,.ProseMirror th{border:1px solid #c9d4d4;padding:6px 8px;vertical-align:top;position:relative;min-width:3em}
+.ProseMirror th{background:#f1f5f5;font-weight:600;text-align:left}
+.ProseMirror .selectedCell::after{content:'';position:absolute;inset:0;background:rgba(37,151,130,.14);pointer-events:none}
+.ProseMirror mark{border-radius:2px;padding:0 1px}
+.ProseMirror img.ProseMirror-selectednode{outline:3px solid #259782;outline-offset:2px}
+.ProseMirror a{color:#136f63;text-decoration:underline}
+/* Customize panel */
+.etb-pop.etb-right{left:auto;right:0}
+.etb-custom{width:300px;max-height:min(70vh,560px);overflow:auto}
+.etb-custom h4{margin:0 0 2px;font-size:14px;color:#263c42}
+.etb-hint{margin:0 0 8px;font-size:12px;color:#5d7175}
+.etb-custom-groups{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.etb-custom-groups>li{border:1px solid #e3eaea;border-radius:7px;padding:6px 8px}
+.etb-custom-head{display:flex;align-items:center;gap:2px}
+.etb-custom-head strong{flex:1;font-size:12.5px;color:#34494e}
+.etb-custom-head button{min-width:26px;min-height:26px;padding:3px}
+.etb-custom-items{display:flex;flex-wrap:wrap;gap:2px 10px;margin:4px 0 0;padding:0;border:0}
+.etb-custom-items legend{font-size:12px;color:#5d7175;padding:0;margin-bottom:2px}
+.etb-custom-items[disabled]{opacity:.5}
+.etb-check{display:inline-flex;align-items:center;gap:5px;font-size:12.5px;color:#34494e;margin:0;padding:0;border:0;background:none}
+.etb-check input{width:auto;margin:0}
+.etb-custom-float{margin:10px 0 4px;font-weight:600}
+/* Floating text and picture toolbars (portal into body, fixed position) */
+.etb-float{position:fixed;z-index:40;display:flex;align-items:center;gap:1px;padding:3px;background:#fff;border:1px solid #d6e0e0;border-radius:9px;
+ box-shadow:0 8px 24px rgba(20,50,50,.18);animation:etb-in .12s ease-out;font:13px 'Segoe UI','Microsoft JhengHei UI',sans-serif}
+.etb-float button{padding:5px 6px;min-width:28px;min-height:28px;border-radius:6px}
+.etb-float select{font:13px 'Segoe UI','Microsoft JhengHei UI',sans-serif;border:1px solid #dbe4e4;border-radius:6px;background:white;height:28px;padding:0 4px;margin:0 2px;color:#263c42}
+.etb-float button.etb-danger:hover{background:#fbe5e2;color:#a52b1d}
+.etb-float-g{display:flex;align-items:center;gap:1px}
+@keyframes etb-in{from{opacity:0;transform:translateY(3px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.etb-float{animation:none}}
+/* Eight resize handles around the selected picture */
+.etb-resize{position:fixed;z-index:35;pointer-events:none;box-sizing:border-box;outline:1.5px solid #259782;outline-offset:0}
+.etb-handle{position:absolute;width:11px;height:11px;margin:-6px 0 0 -6px;background:#fff;border:1.5px solid #259782;border-radius:3px;pointer-events:auto;touch-action:none;box-sizing:border-box}
+.etb-handle:hover,.etb-handle:focus-visible{background:#259782;outline:none}
+.etb-h-nw{left:0;top:0;cursor:nwse-resize}.etb-h-n{left:50%;top:0;cursor:ns-resize}.etb-h-ne{left:100%;top:0;cursor:nesw-resize}
+.etb-h-e{left:100%;top:50%;cursor:ew-resize}.etb-h-se{left:100%;top:100%;cursor:nwse-resize}.etb-h-s{left:50%;top:100%;cursor:ns-resize}
+.etb-h-sw{left:0;top:100%;cursor:nesw-resize}.etb-h-w{left:0;top:50%;cursor:ew-resize}
+.etb-resize.dragging{outline-style:dashed}
+.etb-size-badge{position:absolute;right:4px;bottom:4px;background:rgba(20,40,40,.82);color:#fff;font:12px 'Segoe UI',sans-serif;padding:2px 6px;border-radius:4px;pointer-events:none}
+@container (max-width:760px){
+ .etb-more{display:inline-flex!important}
+ .etb:not(.open) .etb-low{display:none}
+ .etb .etb-font{width:100px}
+}
+@container (max-width:420px){
+ .etb .etb-font,.etb .etb-size{display:none}
+ .etb.open .etb-font,.etb.open .etb-size{display:inline-block}
+ .etb-g{border-right:0;padding-right:0}
+ .etb-pop{position:fixed;left:12px;right:12px;top:auto;max-width:none}
+ .etb-form{min-width:0}
+ .etb-pop.etb-custom{width:auto}
+}
+
+/* Zoom changes the editor viewport only, including images and tables. */
+.olw-editor-zoom-surface { zoom: var(--olw-editor-zoom, 1) }
+.etb-zoom { display:inline-flex; align-items:center; gap:1px }
+.etb-zoom button:nth-child(2) { min-width:46px; font-variant-numeric:tabular-nums }
+
+/* Slim bar while an integrated Ribbon carries the formatting commands. */
+.etb.etb-compact{padding:2px 10px;min-height:0;gap:2px 6px}
+.etb.etb-compact button{min-height:26px;padding:3px 6px}
+.etb-compact-note{margin-right:auto;font-size:12px;color:#5d7175;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.etb-compact-link{position:relative;align-self:flex-start}
+.etb-compact-link>.etb-pop{top:calc(100% + 4px)}
+.etb-expand.on{background:#e1eeeb}
+:root[data-theme=dark] .etb-compact-note{color:#93a7aa}
+@container (max-width:420px){.etb-compact-note{display:none}}

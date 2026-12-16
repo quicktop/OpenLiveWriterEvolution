@@ -1,0 +1,48 @@
+.block-templates {
+  box-sizing: border-box;
+  width: min(520px, 94vw);
+  max-height: 90vh;
+}
+
+.block-templates form {
+  display: grid;
+  gap: 8px;
+}
+
+.block-templates h2,
+.block-templates h3,
+.block-templates [role="status"],
+.block-templates [role="alert"] {
+  margin: 0;
+}
+
+.block-templates textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 3em;
+  resize: vertical;
+  padding: 6px;
+  border: 1px solid #ccd9d7;
+  border-radius: 5px;
+  color: #1e4140;
+  font: inherit;
+}
+
+.block-templates-preview {
+  max-height: 12rem;
+  overflow: auto;
+  padding: 8px;
+  border: 1px solid #ccd9d7;
+  border-radius: 6px;
+}
+
+.block-templates-preview h3 {
+  font-size: 13px;
+}
+
+.block-templates footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}

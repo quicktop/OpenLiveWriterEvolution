@@ -1,0 +1,85 @@
+﻿.olw-editor-context {
+ position: fixed;
+ z-index: 60;
+ display: grid;
+ min-width: min(11rem, calc(100vw - 8px));
+ max-width: calc(100vw - 8px);
+ max-height: calc(100vh - 8px);
+ overflow: auto;
+ padding: 4px;
+ border: 1px solid #d6e0e0;
+ border-radius: 8px;
+ background: #fff;
+ box-shadow: 0 8px 24px #14323230;
+}
+.olw-editor-context button {
+ justify-content: flex-start;
+ padding: 5px 10px;
+ text-align: start;
+}
+.olw-editor-context button:focus-visible { outline-offset: -2px }
+:root[data-theme=dark] .olw-editor-context { background: #19252c; border-color: #42565f }
+:root[data-theme=dark] .olw-editor-context button { color: #edf5fa }
+:root[data-theme=dark] .olw-editor-context button:hover { background: #30464d }
+.olw-editor-context button { white-space: nowrap; writing-mode: horizontal-tb; word-break: keep-all }
+.olw-ec-sep { height: 1px; margin: 4px 6px; background: #e1e8e8 }
+.olw-editor-context .olw-ec-toggle { display: flex; align-items: center; gap: 12px }
+.olw-ec-toggle > span:first-child { flex: 1 1 auto }
+.olw-ec-chevron { color: #5d7372; font-size: 11px }
+.olw-ec-sub { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px; padding: 2px 0 4px 8px }
+.olw-editor-context .olw-ec-preset { display: flex; align-items: center; gap: 8px; min-width: 0; overflow: hidden; text-overflow: ellipsis }
+.olw-ec-swatch {
+ flex: none; width: 22px; height: 16px; box-sizing: border-box;
+ border: 1px solid var(--ec-line); border-radius: 2px;
+ background: linear-gradient(var(--ec-head) 0 33%, transparent 33% 66%, var(--ec-stripe) 66%);
+}
+.olw-ec-swatch-plain { border-style: dashed; border-color: #b7c4c4 }
+.olw-drop-indicator {
+ position: fixed; z-index: 65; pointer-events: none;
+ background: #0d8a7a; border-radius: 1px; box-shadow: 0 0 0 1px #ffffffcc;
+}
+.olw-drop-indicator.is-inline::before, .olw-drop-indicator.is-inline::after {
+ content: ''; position: absolute; left: -3px; width: 8px; height: 2px; background: inherit;
+}
+.olw-drop-indicator.is-inline::before { top: 0 }
+.olw-drop-indicator.is-inline::after { bottom: 0 }
+.olw-drop-indicator span {
+ position: absolute; bottom: calc(100% + 5px); left: 0; width: max-content;
+ padding: 2px 6px; color: #fff; background: #08685c; border-radius: 4px;
+ font-size: 12px; line-height: 1.5;
+}
+.olw-drop-indicator.is-inline[data-right] span { right: 0; left: auto }
+.ProseMirror.olw-moving-picture, .ProseMirror.olw-moving-picture * { cursor: grabbing !important }
+:root[data-theme=dark] .olw-ec-sep { background: #42565f }
+:root[data-theme=dark] .olw-ec-chevron { color: #a9bec4 }
+:root[data-theme=dark] .olw-drop-indicator { background: #6fe0cc; box-shadow: 0 0 0 1px #0b1a1fcc }
+:root[data-theme=dark] .olw-drop-indicator span { color: #142728; background: #91e0ce }
+
+.olw-table-select {
+ position: fixed;
+ z-index: 55;
+ display: grid;
+ place-items: center;
+ width: 18px;
+ height: 18px;
+ padding: 0;
+ border: 1px solid #a8b9b8;
+ border-radius: 3px;
+ color: #203e3a;
+ background: #fff;
+ cursor: pointer;
+}
+.olw-table-select[hidden] { display: none }
+.olw-table-select:hover, .olw-table-select:focus-visible { background: #dff1ed }
+:root[data-theme=dark] .olw-table-select { color: #edf5fa; background: #30464d; border-color: #687f86 }
+.olw-ec-clipboard-error {
+ position: fixed;
+ z-index: 65;
+ right: 12px;
+ bottom: 12px;
+ max-width: calc(100vw - 24px);
+ padding: 8px 12px;
+ border-radius: 6px;
+ color: #fff;
+ background: #283c40;
+}

@@ -1,0 +1,257 @@
+use super::*;
+use std::cell::Cell;
+
+const PNG: &str = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+const FILE: &str = "https://example.invalid/media/a.png";
+
+fn fixture(root: &Path) -> ImageJob {
+    let draft = crate::store::save(
+        root,
+        crate::store::Draft {
+            id: uuid::Uuid::new_v4().to_string(),
+            revision: 0,
+            title: "Test".into(),
+            html: format!("<img src=\"{PNG}\">"),
+            updated: 0,
+        },
+    )
+    .unwrap();
+    ImageJob {
+        id: draft.id,
+        revision: draft.revision,
+        account_id: String::new(),
+        password: String::new(),
+        secret: String::new(),
+        passphrase: String::new(),
+        source: PNG.into(),
+        index: 1,
+        verify: false,
+        recovery_url: None,
+    }
+}
+
+fn settings() -> Result<Settings> {
+    Ok(Settings {
+        site: "https://example.invalid/".into(),
+        route: "wp".into(),
+        user: "fixture".into(),
+        password: "fixture".into(),
+        port: 21,
+        ..Default::default()
+    })
+}
+
+#[test]
+fn publishing_persists_the_candidate_and_never_resends_an_ambiguous_write() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let job = fixture(root);
+    assert_eq!(
+        publish_file_upload(root, &job.id, "candidate", b"image", false, || Ok(FILE.into())),
+        Ok(FILE.into()),
+    );
+    assert_eq!(
+        fs::read_to_string(marker_path(root, &job.id, "candidate")).unwrap(),
+        FILE,
+    );
+    finish_upload(root, &job.id, "candidate").unwrap();
+    assert_eq!(check_upload(root, &job.id, "candidate"), Ok(()));
+    assert_eq!(
+        publish_file_upload(root, &job.id, "unknown", b"image", false, || Err("upload")),
+        Err("uncertain"),
+    );
+    assert_eq!(
+        publish_file_upload(root, &job.id, "unknown", b"image", false, || panic!("resent image")),
+        Err("uncertain"),
+    );
+}
+
+#[test]
+fn caches_image_key_without_mutating_post_fields_and_verifies_without_resending() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let mut job = fixture(root);
+    let id = job.id.clone();
+    let revision = job.revision;
+    let path = root.join(format!("{id}.remote"));
+    write_state(
+        &path,
+        &super::super::State {
+            site: "https://example.invalid/".into(),
+            post: 41,
+            version: "original".into(),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    job.verify = true;
+    let result = stage(
+        root,
+        job,
+        settings,
+        |_, _, name, mime, _| {
+            assert!(name.starts_with("test-") && name.ends_with("-01.png"));
+            assert_eq!(mime, "image/png");
+            Ok((FILE.into(), Some(72)))
+        },
+        |_, _| Err("verify"),
+    )
+    .unwrap();
+    assert_eq!(result.status, "verification_pending");
+    let remote = state(root, &id).unwrap();
+    let c = settings().unwrap();
+    let (_, _, bytes) = part_image(root, PNG).unwrap();
+    let key = sync::image_key(&validate(&c).unwrap(), &c, &bytes);
+    assert!(!remote.images.contains_key(&key));
+    assert_eq!(remote.media_ids.get(&key), Some(&72));
+    assert_eq!(check_upload(root, &id, &key), Err("uncertain"));
+    assert_eq!(remote.site, "https://example.invalid/");
+    assert_eq!(remote.post, 41);
+    assert_eq!(remote.version, "original");
+    assert!(!remote.pending);
+    let next = ImageJob {
+        id: id.clone(),
+        revision,
+        account_id: String::new(),
+        password: String::new(),
+        secret: String::new(),
+        passphrase: String::new(),
+        source: PNG.into(),
+        index: 2,
+        verify: true,
+        recovery_url: None,
+    };
+    assert_eq!(
+        stage(
+            root,
+            next,
+            settings,
+            |_, _, _, _, _| panic!(),
+            |url, data| {
+                assert_eq!(url.as_str(), FILE);
+                assert_eq!(data, bytes.as_slice());
+                Ok(())
+            }
+        )
+        .unwrap()
+        .status,
+        "verified"
+    );
+    assert_eq!(state(root, &id).unwrap().images[&key], FILE);
+    assert_eq!(check_upload(root, &id, &key), Ok(()));
+}
+
+#[test]
+fn ambiguous_upload_requires_byte_verified_recovery_and_never_resends() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let job = fixture(root);
+    let retried = || ImageJob {
+        id: job.id.clone(),
+        revision: job.revision,
+        account_id: String::new(),
+        password: String::new(),
+        secret: String::new(),
+        passphrase: String::new(),
+        source: PNG.into(),
+        index: 1,
+        verify: false,
+        recovery_url: None,
+    };
+    assert_eq!(
+        stage(
+            root,
+            retried(),
+            settings,
+            |_, _, _, _, _| Err("media"),
+            |_, _| panic!()
+        ),
+        Err("uncertain")
+    );
+    let sends = Cell::new(0);
+    let send = |_: &Settings, _: &Url, _: &str, _: &str, _: &[u8]| {
+        sends.set(sends.get() + 1);
+        Ok((FILE.into(), None))
+    };
+    assert_eq!(
+        stage(root, retried(), settings, send, |_, _| panic!()),
+        Err("uncertain")
+    );
+    assert_eq!(
+        stage(
+            root,
+            ImageJob {
+                recovery_url: Some(FILE.into()),
+                ..retried()
+            },
+            settings,
+            send,
+            |_, _| Err("verify")
+        ),
+        Err("verify")
+    );
+    assert_eq!(
+        stage(
+            root,
+            ImageJob {
+                recovery_url: Some(FILE.into()),
+                ..retried()
+            },
+            settings,
+            send,
+            |_, _| Ok(())
+        )
+        .unwrap()
+        .status,
+        "recovered"
+    );
+    assert_eq!(
+        stage(root, retried(), settings, send, |_, _| panic!())
+            .unwrap()
+            .status,
+        "cached"
+    );
+    assert_eq!(sends.get(), 0);
+}
+
+#[test]
+fn validates_saved_revision_and_respects_the_publishing_lock() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let mut job = fixture(root);
+    let lock = fs::File::create(root.join(format!("{}.lock", job.id))).unwrap();
+    lock.try_lock().unwrap();
+    let duplicate = ImageJob {
+        id: job.id.clone(),
+        source: job.source.clone(),
+        account_id: String::new(),
+        password: String::new(),
+        secret: String::new(),
+        recovery_url:job.recovery_url.clone(),
+        passphrase:String::new(),
+        ..job
+    };
+    let refused = || panic!("must stop before resolving settings");
+    assert_eq!(
+        stage(
+            root,
+            duplicate,
+            refused,
+            |_, _, _, _, _| panic!(),
+            |_, _| panic!()
+        ),
+        Err("busy")
+    );
+    drop(lock);
+    job.revision += 1;
+    assert_eq!(
+        stage(
+            root,
+            job,
+            refused,
+            |_, _, _, _, _| panic!(),
+            |_, _| panic!()
+        ),
+        Err("stale")
+    );
+}

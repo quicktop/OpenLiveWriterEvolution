@@ -1,0 +1,129 @@
+.accounts {
+  display: grid;
+  grid-template-columns: minmax(0, 200px) minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+
+.accounts ul {
+  display: grid;
+  gap: 4px;
+  max-block-size: 52dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+  margin: 0;
+  padding: 3px;
+}
+
+.accounts li button {
+  inline-size: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-content: stretch;
+  gap: 2px;
+  padding: 7px 9px;
+  text-align: start;
+  border: 1px solid var(--dialog-border);
+  border-radius: 7px;
+  background: var(--dialog-field);
+  color: var(--dialog-text);
+}
+
+.accounts li button b {
+  margin: 0;
+}
+
+.accounts li button small {
+  color: var(--dialog-muted);
+  font-size: 11px;
+}
+
+dialog .accounts li button:is(.on, [aria-selected=true]) {
+  border-color: var(--dialog-focus);
+  background: var(--dialog-hover);
+  color: var(--dialog-text);
+}
+
+.accounts .wide,
+.accounts .fields label:has(select) {
+  grid-column: 1 / -1;
+}
+
+.accounts .row {
+  margin-top: 10px;
+}
+
+.accounts .danger {
+  color: var(--dialog-danger);
+  border: 1px solid currentColor;
+}
+
+.accounts :is(form, fieldset, .fields > label) {
+  min-inline-size: 0;
+}
+
+.accounts .fields label {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.accounts .fields select {
+  inline-size: 100%;
+}
+
+.accounts .confirm {
+  align-items: start;
+}
+
+.accounts .confirm input {
+  flex: none;
+}
+
+.accounts :is(.pin, .offer) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--dialog-border);
+  border-radius: 7px;
+  background: var(--dialog-field);
+  color: var(--dialog-text);
+}
+
+.accounts .pin .row {
+  margin: 0;
+}
+
+.accounts .offer {
+  border-style: dashed;
+  background: var(--dialog-surface);
+}
+
+.accounts .offer code {
+  font: 12px/1.4 Consolas, monospace;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.accounts .offer.mismatch {
+  border: 2px solid var(--dialog-danger);
+}
+
+.accounts .offer p {
+  margin: 0;
+}
+
+@media (max-width: 660px) {
+  .accounts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .accounts ul {
+    max-block-size: 24dvh;
+  }
+}
+
+@media (max-height: 580px) {
+  .accounts ul {
+    max-block-size: 24dvh;
+  }
+}

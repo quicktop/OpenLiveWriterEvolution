@@ -1,0 +1,29 @@
+.publish-preflight {
+ width: min(38rem, calc(100vw - 2rem));
+ max-height: calc(100vh - 2rem);
+ overflow: auto;
+}
+
+.publish-preflight .publish-preflight-issues {
+ display: grid;
+ gap: .6rem;
+ list-style: none;
+ padding-inline-start: 0;
+}
+
+.publish-preflight .publish-preflight-issues li {
+ display: flex;
+ align-items: baseline;
+ gap: .6rem;
+}
+
+.publish-preflight .publish-preflight-issues strong {
+ flex-shrink: 0;
+}
+
+.publish-preflight .publish-preflight-actions {
+ display: flex;
+ flex-wrap: wrap;
+ justify-content: flex-end;
+ gap: .5rem;
+}

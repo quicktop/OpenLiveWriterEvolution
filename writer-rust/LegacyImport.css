@@ -1,0 +1,17 @@
+dialog:has(.legacy-import){width:min(760px,96vw)}
+.legacy-import{display:grid;gap:10px}
+.legacy-import h2{margin:0}
+.li-intro{margin:0;color:#3d5a58}
+.li-pick{justify-content:flex-start}
+.li-empty{margin:0;color:#6c8784}
+.li-list{list-style:none;margin:0;padding:0;display:grid;gap:8px;max-height:52vh;overflow:auto}
+.li-row{display:flex;gap:10px;align-items:flex-start;justify-content:space-between;background:#f8faf9;border:1px solid #e1e9e7;border-radius:10px;padding:10px}
+.li-row.li-error{border-color:#e7c3bd;background:#fdf6f5}
+.li-row.li-imported{border-color:#b9ddd5}
+.li-main{display:grid;gap:3px;min-width:0}
+.li-title{font-size:14px;color:#1d4644;overflow-wrap:anywhere}
+.li-file,.li-facts,.li-state{font-size:12px;color:#5c7774;overflow-wrap:anywhere}
+.li-error{font-size:12px;color:#a2382b}
+.li-note{font-size:12px}
+.li-actions{display:flex;gap:6px;align-items:center;flex:none}
+.li-remove{padding:2px 8px;line-height:1}

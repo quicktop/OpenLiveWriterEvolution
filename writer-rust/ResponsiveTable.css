@@ -1,0 +1,61 @@
+.rt-section {
+ border: 1px solid #ccd6d5;
+ border-radius: 6px;
+ padding: 8px;
+ min-width: 0;
+}
+
+.rt-section summary {
+ cursor: pointer;
+ font-weight: 600;
+}
+
+.rt-buttons {
+ display: flex;
+ flex-wrap: wrap;
+ gap: 6px;
+}
+
+.rt-section > :not(summary) {
+ margin-top: 8px;
+}
+
+.rt-section button[aria-pressed="true"],
+.rt-preview button[aria-pressed="true"] {
+ background: #d6f0ec;
+ color: #164f48;
+ border-color: #37877c;
+}
+
+.rt-preview {
+ box-sizing: border-box;
+ width: min(1340px, 95vw);
+ padding: 12px;
+ border: 1px solid #ccd6d5;
+ border-radius: 8px;
+}
+
+.rt-preview::backdrop {
+ background: rgb(0 0 0 / 40%);
+}
+
+.rt-preview-controls {
+ display: flex;
+ flex-wrap: wrap;
+ justify-content: space-between;
+ gap: 8px;
+ margin-bottom: 8px;
+}
+
+.rt-preview-stage {
+ overflow: auto;
+ background: #edf1f1;
+}
+
+.rt-preview-stage iframe {
+ display: block;
+ height: min(65vh, 560px);
+ max-width: none;
+ border: 0;
+ background: #fff;
+}

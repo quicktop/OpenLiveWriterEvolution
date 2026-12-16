@@ -1,0 +1,319 @@
+# Open Live Writer Evolution Rust · Changelog
+
+Newest first. Historical features and limitations describe each release at the time.
+
+## 0.4.0-alpha.52
+
+### Added
+
+- Prepared the first public preview with screenshots, a comparison with the C# edition, bilingual issue forms, automated Windows x64 builds and release packaging with SHA-256 checksums.
+
+## 0.4.0-alpha.51
+
+### Added
+
+- Read release notes offline in Settings → About. Search by version or feature. The installer and both ZIP packages include bilingual release notes and the roadmap.
+
+## 0.4.0-alpha.50
+
+### Added
+
+- Double-click preserved blocks to edit HTML with a sandboxed preview. Insert offers six block templates.
+
+## 0.4.0-alpha.49
+
+### Added
+
+- Advanced table properties, mobile previews and sticky headers or columns.
+
+## 0.4.0-alpha.48
+
+### Improved
+
+- Edit supported legacy and WordPress tables directly. Nested tables retain their source.
+
+### Known issues
+
+- Nested and irregular tables retain their original HTML.
+
+## 0.4.0-alpha.47
+
+### Added
+
+- Edit DIV, Grid and Flex content and adjust layout in Properties.
+
+## 0.4.0-alpha.46
+
+### Improved
+
+- Choose a parent when creating a category. Site accounts, draft history and language moved to Settings. The app version moved to the top right of the ribbon.
+
+## 0.4.0-alpha.45
+
+### Fixed
+
+- Aligned category names beside compact checkboxes and wrapped long names within the list.
+
+## 0.4.0-alpha.44
+
+### Fixed
+
+- Kept Recently closed on one line and allowed category, tag and date menus to open over the editor.
+
+## 0.4.0-alpha.43
+
+### Security
+
+- Pre-upgrade database snapshots and a recovery wizard under Backup. Close all windows and relaunch to apply a staged recovery. The old database is retained in Drafts/Damaged. Connect the correct drive on first use. Missing or changed drives open a separate offline library. Offline drafts are not merged automatically.
+
+## 0.4.0-alpha.42
+
+### Added
+
+- Search WordPress directly, customize columns, quick-edit posts, trash and restore to draft. Review changed fields and estimated upload bytes before publishing.
+
+## 0.4.0-alpha.41
+
+### Added
+
+- Opt into original downloads per account under More tools. Plain FTP requires separate consent. Layer groups, rotation, redaction and spotlight. Check the exported image before sharing. Retained originals still contain redacted information.
+
+## 0.4.0-alpha.40
+
+### Improved
+
+- Format painter, Ctrl+H find and replace, detachable tabs, table insertion handles and in-memory undo snapshots across modes. Closing the window clears snapshots.
+
+## 0.4.0-alpha.39
+
+### Performance
+
+- Large libraries, autosave recovery, portable data checks and a migration wizard. Re-enter credentials on the destination PC. Improved high-DPI and dark dialogs.
+
+## 0.4.0-alpha.38
+
+### Improved
+
+- Article Center can switch between posts and pages, load additional results and edit publication details after confirmation. Download images explicitly for offline use.
+
+## 0.4.0-alpha.37
+
+### Added
+
+- Local image cache, batch resize and format conversion for article images, context actions, region blur and descriptive export names.
+
+## 0.4.0-alpha.36
+
+### Improved
+
+- Preserve reading position between editing modes. Edit captions, links and alternative text. Replacing responsive variants with one edited image requires confirmation.
+
+## 0.4.0-alpha.35
+
+### Improved
+
+- Edit existing images in linked figures and Gutenberg blocks by double-click or context menu. Changes use a new attachment and keep links and captions. Multi-source pictures and srcset require source editing.
+
+## 0.4.0-alpha.34
+
+### Added
+
+- Collapsible post properties below the title. Saved drafts share site-specific categories, tags and scheduling with Publish. Scheduling still requires publish confirmation.
+
+## 0.4.0-alpha.33
+
+### Improved
+
+- Source and Split show long single-line HTML as indented blocks. Switch to raw view to inspect the original. Display-only breaks stay out of drafts.
+
+## 0.4.0-alpha.32
+
+### Improved
+
+- Left-aligned titles. Linked posts automatically load HTTPS images under the configured public or CDN prefix. Read original files on demand via saved FTP, FTPS or SFTP accounts without rewriting source URLs.
+
+## 0.4.0-alpha.31
+
+### Improved
+
+- Article Center lists 12 posts per page beside a source sidebar. Open a preview from the toolbar or context menu. Load HTTPS images on demand in editing and preview, including redirects and WebP, without changing source URLs.
+
+## 0.4.0-alpha.30
+
+### Improved
+
+- Article Center reports the failing page and HTTP status. Missing categories, tags or thumbnails no longer hide synced posts.
+
+## 0.4.0-alpha.29
+
+### Performance
+
+- Article Center defaults to the 20 most recently modified posts. Choose 20, 50, 100, 500, 1000, 3000 or all per account and press Sync. Full sync overrides the limit and rebuilds the cache.
+
+## 0.4.0-alpha.28
+
+### Added
+
+- In Article Center, click to preview, double-click to edit, or right-click to create an unlinked copy or open in a browser. Compare on demand. Reuse linked drafts and recheck versions before loading site content into local history. The publish dialog loads site metadata and available REST SEO fields for posts opened this way.
+
+## 0.4.0-alpha.27
+
+### Performance
+
+- Browse drafts 50 at a time. Inspect backups, review space usage and rotate scheduled copies. Restore to a new folder. More tools → Transfer encrypted account exports a single profile including remembered passwords, without SSH key files. Import it as a new profile on another PC using the transfer password. Protect the file and password separately. Optional update checks are off by default. The separate x64 installer installs for the current user.
+
+## 0.4.0-alpha.26
+
+### Added
+
+- More tools → Site library opens cached posts offline. Explicitly load public HTTPS thumbnails, compare paragraphs and confirm batch changes to authors, schedules, categories or tags. Category and tag changes replace the full list. Check uncertain writes on the site before retrying.
+
+## 0.4.0-alpha.25
+
+### Improved
+
+- More tools → Image workflows sets clipboard rules per site. Keep original bytes or process a file with a preset. Resize, align and rotate layers, add a magnifier or trim white margins. Transfer Manager accepts relative upload patterns such as `{year}/{month}/{slug}/{seq}.{ext}` for new uploads.
+
+## 0.4.0-alpha.24
+
+### Improved
+
+- Customize Ribbon commands and editor appearance. Inspect invisible characters, fold source, edit matching tags and paste TSV into expanding tables. Save styles in the table properties panel.
+
+## 0.4.0-alpha.23
+
+### Added
+
+- Explicitly fetch public same-origin styles for offline previews at three widths. External images, fonts and scripts are restricted, so rendering can differ from the site. Search or drag media, crop a featured-only image, confirm cache reconciliation during full sync and review up to 50 local publication records per draft.
+
+## 0.4.0-alpha.22
+
+### Improved
+
+- Clipboard images stay on disk with relative references in source. Name optional copies with {title}, {date}, {hash} and {seq}. Use site-specific watermark presets, drag text or logos, undo and redo edits, replace images in batches and review upload associations.
+
+## 0.4.0-alpha.21
+
+### Improved
+
+- Table properties use five tabs. Apply presets, drag rows and table edges, move images, choose a paste mode for Office or web content, and insert custom tags, highlighted code or WordPress More markers.
+
+## 0.4.0-alpha.20
+
+### Improved
+
+- Customize quick access by right-clicking ribbon commands. Contextual tabs and a collapsible properties panel follow the selection. Search Settings in either language.
+
+## 0.4.0-alpha.19
+
+### Improved
+
+- Table properties now show one group at a time (Cells, Borders, Table or Columns), with wrapping controls for narrow editors. Search synced sites offline, star, tag, archive and compare drafts, view the cached calendar, insert related posts or snippets with Ctrl+Alt+1–9, export HTML or Markdown with attachments, and print to PDF.
+
+## 0.4.0-alpha.18
+
+### Added
+
+- Publish pages and REST-enabled custom post types, feature an uploaded article image, compare revisions and reconcile ambiguous writes. File uploads support subfolders, CDN mapping and SFTP keys. Stage encrypted keys using a temporary passphrase. Cached images retain their old URLs. Choose featured media from the library if an older upload lacks an ID.
+
+## 0.4.0-alpha.17
+
+### Improved
+
+- Paste as PNG, JPEG, WebP, AVIF or automatic. Clipboard images use disk files with relative paths in HTML. Compression targets are best effort. Manage captions, order, batch watermarks and export copies by draft.
+
+## 0.4.0-alpha.16
+
+### Added
+
+- Pin, drag, restore and reopen tabs, resize sidebars, use full-screen focus, context menus and visual zoom. Settings include appearance, shortcuts and autosave timing.
+
+## 0.4.0-alpha.15
+
+### Added
+
+- adds templates, preflight, verified backups and maintenance. Manual backups can be encrypted. Scheduled backups run when due at startup and are unencrypted. Restoration creates a separate directory under Restored without switching the active library. Backups exclude unsaved edits, accounts, archived history and quarantined files. Copy the entire Drafts directory before upgrading.
+
+## 0.4.0-alpha.14
+
+### Added
+
+- adds WordPress site management, per-draft publishing preferences and image staging. Only current posts import as linked drafts. Pages, custom types and older revisions import as unlinked copies. SFTP key authentication covers browsing and folder creation. Publishing requires a password.
+
+## 0.4.0-alpha.13
+
+### Added
+
+- adds screen capture, annotation layers, collages, batch watermarking and native effects. Clipboard settings use the last publishing account or defaults. Named exports are optional. Linking originals also uploads them and can expose location metadata.
+
+## 0.4.0-alpha.12
+
+### Added
+
+- adds the ribbon, draft tabs, themes, writing statistics, outline navigation, shortcuts, HTML checks and Markdown preview.
+
+## 0.4.0-alpha.11
+
+### Added
+
+- adds WordPress categories, tags, scheduling, progress and SEO checks. Yoast and Rank Math require writable REST fields. Link checks make external requests only with consent.
+
+## 0.4.0-alpha.10
+
+### Improved
+
+- adds customizable and floating toolbars, image handles, Office paste, table styles, contents, snippets, macros and synchronized source and preview panes. Edit protected blocks in source.
+
+## 0.4.0-alpha.9
+
+### Added
+
+- adds annotations, mosaic, cropping, flipping, brightness, contrast, logo watermarks, AVIF export, SFTP and optional HTTPS upload verification. Verify the SSH host key independently.
+
+## 0.4.0-alpha.8
+
+### Added
+
+- imports .wpost copies and adds full-text search and an article center for explicit WordPress sync, comparisons, draft import and pending post reconciliation. Full sync removes stale cache entries. Sync needs saved credentials. Cached content is unencrypted. Older versions cannot open the upgraded database.
+
+## 0.4.0-alpha.7
+
+### Improved
+
+- adds native image processing, watermark presets and batches of up to 30 images (5 MB each). Press Ctrl+V in the editor and double-click an image to crop, rotate or resize. Export PNG, JPEG or WebP. Animation may be flattened. Keep separate copies.
+
+## 0.4.0-alpha.6
+
+### Improved
+
+- adds text styles, alignment, links (Ctrl+K), tables (Ctrl+Alt+T) and image tools. Unchanged HTML and Gutenberg blocks retain source formatting. Edit protected blocks and unsupported tables in HTML mode. Preview blocks remote images.
+
+## 0.4.0-alpha.5
+
+### Added
+
+- adds multiple site profiles, read-only connection tests and optional Windows DPAPI password storage. You may need to re-enter passwords after moving PCs.
+
+## 0.4.0-alpha.4
+
+### Added
+
+- imports JSON into SQLite, saves after 1.5 seconds of inactivity or Ctrl+S, and adds history, recovery and conflict handling. Large posts can exceed the recovery journal quota. Check the save indicator.
+
+## 0.4.0-alpha.3
+
+### Known issues
+
+- The archived package confirms this release. Its notes match alpha.2 and list no separate changes.
+
+## 0.4.0-alpha.2
+
+### Added
+
+- Save WordPress drafts or publish posts. Upload images to the media library or via FTP or FTPS. Crop, rotate and watermark images.
+
+## 0.4.0-alpha.1
+
+### Added
+
+- Offline writing on Windows x64 with visual editing, HTML source, preview, pasted images and manual saves to JSON drafts.

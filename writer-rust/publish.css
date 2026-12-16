@@ -1,0 +1,46 @@
+.publish-dialog .account{margin:0 0 12px}
+.publish-dialog .probe{display:flex;align-items:center;gap:10px;margin:4px 0 10px;flex-wrap:wrap}
+.publish-dialog .probe button{border:1px solid #ccdcd9;color:#156c60}
+.publish-dialog .probe button:hover{background:#e3f4ef}
+.publish-dialog .probe .success{font-size:13px}
+.publish-dialog input::placeholder{color:#9aaeab}
+.publish-dialog .hostkey{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 10px;font-size:13px}
+.publish-dialog .hostkey code{background:#eef5f3;padding:2px 6px;border-radius:4px;word-break:break-all}
+.publish-dialog .hostkey button,.publish-dialog .advanced button{border:1px solid #ccdcd9;color:#156c60}
+.publish-dialog label.check{display:flex;align-items:center;gap:6px;margin:0 0 8px;font-size:13px}
+.publish-dialog .advanced{border:1px solid #dbe7e4;border-radius:8px;padding:6px 12px;margin:0 0 10px}
+.publish-dialog .advanced summary{cursor:pointer;font-weight:600;padding:4px 0}
+.publish-dialog .advanced .badge{display:inline-block;margin-inline-start:6px;min-width:18px;padding:0 5px;border-radius:9px;background:#156c60;color:#fff;font-size:11px;text-align:center}
+.publish-dialog .advanced .hint,.publish-dialog .advanced .featured .hint{color:#62807b;font-size:12px;margin:2px 0 8px}
+.publish-dialog .advanced .wide{display:block;margin:0 0 10px}
+.publish-dialog .advanced .wide input,.publish-dialog .advanced .wide textarea{width:100%;box-sizing:border-box}
+.publish-dialog .advanced .row{display:flex;align-items:center;gap:6px}
+.publish-dialog .advanced .terms{margin:0 0 10px}
+.publish-dialog .advanced .cats{max-height:150px;overflow:auto;border:1px solid #e3ecea;border-radius:6px;padding:4px 8px;margin:4px 0}
+.publish-dialog .advanced .cats label{display:flex;align-items:center;gap:6px;font-size:13px;margin:2px 0}
+.publish-dialog .advanced .featured{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 10px}
+.publish-dialog .advanced .featured .chosen{display:inline-flex;align-items:center;gap:6px;font-size:13px}
+.publish-dialog .advanced .featured img{width:40px;height:40px;object-fit:cover;border-radius:4px}
+.publish-dialog .advanced .picker{border:1px solid #e3ecea;border-radius:6px;padding:8px;margin:0 0 10px}
+.publish-dialog .advanced .picker .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(76px,1fr));gap:6px;margin:8px 0;max-height:240px;overflow:auto}
+.publish-dialog .advanced .picker .grid button{padding:0;height:76px;overflow:hidden;border:2px solid transparent;background:#f3f7f6;font-size:11px}
+.publish-dialog .advanced .picker .grid button.on{border-color:#156c60}
+.publish-dialog .advanced .picker .grid img{width:100%;height:100%;object-fit:cover;display:block}
+.publish-dialog .progress{display:flex;align-items:center;gap:8px;font-size:13px;color:#156c60}
+.publish-dialog .progress progress{flex:1;max-width:220px}
+.publish-dialog .success .link code{font-size:12px;word-break:break-all;user-select:all}
+
+.publish-dialog .publish-queue{max-height:150px;overflow:auto;padding-inline-start:2em;font-size:13px}
+.publish-dialog .publish-queue li{padding-block:3px}
+.publish-dialog .publish-queue li span:first-child{overflow-wrap:anywhere}
+.publish-dialog .publish-queue li span+span{margin-inline-start:.75em;font-weight:600}
+.publish-dialog .publish-queue li[data-state="active"]{font-weight:600}
+.publish-dialog .publish-review{border:1px solid #dbe7e4;border-radius:8px;padding:10px 12px;margin:10px 0}
+.publish-dialog .publish-review h3{font-size:15px;margin:0 0 8px}
+.publish-dialog .publish-review dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:4px 12px;margin:0;font-size:13px}
+.publish-dialog .publish-review dt{font-weight:600}
+.publish-dialog .publish-review dd{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;max-height:8rem;overflow:auto}
+.publish-dialog .publish-review p{font-variant-numeric:tabular-nums}
+.publish-dialog .link{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-block:8px}
+.publish-dialog .link code{font-size:12px;overflow-wrap:anywhere;user-select:all}
+:root[data-theme=dark] .publish-dialog .publish-review{border-color:#36504e}

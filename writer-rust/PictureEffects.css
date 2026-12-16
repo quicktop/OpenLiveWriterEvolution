@@ -1,0 +1,16 @@
+.picture-effects label {
+  display: grid;
+  grid-template-columns: minmax(6rem, auto) minmax(4rem, 1fr) 3ch;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.picture-effects input[type="range"] {
+  width: 100%;
+  margin: 0;
+}
+
+.picture-effects output {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}

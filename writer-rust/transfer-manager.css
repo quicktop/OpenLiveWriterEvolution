@@ -1,0 +1,32 @@
+/* TransferManager.jsx — every rule is scoped under .xfer */
+.xfer{display:grid;gap:12px;min-width:min(620px,88vw)}
+.xfer .xfer-meta{margin:6px 0 0;color:#4b6664;font-size:12px}
+.xfer .xfer-warn{color:#a24a12;font-weight:600}
+.xfer .xfer-note{margin:0;color:#4b6664;font-size:12px}
+.xfer .xfer-empty{background:#f3f7f6;border-radius:8px;padding:12px}
+.xfer .xfer-inline{display:flex;gap:6px;align-items:center}
+.xfer .xfer-inline input{flex:1;min-width:0}
+.xfer .xfer-auth{align-items:start}
+.xfer .xfer-browser{display:grid;gap:8px;border:1px solid #dbe5e3;border-radius:10px;padding:10px}
+.xfer .xfer-crumbs{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+.xfer .xfer-crumb{padding:2px 6px;border:none;background:none;color:#137466;cursor:pointer}
+.xfer .xfer-crumb:not(:last-of-type)::after{content:'›';margin-left:6px;color:#8aa09d}
+.xfer .xfer-jump{display:flex;gap:4px;margin-left:auto;flex:1 1 200px}
+.xfer .xfer-jump input{flex:1;min-width:0;font:12px Consolas,monospace}
+.xfer .xfer-list{list-style:none;margin:0;padding:0;max-height:40vh;overflow:auto;border-top:1px solid #e6ebe9}
+.xfer .xfer-list li{display:grid;grid-template-columns:1fr 80px 160px;gap:8px;align-items:center;padding:4px 6px;border-bottom:1px solid #eef2f1;font-size:13px}
+.xfer .xfer-list li>button{all:unset;cursor:pointer;color:#14564d;overflow-wrap:anywhere}
+.xfer .xfer-list li>button:focus-visible{outline:2px solid #178579;outline-offset:2px}
+.xfer .xfer-list li>button:hover{text-decoration:underline}
+.xfer .xfer-list li>span:first-child{overflow-wrap:anywhere}
+.xfer .xfer-size,.xfer .xfer-date{color:#6b8280;font-size:12px;text-align:right}
+.xfer .xfer-none{color:#6b8280}
+.xfer .xfer-mkdir{display:grid;gap:6px;border-top:1px solid #e6ebe9;padding-top:8px}
+.xfer .xfer-mkdir legend{font-weight:600;font-size:13px;margin-bottom:4px}
+.xfer input[aria-invalid=true]{border-color:#b54a1a}
+@media (prefers-color-scheme:dark){
+ .xfer .xfer-meta,.xfer .xfer-note,.xfer .xfer-size,.xfer .xfer-date{color:#9fb5b2}
+ .xfer .xfer-empty{background:#1d2a29}
+ .xfer .xfer-list li>button,.xfer .xfer-crumb{color:#7fd0c3}
+ .xfer .xfer-warn{color:#f0a36a}
+}

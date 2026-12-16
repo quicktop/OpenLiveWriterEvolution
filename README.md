@@ -2,6 +2,40 @@
 Open Live Writer Evolution makes it easy to write, preview, and post to your blog.
 This is a community-driven fork of Open Live Writer, focused on modern WordPress compatibility and long-term maintenance.
 
+## Writer Rust · Windows x64 公開測試版 / Public preview
+
+**0.4.0-alpha.52** · [使用與建置說明](writer-rust/README.md) · [繁中更新紀錄](writer-rust/CHANGELOG.md) · [English changelog](writer-rust/CHANGELOG.en.md) · [Roadmap](writer-rust/ROADMAP.md)
+
+在 Windows 上離線撰寫 WordPress 文章，切換視覺、原始碼、並排與預覽模式，並直接編輯圖片、表格與版面區塊。這個版本仍在測試，請先備份文庫，並用測試網站確認舊文排版和圖片上傳。
+
+Write WordPress posts offline, edit images and tables, and switch between visual, HTML, split and preview modes. Back up your library before testing. Check layout and publishing on a staging site before updating live posts.
+
+| 選擇版本 / Edition | Writer Rust (alpha) | Classic C# |
+| --- | --- | --- |
+| Windows | x64 · WebView2 | x86 · .NET Framework · MSHTML |
+| WordPress | REST API · Application Passwords | XML-RPC |
+| 草稿 / Drafts | SQLite · 可匯入 / imports .wpost | .wpost |
+| 資料位置 / Storage | 預設、自訂、可攜 / Default, custom, portable | Windows profile |
+
+### 下載 / Downloads
+
+在 [GitHub Releases](https://github.com/quicktop/OpenLiveWriterEvolution/releases) 尋找標示 **Writer Rust** 的預發行版。一般使用可選 `-setup.exe`，免安裝可選 `-win-x64.zip`。希望文庫隨身攜帶請選 `-portable.zip`，解壓後保留 `portable.flag`。可攜模式不會讓 Windows 加密的密碼跨電腦通用。
+
+Look for **Writer Rust** under pre-releases. Choose Setup, the regular ZIP or the portable ZIP. Extract ZIPs before running. Keep `portable.flag` for portable storage. Windows-protected credentials may need to be entered again on a different PC. The preview is unsigned. Compare your download with `SHA256SUMS.txt` using the [verification instructions](writer-rust/README.md).
+
+[回報問題 / Report a bug](https://github.com/quicktop/OpenLiveWriterEvolution/issues/new/choose) · [Release checklist](writer-rust/RELEASING.md)
+
+### 編輯器 / Editor
+
+![Writer Rust editing a sample travel post with a callout and a table](writer-rust/docs/editor.png)
+
+<details>
+<summary>文章中心 / Article Center</summary>
+
+![Article Center listing local sample drafts and actions](writer-rust/docs/article-center.png)
+
+</details>
+
 ---
 
 ## 0.3.25.0

@@ -1,0 +1,30 @@
+/* Screen capture dialog (contract #07). Scoped to .cap. */
+dialog:has(.cap){width:min(760px,95vw)}
+.cap{display:grid;gap:12px}
+.cap h2{margin:0}
+.cap-modes{display:flex;flex-wrap:wrap;gap:8px}
+.cap-modes legend{font-size:12px;margin-bottom:6px;color:#45605e}
+.cap .cap-mode{display:flex;align-items:center;gap:6px;padding:7px 12px;border:1px solid #ccd9d7;border-radius:8px;cursor:pointer;font-size:13px}
+.cap .cap-mode input{width:auto;margin:0}
+.cap .cap-mode.cap-on{border-color:#15877a;background:#e3f4ef}
+.cap-mode:focus-within{outline:2px solid #15877a;outline-offset:1px}
+.cap-options{display:flex;flex-wrap:wrap;gap:10px;align-items:end}
+.cap-options>label{min-width:140px}
+.cap-windows{display:flex;flex-wrap:wrap;gap:8px;align-items:end;flex:1 1 100%}
+.cap-windows label{flex:1;min-width:0}
+.cap-windows select{width:100%}
+.cap .cap-check{display:flex;align-items:center;gap:6px;background:none}
+.cap .cap-check input{width:auto}
+.cap-note{margin:0;font-size:12px;color:#5b706e}
+.cap-status{margin:0;font-weight:600;color:#12675b}
+.cap-error{margin:0;color:#a32b23}
+.cap-stage{position:relative;display:block;width:fit-content;max-width:100%;margin:0 auto;cursor:crosshair;user-select:none;touch-action:none;background:#e6ebea;border-radius:6px;overflow:hidden}
+.cap-stage:focus-visible{outline:2px solid #15877a;outline-offset:2px}
+.cap-stage img{display:block;max-width:100%;max-height:52vh;pointer-events:none}
+.cap-sel{position:absolute;box-sizing:border-box;border:2px dashed #fff;box-shadow:0 0 0 1px #15877a,0 0 0 9999px #0b222866;pointer-events:none}
+.cap-fields{display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin-top:8px}
+.cap-fields label{width:90px}
+.cap-size{font-size:12px;color:#5b706e;margin:0}
+.cap-preview{display:grid;place-items:center;background:#e6ebea;border-radius:8px;padding:6px}
+.cap-preview img{max-width:100%;max-height:48vh}
+.cap-result{display:grid;gap:8px}

@@ -1,0 +1,36 @@
+[package]
+name = "writer-rust"
+version = "0.4.0-alpha.52"
+edition = "2021"
+publish = false
+
+[build-dependencies]
+tauri-build = "2"
+
+[dependencies]
+percent-encoding = "2"
+ssh2 = "0.9"
+tauri = { version = "2", features = ["custom-protocol"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+uuid = { version = "1", features = ["v4"] }
+tempfile = "3"
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "native-tls"] }
+suppaftp = { version = "7", features = ["native-tls"] }
+base64 = "0.22"
+sha2 = "0.10"
+rusqlite = { version = "0.37", features = ["bundled","backup"] }
+olw-image = { path = "../src/rust/image" }
+png = "0.18"
+jpeg-decoder = { version = "0.3", default-features = false }
+libwebp-sys = { version = "0.14", default-features = false, features = ["std"] }
+
+
+olw-upload = { path = "../src/rust/upload" }
+ravif = { version="0.12", default-features=false }
+rgb="0.8"
+cfb="0.14.0"
+quick-xml="0.42.0"
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62.2", features = ["Win32_System_Com","Win32_UI_Shell","Win32_UI_WindowsAndMessaging"] }

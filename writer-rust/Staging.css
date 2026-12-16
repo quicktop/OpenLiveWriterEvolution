@@ -1,0 +1,12 @@
+.staging-panel{width:min(36rem,78vw);display:grid;gap:.75rem}
+.staging-panel h2,.staging-panel p{margin:0}
+.staging-panel label,.staging-recovery{display:grid;gap:.25rem}
+.staging-panel .staging-check{display:flex;align-items:center;gap:.45rem}
+.staging-panel .staging-progress{display:grid;gap:.3rem}
+.staging-panel progress{width:100%}
+.staging-panel .staging-log{max-height:11rem;overflow:auto;margin:0;padding-inline-start:1.5rem}
+.staging-panel .staging-url{overflow-wrap:anywhere;font-size:.9em}
+.staging-panel .staging-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:.5rem}
+.staging-panel .staging-thumbnail{display:block;width:6rem;height:4rem;object-fit:contain}
+.staging-panel .staging-comparison{display:flex;flex-wrap:wrap;gap:.5rem}
+.staging-panel .staging-comparison figure{margin:.25rem 0;max-width:10rem}

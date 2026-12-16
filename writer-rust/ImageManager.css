@@ -1,0 +1,25 @@
+.image-manager { width: min(58rem, 85vw); max-height: 78vh; overflow: auto; padding: 0 .75rem; }
+.image-manager fieldset { margin: .75rem 0; min-width: 0; }
+.image-manager fieldset:first-of-type { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.image-manager ul { list-style: none; padding: 0; margin: 0; }
+.image-manager-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: .75rem; padding: .75rem 0; border-bottom: 1px solid currentColor; }
+.image-manager-preview, .image-manager-move { display: flex; flex-direction: column; align-items: center; gap: .35rem; }
+.image-manager-preview img { width: 6rem; height: 5rem; object-fit: contain; }
+.image-manager-fields { display: grid; gap: .35rem; }
+.image-manager-fields label { display: grid; grid-template-columns: minmax(4rem, auto) minmax(0, 1fr); gap: .5rem; align-items: center; }
+.image-manager-path { overflow-wrap: anywhere; }
+.image-manager-naming { display: grid; gap: .4rem; }
+.image-manager-naming label { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+.image-manager-naming input { flex: 1 1 12rem; min-width: 0; }
+.image-manager-export { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.image-manager-export label { flex: 1 1 12rem; }
+.image-manager-export input { min-width: 0; }
+.image-manager details { margin: .5rem 0; }
+.image-manager footer { display: flex; justify-content: flex-end; gap: .5rem; padding: .75rem 0; }
+.image-manager-comparison { display:flex; gap:.5rem; flex-wrap:wrap; }
+.image-manager-comparison figure { margin:.25rem 0; max-width:10rem; }
+.image-manager-comparison img { width:6rem; height:4rem; object-fit:contain; }
+@media (max-width:520px) {
+  .image-manager-row { grid-template-columns:minmax(0,1fr); }
+  .image-manager-preview, .image-manager-move { flex-direction:row; }
+}

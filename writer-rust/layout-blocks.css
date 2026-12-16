@@ -1,0 +1,17 @@
+/* Editable layout containers (layout-blocks.js): legacy inline grid / flex / card divs.
+   可編輯的版面容器：只在編輯器內加上淡淡的提示外框，不影響發布的 HTML。 */
+.ProseMirror [data-olw-layout]{outline:1px dashed transparent;outline-offset:2px;transition:outline-color .12s ease}
+.ProseMirror [data-olw-layout]:hover{outline-color:rgba(47,128,237,.32)}
+.ProseMirror [data-olw-layout]:has([data-olw-layout]:hover){outline-color:rgba(47,128,237,.14)}
+.ProseMirror [data-olw-layout]:focus-within{outline-color:rgba(47,128,237,.45)}
+.ProseMirror [data-olw-layout].ProseMirror-selectednode{outline:2px solid #2f80ed}
+/* Bare text inside a div: no paragraph spacing, so it looks like the published page. */
+.ProseMirror p[data-olw-implicit]{margin:0}
+.ProseMirror [data-olw-layout]:empty,.ProseMirror p[data-olw-implicit]:only-child:empty{min-height:1em}
+@media (prefers-color-scheme:dark){
+ .ProseMirror [data-olw-layout]:hover{outline-color:rgba(122,176,255,.36)}
+ .ProseMirror [data-olw-layout]:has([data-olw-layout]:hover){outline-color:rgba(122,176,255,.16)}
+ .ProseMirror [data-olw-layout]:focus-within{outline-color:rgba(122,176,255,.5)}
+ .ProseMirror [data-olw-layout].ProseMirror-selectednode{outline-color:#7ab0ff}
+}
+@media (prefers-reduced-motion:reduce){.ProseMirror [data-olw-layout]{transition:none}}

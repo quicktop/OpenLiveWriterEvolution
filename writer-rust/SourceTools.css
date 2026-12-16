@@ -1,0 +1,29 @@
+dialog.srctools{width:min(1100px,96vw);max-height:94vh;display:flex;flex-direction:column;gap:8px}
+dialog.srctools:not([open]){display:none}
+.srctools h2{margin:0}
+.srctools-body{display:grid;grid-template-columns:minmax(0,3fr) minmax(260px,2fr);gap:12px;min-height:0;flex:1}
+.srctools-source,.srctools-md{width:100%;box-sizing:border-box;font:13px/1.5 Consolas,'Cascadia Mono',monospace;border:1px solid #ccd9d7;border-radius:6px;padding:8px;resize:vertical;tab-size:2}
+.srctools-source{height:62vh}
+.srctools-md{height:22vh}
+.srctools-side{display:flex;flex-direction:column;min-height:0;min-width:0}
+.srctools-tabs{display:flex;gap:2px;border-bottom:1px solid #d5e0de}
+.srctools-tabs button{border:none;background:none;padding:6px 10px;border-bottom:2px solid transparent;cursor:pointer;color:inherit}
+.srctools-tabs button[aria-selected=true]{border-bottom-color:#15877a;font-weight:600}
+.srctools-panel{overflow:auto;padding:8px 2px;max-height:58vh}
+.srctools-form{display:grid;gap:8px}
+.srctools-form label{display:grid;gap:4px;font-size:12px}
+.srctools-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.srctools-footer span{flex:1}
+.srctools-opts{display:flex;gap:12px;flex-wrap:wrap}
+.srctools .srctools-check{display:flex;align-items:center;gap:6px;background:none;font-size:12px}
+.srctools-check input{width:auto}
+.srctools-issues,.srctools-matches{list-style:none;margin:0;padding:0;display:grid;gap:3px}
+.srctools-issues button,.srctools-matches button{width:100%;text-align:left;border:none;background:#f6f8f8;border-radius:4px;padding:4px 6px;font-size:12px;cursor:pointer;color:inherit;overflow-wrap:anywhere}
+.srctools-issues .srctools-error b,.srctools-error{color:#b3261e}
+.srctools-issues .srctools-warning b,.srctools-warning{color:#8a5a00}
+.srctools-ok{color:#12675b}
+.srctools-preview{width:100%;height:30vh;border:1px solid #ccd9d7;border-radius:6px;background:white}
+.srctools-status{margin:0;font-size:12px}
+.srctools-apply{font-weight:600}
+@media (prefers-color-scheme:dark){.srctools-issues button,.srctools-matches button{background:#ffffff12}}
+@media (max-width:760px){.srctools-body{grid-template-columns:1fr}.srctools-source{height:34vh}}

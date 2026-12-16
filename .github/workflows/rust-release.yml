@@ -1,0 +1,34 @@
+name: Writer Rust public preview
+on:
+  push:
+    tags: ['writer-rust-v*-alpha.*']
+permissions:
+  contents: read
+jobs:
+  verify:
+    uses: ./.github/workflows/rust-ci.yml
+  publish:
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: writer-rust-win-x64
+          path: assets
+      - name: Publish verified prerelease
+        working-directory: assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="$GITHUB_REF_NAME"
+          [[ "$tag" =~ ^writer-rust-v[0-9]+\.[0-9]+\.[0-9]+-alpha\.[0-9]+$ ]]
+          version="${tag#writer-rust-v}"
+          base="WriterRust-$version-win-x64"
+          sha256sum --check "SHA256SUMS.txt"
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --verify-tag --prerelease --latest=false \
+            --title "Writer Rust $version · Windows x64 Preview" \
+            --notes "Windows x64 · WebView2 · Unsigned preview. Back up drafts before testing. 測試版尚未簽章，請先備份草稿。[繁中](https://github.com/$GITHUB_REPOSITORY/blob/$tag/writer-rust/CHANGELOG.md) · [English](https://github.com/$GITHUB_REPOSITORY/blob/$tag/writer-rust/CHANGELOG.en.md)" \
+            "$base-setup.exe" "$base.zip" "$base-portable.zip" "SHA256SUMS.txt"

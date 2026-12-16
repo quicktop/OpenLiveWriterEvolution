@@ -1,0 +1,218 @@
+import React,{useEffect,useRef,useState} from 'react'
+import {Modal,Settings,AutoPasteSettings,loadImage,processPicture,readClipboardImages,readFile,originalStore,useLogo,drawWatermarks} from './Picture'
+import {LIMITS,normalizePreset,acceptFile,altFromName,publishAttrs,watermarkOnly,hasWatermark,collageLayout,drawCollage,normalizeCollage,COLLAGE_LAYOUTS,pictureRecipe,validLogo,
+ siteAutoPaste,allPresets,applyPreset,compatibleFormat,validAccountId,outputSize} from './picture-tools.js'
+import './PictureBatch.css'
+
+let seq=0
+const canvasOf=(w,h)=>{const c=document.createElement('canvas');c.width=Math.max(1,w);c.height=Math.max(1,h);return c}
+
+/**
+ * Bulk watermark: add the watermark text/logo of `s` to each {src,alt} without changing its size or
+ * format. Resolves to [{src,alt,error}] in the same order; failures keep the input src and set error.
+ * The parent can use this for pictures already in the post. 批次浮水印：保留尺寸與格式，只加上浮水印。
+ */
+export async function watermarkImages(images,s,{logo=null,keep=true,onProgress}={}){
+ const out=[]
+ for(const [i,item] of (images||[]).entries()){
+  try{
+   const img=await loadImage(item.src)
+   const settings=watermarkOnly(s,item.src,img.width)
+   const src=await processPicture(img,item.src,{...settings,crop:100,angle:0,logo:s.logo?logo:null,fallback:true})
+   if(keep&&src!==item.src)await originalStore().remember(src,item.src,pictureRecipe(settings,{},validLogo(logo?.src)?logo.src:''))
+   out.push({src,alt:item.alt||'',error:''})
+  }catch(e){out.push({src:item.src,alt:item.alt||'',error:String(e?.message||e)})}
+  onProgress?.(i+1)
+ }
+ return out
+}
+
+/** Render a collage of loaded images to a PNG data URL (null when there is nothing to draw). */
+export function renderCollage(images,opts,maxWidth){
+ const layout=collageLayout(images,opts,maxWidth)
+ if(!layout)return null
+ const c=canvasOf(layout.width,layout.height)
+ drawCollage(c.getContext('2d'),layout,images)
+ return {src:c.toDataURL('image/png'),layout}
+}
+
+const MODES=[['each','逐張處理','Each picture'],['watermark','批次浮水印','Bulk watermark'],['collage','拼圖／長圖','Collage / stitch']]
+const LAYOUT_NAMES={horizontal:['水平拼接','Side by side'],vertical:['垂直長圖','Vertical strip'],grid:['格狀拼圖','Grid']}
+
+/** Small live preview of the collage layout (scaled to fit 360px). */
+function CollagePreview({t,items,collage,settings,logo}){
+ const ref=useRef(null)
+ const width=settings.width
+ useEffect(()=>{
+  const el=ref.current;if(!el)return
+  const imgs=items.map(i=>i.img),layout=collageLayout(imgs,collage,width)
+  if(!layout){el.width=el.height=1;return}
+  const k=Math.min(1,360/Math.max(layout.width,layout.height))
+  el.width=Math.max(1,Math.round(layout.width*k));el.height=Math.max(1,Math.round(layout.height*k))
+  const ctx=el.getContext('2d');ctx.save();ctx.scale(el.width/layout.width,el.height/layout.height)
+  drawCollage(ctx,layout,imgs);drawWatermarks(ctx,layout.width,layout.height,settings,logo);ctx.restore()
+ },[items,collage,width,settings,logo])
+ const layout=collageLayout(items.map(i=>i.img),collage,width)
+ return <figure className="collage-preview"><canvas ref={ref} aria-label={t('拼圖預覽','Collage preview')}/>
+  {layout&&<figcaption>{t(`輸出約 ${layout.width}×${layout.height}`,`About ${layout.width}×${layout.height}`)}</figcaption>}</figure>
+}
+
+function itemSettings(item,s,mode){
+ return mode==='watermark'?watermarkOnly(s,item.src,item.img.width):s
+}
+
+function BatchWatermarkPreview({t,items,settings,mode,logo}){
+ const ref=useRef(null),[id,setId]=useState('')
+ const item=items.find(i=>String(i.id)===id)||items[0]
+ useEffect(()=>{
+  if(!item)return
+  const s=itemSettings(item,settings,mode),size=outputSize(item.img.width,item.img.height,s.width)
+  const el=ref.current,k=Math.min(1,360/Math.max(size.width,size.height))
+  const w=el.width=Math.max(1,Math.round(size.width*k)),h=el.height=Math.max(1,Math.round(size.height*k))
+  const ctx=el.getContext('2d')
+  if(s.format==='jpeg'){ctx.fillStyle='#ffffff';ctx.fillRect(0,0,w,h)}
+  ctx.imageSmoothingQuality='high';ctx.drawImage(item.img,0,0,w,h)
+  drawWatermarks(ctx,w,h,s,logo,size)
+ },[item,settings,mode,logo])
+ if(!item)return null
+ return <figure className="batch-watermark-preview">
+  <canvas ref={ref} aria-label={t('浮水印即時預覽','Live watermark preview')}/>
+  <figcaption>{items.length>1?<label>{t('預覽圖片','Preview picture')}
+   <select value={item.id} onChange={e=>setId(e.target.value)}>{items.map(i=><option key={i.id} value={i.id}>{i.name}</option>)}</select>
+  </label>:item.name}</figcaption>
+ </figure>
+}
+/**
+ * Starting settings: the site's own paste preset when `accountId` has one (its watermark and
+ * AVIF support), otherwise Web 1200 JPEG. 起始設定：網站有指定範本時沿用該網站的浮水印與格式。
+ */
+export function batchDefaults(storage,accountId){
+ const base=normalizePreset({width:1200,format:'jpeg',quality:85})
+ if(!validAccountId(accountId))return base
+ const a=siteAutoPaste(storage,accountId)
+ const p=a.site&&a.enabled?allPresets(storage).find(x=>x.id===a.preset):null
+ const s=p?applyPreset(base,p):base
+ return {...s,format:compatibleFormat(s.format,a)}
+}
+/**
+ * Batch picture processing. insert(array of {src,alt}) is awaited once with all successes.
+ * Modes: each picture (resize/convert/watermark), bulk watermark only (size and format kept), or
+ * collage/stitching (one combined picture). Optional `initialMode`; optional `accountId` (start
+ * from that site's preset) and `accounts` (per-site paste presets, see AutoPasteSettings).
+ * AVIF output falls back to WebP when this build cannot encode it; originals are kept locally.
+ */
+export function PictureBatch({t,close,insert,initialMode='each',accountId,accounts}){
+ const [items,setItems]=useState([]),[s,setS]=useState(()=>batchDefaults(localStorage,accountId))
+ const [busy,setBusy]=useState(false),[done,setDone]=useState(0),[warn,setWarn]=useState(''),[keep,setKeep]=useState(true)
+ const [mode,setMode]=useState(()=>MODES.some(m=>m[0]===initialMode)?initialMode:'each'),[collage,setCollage]=useState(()=>normalizeCollage()),[collageAlt,setCollageAlt]=useState('')
+ const file=useRef(null),live=useRef(true),logo=useLogo()
+ useEffect(()=>()=>{live.current=false},[])
+ async function add(files){
+  const list=Array.from(files||[]),room=LIMITS.batch-items.length
+  const bad=list.filter(f=>acceptFile(f)).length
+  const ok=list.filter(f=>!acceptFile(f)).slice(0,Math.max(0,room))
+  setWarn(bad||list.length-bad>room?t(`已略過 ${bad+Math.max(0,list.length-bad-room)} 個檔案（僅限 5 MB 以下 PNG、JPEG、GIF、WebP，最多 ${LIMITS.batch} 張）。`,`Skipped ${bad+Math.max(0,list.length-bad-room)} file(s) (PNG, JPEG, GIF or WebP up to 5 MB, max ${LIMITS.batch}).`):'')
+  for(const f of ok){
+   try{
+    const src=await readFile(f),img=await loadImage(src)
+    if(!live.current)return
+    setItems(x=>x.length>=LIMITS.batch?x:[...x,{id:++seq,name:f.name,src,img,alt:altFromName(f.name),status:'',error:''}])
+   }catch{setWarn(t('部分圖片無法讀取。','Some images could not be read.'))}
+  }
+ }
+ const update=(id,patch)=>setItems(x=>x.map(i=>i.id===id?{...i,...patch}:i))
+ async function paste(){
+  try{const f=await readClipboardImages();if(f.length)add(f);else setWarn(t('剪貼簿沒有圖片。','No image on the clipboard.'))}
+  catch{setWarn(t('無法讀取剪貼簿，請在此視窗按 Ctrl+V。','Clipboard access denied. Press Ctrl+V in this dialog.'))}
+ }
+ async function run(){
+  if(mode==='collage')return runCollage()
+  if(mode==='watermark'&&!hasWatermark(s,logo.img)){setWarn(t('請先設定浮水印文字或標誌。','Set watermark text or a logo first.'));return}
+  setBusy(true);setDone(0);setWarn('')
+  const results=[]
+  for(const i of items){
+   if(!live.current)return
+   update(i.id,{status:'busy',error:''})
+   try{
+    const base=itemSettings(i,s,mode)
+    const src=await processPicture(i.img,i.src,{...base,crop:100,angle:0,logo:s.logo?logo.img:null,fallback:true})
+    if(keep&&src!==i.src)await originalStore().remember(src,i.src,pictureRecipe(base,{},logo.img?logo.src:''))
+    results.push({id:i.id,attrs:publishAttrs({src,alt:i.alt})});update(i.id,{status:'ok'})
+   }catch(e){const m=String(e?.message||e);update(i.id,{status:'fail',error:m==='avif-unavailable'?t('此版本無法輸出 AVIF。','AVIF output is not available in this build.'):m})}
+   setDone(n=>n+1)
+  }
+  if(!live.current)return
+  setBusy(false)
+  if(!results.length){setWarn(t('沒有圖片處理成功。','No image was processed.'));return}
+  setBusy(true)
+  try{await insert(results.map(r=>r.attrs))}
+  catch{setWarn(t('寫入圖片檔失敗，請確認磁碟空間與圖片大小。','Could not save images. Check disk space and file sizes.'));return}
+  finally{setBusy(false)}
+  const okIds=new Set(results.map(r=>r.id))
+  if(results.length===items.length){close();return}
+  setItems(x=>x.filter(i=>!okIds.has(i.id)))
+  setWarn(t(`已插入 ${results.length} 張，以下圖片失敗。`,`Inserted ${results.length}; the images below failed.`))
+ }
+ async function runCollage(){
+  if(items.length<2){setWarn(t('拼圖至少需要 2 張圖片。','A collage needs at least 2 pictures.'));return}
+  if(items.length>LIMITS.collage){setWarn(t(`拼圖最多 ${LIMITS.collage} 張。`,`A collage takes at most ${LIMITS.collage} pictures.`));return}
+  setBusy(true);setDone(0);setWarn('')
+  let src
+  try{
+   const r=renderCollage(items.map(i=>i.img),collage,s.width)
+   if(!r)throw new Error('invalid')
+   const img=await loadImage(r.src)
+   src=await processPicture(img,r.src,{...s,crop:100,angle:0,logo:s.logo?logo.img:null,fallback:true})
+   if(keep&&src!==r.src)await originalStore().remember(src,r.src,pictureRecipe(s,{},logo.img?logo.src:''))
+  }catch(e){if(live.current){setBusy(false);setWarn(t('無法產生拼圖，請減少圖片或縮小寬度。','Could not create the collage; use fewer pictures or a smaller width.')+' ('+String(e?.message||e)+')')}return}
+  if(!live.current)return
+  setDone(items.length)
+  const alt=collageAlt.trim()||items.map(i=>i.alt).filter(Boolean).join('、').slice(0,200)
+  try{await insert([publishAttrs({src,alt})])}
+  catch{setWarn(t('寫入圖片檔失敗，請確認磁碟空間與圖片大小。','Could not save images. Check disk space and file sizes.'));setBusy(false);return}
+  setBusy(false);close()
+ }
+ const putCollage=patch=>setCollage(c=>normalizeCollage({...c,...patch}))
+ return <Modal close={close} locked={busy}>
+  <div className="batch" onPaste={e=>{const f=Array.from(e.clipboardData?.files||[]);if(f.length){e.preventDefault();add(f)}}} onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();add(e.dataTransfer?.files)}}>
+  <h2>{t('批次處理圖片','Batch pictures')}</h2>
+  <div className="batch-modes" role="radiogroup" aria-label={t('處理方式','Mode')}>
+   {MODES.map(([id,zh,en])=><label key={id} className={mode===id?'on':''}><input type="radio" name="batch-mode" value={id} checked={mode===id} disabled={busy} onChange={()=>setMode(id)}/>{t(zh,en)}</label>)}
+  </div>
+  <div className="row batch-add">
+   <button disabled={busy} onClick={()=>file.current.click()}>{t('選擇圖片…','Choose pictures…')}</button>
+   <button disabled={busy} onClick={paste}>{t('從剪貼簿貼上','Paste from clipboard')}</button>
+   <span>{t('或拖放、按 Ctrl+V','or drop files / press Ctrl+V')}</span>
+   <input ref={file} hidden multiple type="file" accept="image/png,image/jpeg,image/gif,image/webp" onChange={e=>{add(e.target.files);e.target.value=''}}/>
+  </div>
+  <ul className="batch-list">{items.map(i=><li key={i.id} className={i.status}>
+   <img src={i.src} alt=""/>
+   <div><small title={i.name}>{i.name} · {i.img.width}×{i.img.height}</small>
+   <input aria-label={t('替代文字','Alt text')} placeholder={t('替代文字','Alt text')} value={i.alt} disabled={busy} onChange={e=>update(i.id,{alt:e.target.value})}/>
+   {i.error&&<small className="batch-error">{i.error}</small>}</div>
+   <button disabled={busy} title={t('移除','Remove')} aria-label={t('移除','Remove')} onClick={()=>setItems(x=>x.filter(y=>y.id!==i.id))}>×</button>
+  </li>)}</ul>
+  {!items.length&&<p className="batch-empty">{t('尚未加入圖片。','No pictures yet.')}</p>}
+  {mode==='watermark'&&<p className="batch-note">{t('浮水印套用至每張圖。圖片尺寸受輸出上限限制，GIF 與 AVIF 會轉為 PNG。','Watermarks apply to each picture. Output size limits apply, and GIF and AVIF convert to PNG.')}</p>}
+  {mode==='collage'&&<div className="collage-opts">
+   <div className="fields">
+    <label>{t('排列方式','Layout')}<select value={collage.layout} disabled={busy} onChange={e=>putCollage({layout:e.target.value})}>{COLLAGE_LAYOUTS.map(k=><option key={k} value={k}>{t(...LAYOUT_NAMES[k])}</option>)}</select></label>
+    {collage.layout==='grid'&&<label>{t('欄數（0 為自動）','Columns (0 = auto)')}<input type="number" min="0" max="6" value={collage.columns} disabled={busy} onChange={e=>putCollage({columns:e.target.value})}/></label>}
+    <label>{t('間距','Gap')} {collage.gap}px<input type="range" min="0" max="64" value={collage.gap} disabled={busy} onChange={e=>putCollage({gap:+e.target.value})}/></label>
+    <label>{t('背景色','Background')}<input type="color" value={collage.background} disabled={busy} onChange={e=>putCollage({background:e.target.value})}/></label>
+    <label>{t('拼圖替代文字','Collage alt text')}<input value={collageAlt} disabled={busy} placeholder={t('留白則合併各圖說明','Blank joins the picture alt texts')} onChange={e=>setCollageAlt(e.target.value)}/></label>
+   </div>
+   {items.length>=2&&<CollagePreview t={t} items={items.slice(0,LIMITS.collage)} collage={collage} settings={s} logo={logo.img}/>}
+  </div>}
+  <div className="batch-watermark-settings">
+   <Settings t={t} value={s} set={setS} logo={logo} allowTarget={mode!=='watermark'} allowMaxLabel={mode==='watermark'?t('（此模式忽略寬度與格式）寬度','(ignored in this mode) Width'):undefined}/>
+   {mode!=='collage'&&(mode==='watermark'||hasWatermark(s,logo.img))&&<BatchWatermarkPreview t={t} items={items} settings={s} mode={mode} logo={logo.img}/>}
+  </div>
+  <AutoPasteSettings t={t} accounts={accounts} accountId={accountId}/>
+  <label className="check"><input type="checkbox" checked={keep} onChange={e=>setKeep(e.target.checked)}/>{t('在本機保留原圖（不會發布）','Keep originals on this PC (never published)')}</label>
+  <p>{warn}{busy&&` ${done}/${items.length}`}</p>
+  {busy&&<progress max={items.length} value={done}/>}
+  <div className="row"><button disabled={busy} onClick={close}>{t('取消','Cancel')}</button>
+  <button className="primary" disabled={busy||!items.length||!!(s.logo&&logo.src&&!logo.img)} onClick={run}>{busy?t('處理中…','Processing…'):mode==='collage'?t(`合併 ${items.length} 張並插入`,`Combine ${items.length} & insert`):t(`處理並插入 ${items.length} 張`,`Process & insert ${items.length}`)}</button></div>
+  </div></Modal>
+}

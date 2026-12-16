@@ -1,0 +1,47 @@
+﻿.olw-block-properties fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.olw-block-properties legend,
+.olw-block-properties summary {
+  margin-bottom: 4px;
+  font-weight: 600;
+}
+
+.olw-block-properties summary {
+  cursor: pointer;
+}
+
+.olw-block-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.olw-block-properties label {
+  min-width: 0;
+}
+
+.olw-block-properties :is(input, select, textarea) {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  font: inherit;
+}
+
+.olw-block-properties textarea {
+  resize: vertical;
+}
+
+.olw-block-properties form {
+  margin-top: 6px;
+  display: grid;
+  gap: 4px;
+}
+
+.olw-block-properties form button {
+  justify-self: start;
+}

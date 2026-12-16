@@ -1,0 +1,32 @@
+.insert-tools {
+ width: min(32rem, calc(100vw - 3rem));
+ max-height: calc(100vh - 3rem);
+ overflow: auto;
+}
+.insert-tools form, .insert-tools label {
+ display: grid;
+ gap: .4rem;
+}
+.insert-tools form { gap: .75rem; }
+.insert-tools h2, .insert-tools p { margin: 0; }
+.insert-tools textarea { resize: vertical; }
+.insert-tools-code { font-family: monospace; }
+.insert-tools-preview {
+ max-height: 10rem;
+ overflow: auto;
+ padding: .5rem;
+ background: #f8fafc;
+ color: #111827;
+}
+.insert-tools-preview pre { margin: 0; }
+.insert-tools-symbols {
+ display: grid;
+ grid-template-columns: repeat(auto-fit, minmax(2.25rem, 1fr));
+ gap: .25rem;
+}
+.insert-tools-symbols button[aria-pressed="true"] { outline: 2px solid Highlight; }
+.insert-tools footer {
+ display: flex;
+ justify-content: flex-end;
+ gap: .5rem;
+}

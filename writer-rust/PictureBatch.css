@@ -1,0 +1,95 @@
+.batch-add{justify-content:flex-start;margin-bottom:10px}.batch-add span{font-size:12px;color:#5b7472}
+.batch-list{list-style:none;margin:0 0 12px;padding:0;display:grid;gap:6px;max-height:30vh;overflow:auto}
+.batch-list li{display:grid;grid-template-columns:56px 1fr auto;gap:10px;align-items:center;background:#f8faf9;border:1px solid #e6ebe9;border-radius:8px;padding:6px}
+.batch-list img{width:56px;height:42px;object-fit:cover;border-radius:4px;background:#e6ebea}
+.batch-list div{display:grid;gap:4px;min-width:0}.batch-list small{font-size:11px;color:#5b7472;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.batch-list li.busy{border-color:#15877a}.batch-list li.ok{opacity:.6}.batch-list li.fail{border-color:#c0504d}.batch-error{color:#a33!important;white-space:normal!important}
+.batch-empty{text-align:center;color:#5b7472}
+dialog label.check{display:flex;align-items:center;gap:8px;background:none}dialog label.check input{width:auto}
+dialog progress{width:100%;accent-color:#137466}
+.pic-tools{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:8px}.pic-tools.sub{min-height:34px}
+.pic-tools button,.pic-turn button{padding:5px 9px;font-size:12px}.pic-tools button.on,.pic-turn button.on{background:#d9efea;border-color:#15877a;color:#0d5a50}
+.pic-tools small{font-size:12px;color:#5b7472}.pic-tools input:not([type]){flex:1;min-width:160px}
+dialog label.inline{display:flex;align-items:center;gap:6px;background:none}dialog label.inline input{width:90px}
+.pic.drawing canvas{cursor:crosshair;touch-action:none}
+.pic-turn{justify-content:flex-start;grid-column:1/-1}
+.pic-logo .row{justify-content:flex-start}.pic-logo img{height:28px;max-width:80px;object-fit:contain;background:repeating-conic-gradient(#dde5e3 0 25%,#fff 0 50%) 0 0/10px 10px;border-radius:3px}
+dialog input.inline{width:auto}
+.pic-advice{background:#fff7e0;border:1px solid #f0d78a;border-radius:6px;padding:6px 9px;color:#6b5310}
+.auto-paste{display:grid;grid-template-columns:1fr minmax(140px,220px);gap:6px 10px;align-items:center;margin:10px 0;padding:8px 10px;background:#f8faf9;border:1px solid #e6ebe9;border-radius:8px}
+.auto-paste small{grid-column:1/-1;font-size:11px;color:#5b7472}
+/* #05 alpha13: layers, compare, original preview, bulk modes, collage */
+.pic-stage{display:grid;grid-template-columns:minmax(0,1fr) 200px;gap:10px;align-items:start}
+.pic-stage .pic{position:relative}.pic-stage .pic canvas:focus-visible{outline:2px solid #15877a;outline-offset:2px}
+.pic.selecting canvas{cursor:default}
+.pic-original{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#fff;pointer-events:none}
+.pic-layers{border:1px solid #e6ebe9;border-radius:8px;background:#f8faf9;padding:6px;max-height:420px;overflow:auto;font-size:12px}
+.pic-layers.empty{color:#5b7472;text-align:center;padding:14px 6px}
+.pic-layers h3{margin:0 0 6px;font-size:12px;display:flex;justify-content:space-between}.pic-layers h3 small{color:#5b7472;font-weight:400}
+.pic-layers ul{list-style:none;margin:0;padding:0;display:grid;gap:3px}
+.pic-layers li{display:grid;grid-template-columns:1fr auto auto auto;gap:2px;align-items:center;border-radius:5px}
+.pic-layers li.on{background:#d9efea}
+.pic-layers li button{padding:2px 5px;font-size:11px;min-width:0}
+.pic-layer-name{text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:flex;align-items:center;gap:5px;background:none!important;border-color:transparent!important}
+.pic-swatch{display:inline-block;width:10px;height:10px;border-radius:2px;border:1px solid #0003;flex:none}
+.pic-layer-edit{display:grid;gap:6px;margin-top:8px;padding-top:8px;border-top:1px solid #e6ebe9}
+.pic-layer-edit label{display:grid;gap:3px}.pic-layer-edit textarea{resize:vertical;font:inherit}
+.pic-compare{margin:8px 0;padding:8px;border:1px solid #e6ebe9;border-radius:8px;background:#f8faf9}
+.pic-compare-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px}
+.pic-compare figure{margin:0;display:grid;gap:4px}
+.pic-compare img{width:100%;max-height:160px;object-fit:contain;background:repeating-conic-gradient(#dde5e3 0 25%,#fff 0 50%) 0 0/12px 12px;border-radius:4px}
+.pic-compare figcaption{font-size:11px;color:#5b7472}
+.pic-compare-wipe{position:relative;display:grid;overflow:hidden;border-radius:4px}
+.pic-compare-wipe img{grid-area:1/1;height:clamp(140px,28vh,300px);max-height:none}
+.pic-compare-wipe img:nth-child(2){clip-path:inset(0 calc(100% - var(--split)) 0 0)}
+.pic-compare-wipe span{position:absolute;top:0;bottom:0;left:var(--split);border-left:2px solid white;filter:drop-shadow(0 0 2px #000);pointer-events:none}
+.pic-compare-controls{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+.pic-compare-controls label{display:flex;align-items:center;gap:6px}
+.pic-compare-controls label:last-child{flex:1}
+.pic-compare-controls input{flex:1}
+.pic-saved{color:#0d5a50;margin:6px 0 0}.pic-grew{color:#8a5a00;margin:6px 0 0}
+.batch-modes{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.batch-modes label{display:flex;align-items:center;gap:5px;padding:4px 10px;border:1px solid #cfdcd9;border-radius:999px;font-size:12px;cursor:pointer;background:#fff}
+.batch-modes label.on{background:#d9efea;border-color:#15877a;color:#0d5a50}.batch-modes input{width:auto;margin:0}
+.batch-note{font-size:12px;color:#5b7472}
+.collage-opts{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:start}
+.collage-preview{margin:0;display:grid;gap:4px;justify-items:center}
+.collage-preview canvas{max-width:360px;max-height:360px;border:1px solid #e6ebe9;border-radius:4px;background:#fff}
+.collage-preview figcaption{font-size:11px;color:#5b7472}
+@media (max-width:760px){.pic-stage,.collage-opts{grid-template-columns:1fr}}
+/* Dark theme follows useTheme() (:root[data-theme=dark], #01). */
+:root[data-theme=dark] :is(.pic-layers,.pic-compare,.batch-modes label){background:#1d2524;border-color:#33403e;color:#d8e3e1}
+:root[data-theme=dark] :is(.pic-layers li.on,.batch-modes label.on){background:#16413b;color:#d8f2ec}
+/* #05 shared: undo/redo, draggable watermark items, per-site paste presets */
+.pic-history{display:inline-flex;gap:4px;margin-left:auto}
+.pic-wm{list-style:none;margin:0 0 8px;padding:0 0 6px;display:grid;gap:3px;border-bottom:1px solid #e6ebe9}
+.pic-wm li{display:grid;grid-template-columns:1fr auto;gap:2px;align-items:center;border-radius:5px}
+.pic-wm li.on{background:#d9efea}.pic-wm li button{padding:2px 5px;font-size:11px;min-width:0}.pic-wm small{color:#5b7472}
+.pic-layers.empty .pic-wm{text-align:left}
+.auto-paste-sites{grid-column:1/-1;margin:4px 0 0;padding:6px 8px;border:1px solid #e6ebe9;border-radius:6px;display:grid;gap:4px}
+.auto-paste-sites legend{font-size:12px;padding:0 4px}
+.auto-paste-site{display:grid;grid-template-columns:minmax(80px,1fr) minmax(140px,220px) auto;gap:6px 10px;align-items:center;font-size:12px}
+.auto-paste-site span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+:root[data-theme=dark] :is(.pic-wm li.on){background:#16413b;color:#d8f2ec}
+:root[data-theme=dark] .auto-paste-sites{border-color:#33403e}
+.pic-save-as {
+ display: flex;
+ flex-wrap: wrap;
+ align-items: end;
+ gap: .5rem;
+ margin-block: .75rem;
+}
+.pic-save-as label { display: grid; gap: .25rem; flex: 1 1 12rem; }
+.pic-save-as p { flex-basis: 100%; overflow-wrap: anywhere; }
+.pic-image-rotation{display:flex;align-items:end;gap:8px}
+.pic-image-rotation label{flex:1;min-width:0}
+.pic-image-rotation button{flex:none}
+.pic-layer-group .row{flex-wrap:wrap;justify-content:flex-start;gap:4px}
+.pic-layer-group small{font-variant-numeric:tabular-nums}
+.pic-layer-name abbr{margin-left:auto;text-decoration:none}
+.batch-watermark-settings:has(.batch-watermark-preview){display:grid;grid-template-columns:minmax(0,1fr) minmax(0,320px);gap:12px;align-items:start}
+.batch-watermark-preview{margin:0;min-width:0;display:grid;justify-items:center;gap:6px}
+.batch-watermark-preview canvas{max-width:100%;height:auto;border:1px solid #e6ebe9;border-radius:4px;background:repeating-conic-gradient(#dde5e3 0 25%,#fff 0 50%) 0 0/12px 12px}
+.batch-watermark-preview figcaption{max-width:100%;overflow:hidden;text-overflow:ellipsis;font-size:12px}
+.batch-watermark-preview label{display:grid;gap:4px}
+@media (max-width:760px){.batch-watermark-settings:has(.batch-watermark-preview){grid-template-columns:1fr}}

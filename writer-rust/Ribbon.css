@@ -1,0 +1,126 @@
+/* Ribbon (alpha12 #01). Everything is scoped under .olw-ribbon; theme follows :root[data-theme] from useTheme(). */
+.olw-ribbon{--rb-bg:#f7f9f9;--rb-panel:#ffffff;--rb-line:#dde6e5;--rb-text:#263c42;--rb-muted:#62777a;--rb-hover:#e1eeeb;--rb-on:#cfe6e0;--rb-accent:#136f63;--rb-accent-text:#ffffff;--rb-focus:#259782;--rb-shadow:0 6px 18px #11332b26;
+ position:relative;background:var(--rb-bg);color:var(--rb-text);border-bottom:1px solid var(--rb-line);font:13px 'Segoe UI','Microsoft JhengHei UI',sans-serif;user-select:none;flex-shrink:0;z-index:5}
+:root[data-theme=dark] .olw-ribbon{--rb-bg:#1c2426;--rb-panel:#222c2f;--rb-line:#34444a;--rb-text:#dbe6e6;--rb-muted:#93a7aa;--rb-hover:#2d3d40;--rb-on:#21524a;--rb-accent:#2a9d8c;--rb-accent-text:#0b1a17;--rb-focus:#58c4b0;--rb-shadow:0 6px 18px #0009}
+.olw-ribbon button{font:inherit;color:inherit;border:none;background:none;border-radius:5px;cursor:pointer;display:flex;align-items:center;gap:6px;margin:0}
+.olw-ribbon button:hover:not(:disabled){background:var(--rb-hover)}
+.olw-ribbon button:disabled{opacity:.45;cursor:default}
+.olw-ribbon button:focus-visible{outline:2px solid var(--rb-focus);outline-offset:-2px}
+.olw-ribbon svg{width:16px;height:16px;flex-shrink:0}
+.olw-rb-bar{display:flex;align-items:flex-end;justify-content:space-between;gap:8px;padding:4px 8px 0;min-height:34px}
+.olw-rb-tabs{display:flex;gap:2px;overflow-x:auto;scrollbar-width:none;min-width:0}
+.olw-rb-tabs::-webkit-scrollbar{display:none}
+.olw-ribbon .olw-rb-tab{padding:6px 13px;border-radius:6px 6px 0 0;white-space:nowrap;color:var(--rb-muted);border-bottom:2px solid transparent}
+.olw-ribbon .olw-rb-tab[aria-selected=true]{color:var(--rb-accent);background:var(--rb-panel);border-bottom-color:var(--rb-accent);font-weight:600}
+.olw-ribbon .olw-rb-file{background:var(--rb-accent);color:var(--rb-accent-text);border-radius:6px 6px 0 0}
+.olw-ribbon .olw-rb-file:hover:not(:disabled){background:var(--rb-accent);filter:brightness(1.08)}
+.olw-ribbon .olw-rb-file[aria-selected=true]{background:var(--rb-accent);color:var(--rb-accent-text)}
+.olw-rb-quick{display:flex;align-items:center;gap:2px;padding-bottom:3px;flex-shrink:0}
+.olw-rb-quick button{padding:5px}
+.olw-version{white-space:nowrap;font-size:12px;font-variant-numeric:tabular-nums;color:inherit;opacity:.85;padding:0 9px;border-right:1px solid #82999a66;margin-right:5px}
+.olw-rb-status{font-size:11px;color:var(--rb-muted);padding:0 6px;white-space:nowrap}
+.olw-rb-panel{display:flex;align-items:stretch;gap:6px;padding:5px 8px 3px;background:var(--rb-panel);border-top:1px solid var(--rb-line);min-height:86px;white-space:nowrap}
+.olw-rb-groups{display:flex;align-items:stretch;gap:6px;min-width:0;flex:1 1 auto;overflow:hidden}
+.olw-rb-peek .olw-rb-panel{position:absolute;left:0;right:0;top:100%;box-shadow:var(--rb-shadow)}
+.olw-rb-collapsed{padding-bottom:2px}
+.olw-rb-group{display:flex;flex-direction:column;flex-shrink:0;padding:0 6px;border-right:1px solid var(--rb-line)}
+.olw-rb-items{display:flex;flex-flow:column wrap;align-content:flex-start;height:66px;gap:1px 2px}
+.olw-ribbon .olw-rb-item{position:relative;height:21px;padding:2px 6px;justify-content:flex-start;font-size:12px}
+.olw-ribbon .olw-rb-large{flex-direction:column;justify-content:center;height:66px;width:auto;min-width:54px;padding:4px 6px;gap:3px;text-align:center}
+.olw-ribbon .olw-rb-large svg{width:24px;height:24px}
+.olw-ribbon .olw-rb-on{background:var(--rb-on);color:var(--rb-accent)}
+.olw-rb-glabel{font-size:11px;color:var(--rb-muted);text-align:center;padding-top:2px;line-height:14px}
+.olw-rb-dot{position:absolute;top:4px;right:6px;width:7px;height:7px;border-radius:50%;background:#d98b1f}
+.olw-rb-more{position:relative;margin-left:auto;display:flex;align-items:center}
+.olw-rb-more>button{padding:6px;height:66px}
+.olw-rb-overflow{position:absolute;right:0;top:100%;display:flex;flex-direction:column;gap:6px;padding:6px;background:var(--rb-panel);border:1px solid var(--rb-line);border-radius:8px;box-shadow:var(--rb-shadow);z-index:10}
+.olw-rb-overflow .olw-rb-group{border-right:0;border-bottom:1px solid var(--rb-line);padding-bottom:4px}
+.olw-rb-overflow .olw-rb-group:last-child{border-bottom:0}
+/* Row groups (Font, Paragraph): explicit rows of small controls. */
+.olw-rb-rows{display:flex;flex-direction:column;justify-content:flex-start;gap:1px;height:66px}
+.olw-rb-row{display:flex;align-items:center;gap:1px;height:21px}
+.olw-ribbon .olw-rb-icon{padding:2px 4px}
+.olw-ribbon .olw-rb-icon:not(.olw-rb-large)>span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.olw-rb-select{font:inherit;font-size:12px;color:var(--rb-text);background:var(--rb-panel);border:1px solid var(--rb-line);border-radius:4px;height:21px;padding:0 2px;margin:0 2px 0 0;max-width:140px}
+.olw-rb-select:focus-visible{outline:2px solid var(--rb-focus);outline-offset:-1px}
+.olw-rb-select:disabled{opacity:.45}
+.olw-rb-w-font{width:128px}.olw-rb-w-size{width:56px}.olw-rb-w-block{width:108px}.olw-rb-w-lineHeight{width:72px}.olw-rb-w-imageWidth{width:96px}
+.olw-rb-anchor{position:relative;display:inline-flex}
+.olw-rb-swbar{position:absolute;left:4px;right:4px;bottom:1px;height:3px;border-radius:1px;pointer-events:none}
+/* Contextual tabs (Picture Format, Table Design, Table Layout). */
+.olw-ribbon{--rb-ctx-picture:#7a4fb3;--rb-ctx-table:#b5651d}
+:root[data-theme=dark] .olw-ribbon{--rb-ctx-picture:#b896e6;--rb-ctx-table:#e5a565}
+.olw-ribbon .olw-rb-ctxtab{position:relative;font-weight:600}
+.olw-ribbon .olw-rb-ctx-picture.olw-rb-ctxtab{color:var(--rb-ctx-picture);box-shadow:inset 0 2px 0 var(--rb-ctx-picture)}
+.olw-ribbon .olw-rb-ctx-table.olw-rb-ctxtab{color:var(--rb-ctx-table);box-shadow:inset 0 2px 0 var(--rb-ctx-table)}
+.olw-ribbon .olw-rb-ctx-picture.olw-rb-ctxtab[aria-selected=true]{border-bottom-color:var(--rb-ctx-picture)}
+.olw-ribbon .olw-rb-ctx-table.olw-rb-ctxtab[aria-selected=true]{border-bottom-color:var(--rb-ctx-table)}
+.olw-rb-ctxpanel.olw-rb-ctx-picture{border-top-color:var(--rb-ctx-picture)}
+.olw-rb-ctxpanel.olw-rb-ctx-table{border-top-color:var(--rb-ctx-table)}
+/* Quick access toolbar */
+.olw-rb-qat{display:flex;align-items:center;gap:1px;padding-bottom:3px;flex-shrink:0;border-right:1px solid var(--rb-line);padding-right:4px;margin-right:2px}
+.olw-rb-qat button{padding:4px}
+.olw-ribbon .olw-rb-qatbtn>span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.olw-ribbon .olw-rb-qatbtn{position:relative}
+.olw-ribbon .olw-rb-qatbtn .olw-rb-dot{top:2px;right:2px;width:6px;height:6px}
+.olw-rb-qatpanel{position:absolute;left:0;top:calc(100% + 4px);z-index:30;width:280px;max-height:min(70vh,480px);overflow:auto;padding:10px;background:var(--rb-panel);border:1px solid var(--rb-line);border-radius:8px;box-shadow:var(--rb-shadow);white-space:normal;user-select:text}
+.olw-rb-qatpanel h4{margin:0 0 6px;font-size:13px}
+.olw-rb-qatpanel ol{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
+.olw-rb-qatpanel li{display:flex;align-items:center;gap:2px}
+.olw-rb-qatpanel li span{flex:1;overflow:hidden;text-overflow:ellipsis}
+.olw-rb-qatpanel li button{padding:3px}
+.olw-rb-qatadd{display:flex;gap:4px;margin-top:8px}
+.olw-rb-qatadd select{flex:1;min-width:0;font:inherit;color:var(--rb-text);background:var(--rb-panel);border:1px solid var(--rb-line);border-radius:4px;height:26px}
+.olw-rb-qatadd button,.olw-rb-poprow button{padding:4px 8px;border:1px solid var(--rb-line)!important}
+.olw-rb-hint{margin:6px 0 0;font-size:11.5px;color:var(--rb-muted)}
+/* Popovers and the command menu are fixed so the clipped group strip never cuts them off. */
+.olw-rb-pop,.olw-rb-menu{position:fixed;z-index:40;background:var(--rb-panel);color:var(--rb-text);border:1px solid var(--rb-line);border-radius:8px;box-shadow:var(--rb-shadow);white-space:normal;user-select:text}
+.olw-rb-pop{padding:10px;min-width:190px;max-width:min(300px,calc(100vw - 16px))}
+.olw-rb-menu{display:flex;flex-direction:column;padding:4px;min-width:220px}
+.olw-rb-menu button{padding:6px 10px;justify-content:flex-start}
+.olw-rb-swatches{display:grid;grid-template-columns:repeat(5,26px);gap:6px}
+.olw-ribbon .olw-rb-swatches button{width:26px;height:26px;padding:0;border:1px solid #0003}
+.olw-rb-swatches button:hover{outline:2px solid var(--rb-focus);outline-offset:1px}
+.olw-rb-poprow{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:6px;margin-top:8px}
+.olw-rb-poprow label{display:flex;align-items:center;gap:6px;margin-right:auto;font-size:12px;color:var(--rb-muted)}
+.olw-rb-poprow input[type=color]{width:28px;height:24px;padding:0;border:1px solid var(--rb-line);border-radius:4px;background:none}
+.olw-rb-grid{display:grid;grid-template-columns:repeat(6,20px);gap:3px}
+.olw-ribbon .olw-rb-grid button{width:20px;height:20px;padding:0;border:1px solid var(--rb-line);border-radius:3px;background:var(--rb-panel)}
+.olw-ribbon .olw-rb-grid button.on{background:var(--rb-on);border-color:var(--rb-focus)}
+.olw-rb-gridsize{margin:6px 0 0;font-size:12px;color:var(--rb-muted);text-align:center}
+.olw-rb-form{display:flex;flex-direction:column;gap:6px;min-width:240px}
+.olw-rb-form label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--rb-muted)}
+.olw-rb-form input{font:inherit;font-size:13px;color:var(--rb-text);background:var(--rb-panel);border:1px solid var(--rb-line);border-radius:5px;padding:6px 7px}
+.olw-ribbon .olw-rb-primary{background:var(--rb-accent);color:var(--rb-accent-text);border-color:var(--rb-accent)!important}
+.olw-ribbon .olw-rb-primary:hover:not(:disabled){background:var(--rb-accent);filter:brightness(1.08)}
+/* Compact density: two rows, no group captions, large buttons become small ones. */
+.olw-rb-compact .olw-rb-bar{min-height:30px;padding-top:2px}
+.olw-ribbon.olw-rb-compact .olw-rb-tab{padding:4px 11px}
+.olw-rb-compact .olw-rb-panel{min-height:0;padding:3px 6px 3px}
+.olw-rb-compact .olw-rb-items,.olw-rb-compact .olw-rb-rows{height:46px}
+.olw-ribbon.olw-rb-compact .olw-rb-item,.olw-rb-compact .olw-rb-row{height:22px}
+.olw-ribbon.olw-rb-compact .olw-rb-large{flex-direction:row;justify-content:flex-start;height:22px;min-width:0;padding:2px 6px;gap:6px}
+.olw-ribbon.olw-rb-compact .olw-rb-large svg{width:16px;height:16px}
+.olw-rb-compact .olw-rb-glabel{display:none}
+.olw-rb-compact .olw-rb-more>button{height:46px}
+/* Tight: groups did not fit, so small buttons drop their captions before groups move into "More". */
+.olw-ribbon.olw-rb-tight .olw-rb-item:not(.olw-rb-large)>span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.olw-ribbon.olw-rb-tight .olw-rb-item{position:relative}
+.olw-ribbon.olw-rb-tight .olw-rb-large{min-width:0}
+.olw-rb-tight .olw-rb-w-font{width:96px}.olw-rb-tight .olw-rb-w-block{width:86px}
+/* Hairlines stay one device pixel on high-DPI screens. */
+@media (min-resolution:1.5dppx){.olw-ribbon{--rb-hair:.75px}.olw-rb-group{border-right-width:var(--rb-hair)}.olw-rb-panel{border-top-width:var(--rb-hair)}}
+@media (min-resolution:2dppx){.olw-ribbon{--rb-hair:.5px}}
+/* Narrow windows: icon-only small buttons (labels still exposed through title/aria). */
+@media(max-width:900px){.olw-ribbon .olw-rb-item:not(.olw-rb-large) span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}}
+@media(max-height:620px){.olw-rb-panel{min-height:0}.olw-rb-items,.olw-rb-rows{height:44px}.olw-rb-row{height:21px}.olw-ribbon .olw-rb-large{height:44px}.olw-ribbon .olw-rb-large svg{width:18px;height:18px}.olw-rb-more>button{height:44px}}
+@media(prefers-reduced-motion:no-preference){.olw-ribbon button{transition:background-color .12s}}
+@media(forced-colors:active){.olw-ribbon .olw-rb-on,.olw-ribbon .olw-rb-tab[aria-selected=true]{outline:1px solid CanvasText}.olw-rb-swbar{forced-color-adjust:none}.olw-rb-pop,.olw-rb-menu,.olw-rb-qatpanel{border-color:CanvasText}}
+.olw-rb-panel,.olw-rb-groups{gap:8px}
+.olw-rb-group{padding-inline:8px}
+.olw-rb-compact .olw-rb-group{padding-inline:5px}
+.olw-rb-overflow{max-height:min(60vh,420px);max-width:calc(100vw - 16px);overflow:auto}
+.olw-rb-layout{left:auto;right:0;width:min(300px,calc(100vw - 108px))}
+.olw-rb-layout details{border-top:1px solid var(--rb-line);padding:5px 0}
+.olw-rb-layout summary{cursor:pointer;padding:2px 0}
+.olw-rb-layout label{display:flex;align-items:center;gap:5px;flex:1;min-width:0}

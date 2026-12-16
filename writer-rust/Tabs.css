@@ -1,0 +1,96 @@
+.draft-tabs { position: relative; min-width: 0; }
+.draft-tabs-list { display: flex; gap: 6px; overflow-x: auto; padding: 5px 8px; align-items: center; }
+.draft-tabs-list > button { flex: none; white-space: nowrap; }
+.draft-tabs-item {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 1px;
+  padding: 2px 3px;
+  border: 1px solid #d9e4e4;
+  background: #f5f8f8;
+  border-radius: 8px;
+}
+.draft-tabs-item:has([aria-current]) {
+  background: #e1f4ef;
+  border-color: #53a99c;
+  color: #075f56;
+  box-shadow: inset 0 -2px #137669;
+}
+:root[data-theme=dark] .draft-tabs-item { background: #263941; border-color: #48616b; }
+:root[data-theme=dark] .draft-tabs-item:has([aria-current]) {
+  background: #174941; border-color: #56b7a8; box-shadow: inset 0 -2px #65d3be;
+}
+.draft-tabs-item button:not(.draft-tabs-select) {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border-radius: 5px;
+}
+.draft-tabs-item .draft-tabs-pin[aria-pressed=true] svg { fill: currentColor; }
+.draft-tabs-item .draft-tabs-pin[aria-pressed=false] svg { transform: rotate(32deg); }
+.draft-tabs-item button:last-child:hover { color: white; background: #b3313b; }
+.draft-tabs-list button {
+  padding: .3rem .5rem;
+  color: inherit;
+  background: transparent;
+  border: 1px solid transparent;
+  cursor: pointer;
+}
+.draft-tabs-list button:hover { background: color-mix(in srgb, currentColor 10%, transparent); }
+.draft-tabs-list button[aria-current] { font-weight: 600; }
+.draft-tabs-select { display: block; max-width: 14rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.draft-tabs-item[data-drop]::after {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  border-inline-start: 2px solid currentColor;
+  pointer-events: none;
+}
+.draft-tabs-item[data-drop="before"]::after { inset-inline-start: 0; }
+.draft-tabs-item[data-drop="after"]::after { inset-inline-end: 0; }
+.draft-tabs-list .draft-tabs-select { display: block; cursor: grab; user-select: none; }
+.draft-tabs[data-detaching] .draft-tabs-list { outline: 2px dashed var(--accent, #168776); outline-offset: -2px; }
+.draft-tabs-detach-guide {
+  position: absolute;
+  top: calc(100% + .25rem);
+  inset-inline-start: .25rem;
+  z-index: 8;
+  pointer-events: none;
+}
+.draft-tabs-menu, .draft-tabs-detach-guide {
+  padding: .25rem;
+  color: CanvasText;
+  background: Canvas;
+  border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+  border-radius: .4rem;
+  box-shadow: 0 .25rem .75rem #0003;
+}
+.draft-tabs-detach-guide { padding: .4rem .65rem; }
+.draft-tabs-menu { position: fixed; z-index: 80; min-width: 10rem; }
+.draft-tabs-menu button {
+  display: block;
+  width: 100%;
+  padding: .35rem .55rem;
+  text-align: start;
+  font: inherit;
+  color: inherit;
+  border: 0;
+  border-radius: .25rem;
+  background: transparent;
+}
+.draft-tabs-menu button:is(:hover,:focus-visible):not(:disabled) {
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+.draft-tabs-menu button:disabled { opacity: .45; }
+.draft-tabs-list .draft-tabs-pin { opacity: .55; }
+.draft-tabs-list .draft-tabs-pin[aria-pressed="true"],
+.draft-tabs-list .draft-tabs-pin:hover,
+.draft-tabs-list .draft-tabs-pin:focus-visible { opacity: 1; }
+.draft-tabs-closed { max-height: 10rem; overflow: auto; margin: 0; padding: .25rem; list-style: none; }
+.draft-tabs-closed button { width: 100%; justify-content: flex-start; overflow-wrap: anywhere; }

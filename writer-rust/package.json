@@ -1,0 +1,42 @@
+{
+  "name": "writer-rust",
+  "private": true,
+  "version": "0.4.0-alpha.52",
+  "type": "module",
+  "scripts": {
+    "prebuild": "node --test tests/changelog.test.js",
+    "build": "vite build",
+    "test": "node --test tests/*.test.js"
+  },
+  "dependencies": {
+    "@codemirror/lang-html": "^6",
+    "@codemirror/state": "^6.7.6",
+    "@tauri-apps/api": "^2",
+    "@tiptap/extension-highlight": "^3.35.2",
+    "@tiptap/extension-image": "^3",
+    "@tiptap/extension-subscript": "^3.35.2",
+    "@tiptap/extension-superscript": "^3.35.2",
+    "@tiptap/extension-table": "^3.35.2",
+    "@tiptap/extension-text-align": "^3.35.2",
+    "@tiptap/extension-text-style": "^3.35.2",
+    "@tiptap/react": "^3",
+    "@tiptap/starter-kit": "^3",
+    "codemirror": "^6",
+    "dompurify": "^3",
+    "lucide-react": "^0.560.0",
+    "marked": "^18.4.1",
+    "parse5": "^8.1.1",
+    "react": "^19",
+    "react-dom": "^19",
+    "turndown": "^7.2.5",
+    "@codemirror/commands": "^6.11.2",
+    "@codemirror/search": "^6.7.3",
+    "@codemirror/language": "^6.13.1",
+    "@codemirror/autocomplete": "^6.20.4",
+    "@tiptap/pm": "^3.35.2"
+  },
+  "devDependencies": {
+    "jsdom": "^27",
+    "vite": "^7"
+  }
+}

@@ -1,0 +1,25 @@
+.writing-sidebar {
+ flex: 0 0 clamp(12rem, 19vw, 17rem);
+ padding: 1rem;
+ overflow: auto;
+ border-right: 0;
+ border-inline-start: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+ background: var(--panel-bg, Canvas);
+ color: var(--text, CanvasText);
+}
+
+.writing-sidebar h2, .writing-shortcuts h2 { margin: 0; font-size: 1.15rem; }
+.writing-sidebar h3 { margin: 0 0 .5rem; font-size: .95rem; }
+.writing-sidebar dl { display: grid; grid-template-columns: 1fr auto; gap: .55rem; margin: 1rem 0; }
+.writing-sidebar dd { margin: 0; text-align: end; font-variant-numeric: tabular-nums; }
+.writing-sidebar nav { margin: 0 0 1rem; }
+.writing-sidebar ol, .writing-shortcuts ul { padding: 0; margin: 0; list-style: none; }
+.writing-sidebar nav button { width: 100%; justify-content: start; text-align: start; overflow-wrap: anywhere; }
+.writing-sidebar .writing-level { flex: none; font-size: .75rem; opacity: .8; }
+.writing-actions { display: flex; flex-wrap: wrap; gap: .35rem; }
+.writing-sidebar button, .writing-shortcuts button:not(.primary) { color: inherit; }
+.writing-shortcuts { width: min(33rem, calc(100% - 2rem)); max-height: 90vh; overflow: auto; }
+.writing-shortcuts li { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: .35rem; }
+.writing-shortcuts li > button { border: 1px solid color-mix(in srgb, currentColor 20%, transparent); }
+.writing-shortcuts [role="status"] { min-height: 1.2em; }
+.writing-shortcuts .writing-actions { justify-content: end; }

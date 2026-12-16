@@ -1,0 +1,33 @@
+/* #16 Library maintenance — every rule is scoped under .maint */
+.maint{display:grid;gap:10px;min-width:0}
+.maint h3{font-size:14px;margin:10px 0 4px}
+.maint .maint-lead,.maint .maint-hint{color:#4d6866;margin:0}
+.maint .maint-hint{font-size:12px}
+.maint .maint-tabs{display:flex;gap:4px;border-bottom:1px solid #d5e1df}
+.maint .maint-tabs button{border:none;background:none;padding:7px 12px;border-bottom:2px solid transparent;border-radius:0;cursor:pointer;color:inherit}
+.maint .maint-tabs button.on{border-bottom-color:#15877a;color:#12675b;font-weight:600}
+.maint .maint-tabs button:focus-visible{outline:2px solid #15877a;outline-offset:-2px}
+.maint .maint-policy{display:grid;gap:8px}
+.maint .maint-section{display:grid;gap:8px}
+.maint .maint-section p{margin:0}
+.maint .maint-list,.maint .maint-report{list-style:none;margin:0;padding:0;max-height:26vh;overflow:auto;border:1px solid #e1e9e7;border-radius:8px;font-size:12px}
+.maint .maint-list li,.maint .maint-report li{display:flex;align-items:center;gap:6px;padding:5px 8px;border-bottom:1px solid #eef3f2;overflow-wrap:anywhere}
+.maint .maint-list li:last-child,.maint .maint-report li:last-child{border-bottom:none}
+.maint .maint-list li button{margin-left:auto}
+.maint .maint-more{color:#5e7674;font-style:italic}
+.maint .maint-ok::before{content:'✓';color:#12675b}
+.maint .maint-warn::before{content:'!';color:#9a6a00;font-weight:700}
+.maint .maint-error::before{content:'✕';color:#b3261e}
+.maint p.maint-error{color:#b3261e;background:#fdecea;border-radius:6px;padding:6px 10px}
+.maint p.maint-error::before{content:none}
+.maint .maint-notice{color:#12675b}
+.maint .maint-confirm{border:1px solid #e3c27a;background:#fff8e6;border-radius:8px;padding:10px 12px}
+.maint .maint-confirm p{margin:0 0 6px}
+.maint .maint-foot{margin-top:4px}
+@media (prefers-color-scheme:dark){
+ .maint .maint-lead,.maint .maint-hint,.maint .maint-more{color:#a9bfbc}
+ .maint .maint-list,.maint .maint-report{border-color:#35514e}
+ .maint .maint-list li,.maint .maint-report li{border-color:#2a4441}
+ .maint .maint-confirm{background:#3a3220;border-color:#7a6431}
+ .maint p.maint-error{background:#4a2321;color:#ffb4ab}
+}
