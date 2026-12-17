@@ -49,6 +49,28 @@ test('HTML modal edits one atomic block, rejects stale changes and restores on u
  editor.commands.undo()
  assert.equal(save(),html)
 })
+for(const block of ['<section data-x="1">raw</section>',grid,'<table><tbody><tr><td>A</td></tr></tbody></table>']){
+ test('empty source deletes only the target and supports undo/redo: '+block.slice(0,16),t=>{
+  const before='<p>前文</p>',after='<p>後文</p>',html=before+block+after
+  const {editor,session,save}=open(t,html)
+  const target=blockAt(editor,session,editor.state.doc.firstChild.nodeSize)
+  assert.ok(replaceBlock(editor,session,extensions,target,' \n '))
+  assert.equal(save(),before+after)
+  assert.equal(replaceBlock(editor,session,extensions,target,''),false)
+  editor.commands.undo()
+  assert.equal(save(),html)
+  editor.commands.redo()
+  assert.equal(save(),before+after)
+ })
+}
+test('deleting the only block leaves an editable document',t=>{
+ const {editor,session,save}=open(t,grid)
+ assert.ok(replaceBlock(editor,session,extensions,blockAt(editor,session,0),''))
+ assert.equal(save(),'')
+ assert.equal(editor.state.doc.firstChild.type.name,'paragraph')
+ editor.commands.undo()
+ assert.equal(save(),grid)
+})
 for(const kind of ['tip','warning','summary','pros-cons','two-columns','download'])test('editable template '+kind,t=>{
  const html=blockTemplateHtml(kind,{title:'標題',body:'文字',left:'甲',right:'乙',url:'https://example.org/',linkText:'下載'},{headings:['優點','缺點']})
  const {editor,session,save}=open(t,'')

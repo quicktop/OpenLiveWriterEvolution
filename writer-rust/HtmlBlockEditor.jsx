@@ -21,6 +21,7 @@ export function HtmlBlockEditor({t,html,apply,close,delay=250}){
  const [wrap,setWrap]=useState(true)
  const dialog=useRef(null),text=useRef(null),live=useRef(true),lastEdit=useRef(0)
  const dirty=source!==original
+ const removing=!source.trim()
 
  useEffect(()=>{
   live.current=true
@@ -56,7 +57,7 @@ export function HtmlBlockEditor({t,html,apply,close,delay=250}){
   if(busy)return
   if(!dirty){setMessage(t('沒有變更。','No changes.'));return}
   const errors=blockWarnings(source).filter(w=>w.level==='error')
-  if(errors.length&&ask!=='apply'){setAsk('apply');setMessage('');return}
+  if((removing||errors.length)&&ask!=='apply'){setAsk('apply');setMessage('');return}
   setBusy(true);setAsk(null);setMessage('')
   let result,failure=''
   try{result=await apply(source)}catch(e){result=false;failure=String(e?.message||e||'')}
@@ -109,13 +110,15 @@ export function HtmlBlockEditor({t,html,apply,close,delay=250}){
    {findings.map((w,i)=><li key={w.code+i} className={'hblock-'+w.level}>{warningText(w,t)}</li>)}
    <li className="hblock-info">{t('預覽在隔離框架中顯示：不執行指令碼、不連網、連結與表單無作用。','The preview is isolated: no scripts, no network, links and forms are inert.')}</li>
   </ul>
-  {ask==='apply'&&<p className="hblock-ask" role="alert">{t('原始碼有結構問題，套用後可能影響文章其餘部分。再按一次「仍要套用」確認。','The source has structural problems that may affect the rest of the post. Press “Apply anyway” to confirm.')}</p>}
+  {ask==='apply'&&<p className="hblock-ask" role="alert">{removing
+   ?t('原始碼已清空。確定要刪除此區塊嗎？刪除後可在編輯器按 Ctrl+Z 復原。','The source is empty. Delete this block? Press Ctrl+Z in the editor to undo the deletion.')
+   :t('原始碼有結構問題，套用後可能影響文章其餘部分。再按一次「仍要套用」確認。','The source has structural problems that may affect the rest of the post. Press “Apply anyway” to confirm.')}</p>}
   {ask==='discard'&&<p className="hblock-ask" role="alert">{t('變更尚未套用。再按一次「放棄變更」關閉，或繼續編輯。','Changes are not applied. Press “Discard changes” to close, or keep editing.')}</p>}
   <div className="hblock-footer">
    <span className="hblock-status" role="status">{busy?t('套用中…','Applying…'):message}</span>
    <button type="button" onClick={cancel} disabled={busy}>{ask==='discard'?t('放棄變更','Discard changes'):t('取消','Cancel')}</button>
    <button type="button" className={'hblock-apply'+(errors?' hblock-risky':'')} onClick={requestApply} disabled={busy||!dirty}>
-    {ask==='apply'?t('仍要套用','Apply anyway'):t('套用','Apply')}
+    {ask==='apply'?(removing?t('刪除此區塊','Delete block'):t('仍要套用','Apply anyway')):t('套用','Apply')}
    </button>
   </div>
  </dialog>

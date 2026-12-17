@@ -152,6 +152,23 @@ test('apply that throws keeps the dialog open with the reason',async()=>{
  }finally{await m.unmount()}
 })
 
+test('empty source requires explicit deletion and editing resets the confirmation',async()=>{
+ const m=await mount({t:zh})
+ try{
+  await m.type('')
+  await m.click('套用')
+  assert.ok(button('刪除此區塊'))
+  assert.equal(m.calls.apply.length,0)
+  await m.type('<p>keep</p>')
+  assert.equal(button('刪除此區塊'),undefined)
+  await m.type('  ')
+  await m.click('套用')
+  await m.click('刪除此區塊')
+  assert.deepEqual(m.calls.apply,['  '])
+  assert.equal(m.calls.close,1)
+ }finally{await m.unmount()}
+})
+
 test('structural errors need a second explicit confirmation',async()=>{
  const m=await mount({})
  try{

@@ -2,6 +2,13 @@
 
 Newest first. Historical features and limitations describe each release at the time.
 
+## 0.4.0-alpha.59
+
+### Fixed
+
+- Fixed the Edit HTML Block dialog staying open when the source was cleared. If the source is empty or contains only whitespace, choose Apply and then Delete block to remove the block and close the dialog.
+- Deletion preserves surrounding content and can be undone with Ctrl+Z. The editor remains usable after the last block is removed.
+
 ## 0.4.0-alpha.58
 
 ### Fixed

@@ -6,7 +6,7 @@ Open Live Writer Evolution 讓您可以輕鬆撰寫、預覽並發布文章到�
 
 Writer Rust 可離線撰寫 WordPress 文章，並排編輯 HTML 與檢視預覽，也能直接調整圖片、表格和版面。需要 WebView2，試用前請先備份文庫。
 
-[下載 0.4.0-alpha.58](https://github.com/quicktop/OpenLiveWriterEvolution/releases/tag/writer-rust-v0.4.0-alpha.58) · [完整功能介紹與清單](writer-rust/FEATURES.md) · [English feature guide](writer-rust/FEATURES.en.md) · [使用與建置說明](writer-rust/README.md)
+[下載 0.4.0-alpha.59](https://github.com/quicktop/OpenLiveWriterEvolution/releases/tag/writer-rust-v0.4.0-alpha.59) · [完整功能介紹與清單](writer-rust/FEATURES.md) · [English feature guide](writer-rust/FEATURES.en.md) · [使用與建置說明](writer-rust/README.md)
 
 ## 經典版 · Windows x86
 

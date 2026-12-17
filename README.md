@@ -4,7 +4,7 @@ This is a community-driven fork of Open Live Writer, focused on modern WordPress
 
 ## Writer Rust · Windows x64 公開測試版 / Public preview
 
-**[0.4.0-alpha.58 下載 / Download](https://github.com/quicktop/OpenLiveWriterEvolution/releases/tag/writer-rust-v0.4.0-alpha.58)** · [完整功能介紹與清單](writer-rust/FEATURES.md) · [Feature guide and checklist](writer-rust/FEATURES.en.md)
+**[0.4.0-alpha.59 下載 / Download](https://github.com/quicktop/OpenLiveWriterEvolution/releases/tag/writer-rust-v0.4.0-alpha.59)** · [完整功能介紹與清單](writer-rust/FEATURES.md) · [Feature guide and checklist](writer-rust/FEATURES.en.md)
 
 [使用與建置說明](writer-rust/README.md) · [繁中更新紀錄](writer-rust/CHANGELOG.md) · [English changelog](writer-rust/CHANGELOG.en.md) · [Roadmap](writer-rust/ROADMAP.md)
 

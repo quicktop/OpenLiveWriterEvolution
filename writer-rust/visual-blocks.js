@@ -18,10 +18,18 @@ function parse(editor,session,extensions,html){
  return {next,fragment}
 }
 export function replaceBlock(editor,session,extensions,target,html){
- if(editor.isDestroyed||!editor.isEditable||editor.view.composing||!html.trim())return false
+ if(editor.isDestroyed||!editor.isEditable||editor.view.composing)return false
  const {pos,node}=target,{doc,tr}=editor.state
  if(pos>=doc.content.size||doc.nodeAt(pos)!==node)return false
  if(html===target.html)return true
+ if(!html.trim()){
+  // Delete only the confirmed node. ProseMirror supplies a paragraph if required.
+  const deletion=closeHistory(tr).delete(pos,pos+node.nodeSize)
+  if(!deletion.docChanged)return false
+  editor.view.dispatch(deletion)
+  editor.view.dispatch(closeHistory(editor.state.tr))
+  return true
+ }
  const {next,fragment}=parse(editor,session,extensions,html)
  const $pos=doc.resolve(pos)
  if(!$pos.parent.canReplace($pos.index(),$pos.index()+1,fragment))return false
