@@ -20,7 +20,8 @@ export async function runUiLayoutSmoke(send) {
               Array.from(sheet.cssRules, rule => rule.cssText)).join('\\n');
             if (!css.includes('--dialog-surface')) throw Error('Load the built Writer UI before running this fixture');
             const frame = document.createElement('iframe');
-            frame.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:100%;border:0;margin:0;z-index:2147483647';
+            // Percentage sizes can round up a CSS pixel under fractional WebView2 scaling.
+            frame.style.cssText = 'position:fixed;top:0;left:0;width:${width}px;height:${height}px;border:0;margin:0;z-index:2147483647';
             const loaded = new Promise(resolve => frame.onload = resolve);
             frame.srcdoc = html(css, ${JSON.stringify(lang)}, ${JSON.stringify(theme)});
             try {

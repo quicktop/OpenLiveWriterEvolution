@@ -130,6 +130,44 @@ try {
   await until("document.querySelector('.cm-content')?.textContent.includes('Snapshot-43')")
   console.log('Cross-mode undo and redo verified')
  }else if(process.env.WRITER_SMOKE_LAYOUT==='1'){
+  const title='Inline formatting'
+  const html='<p>前文<strong>粗體</strong>後文</p><h4>標題<strong>重點</strong>說明</h4>'
+  await invoke('save',{draft:{id:'',revision:0,title,html,updated:0}})
+  await openFixture(title)
+  const inline=await evaluate(`(()=>{
+   const bold=document.querySelector('.tiptap p strong')
+   const range=document.createRange()
+   range.selectNodeContents(bold.parentElement)
+   const rects=Array.from(range.getClientRects()).filter(r=>r.width)
+   const row=selector=>getComputedStyle(document.querySelector('aside .item.current '+selector))
+   // Test the app stylesheet separately from Tiptap's supported HTML schema.
+   const probe=document.querySelector('.tiptap').cloneNode(false)
+   probe.style.cssText='position:fixed;visibility:hidden;width:500px;top:0;left:0'
+   document.querySelector('.paper').append(probe)
+   const broken=[]
+   try{
+    for(const tag of 'strong time b a span em i u s del ins code kbd samp var mark small sub sup abbr cite q label'.split(' ')){
+     const el=document.createElement(tag)
+     el.textContent='中'
+     probe.replaceChildren('前',el,'後')
+     const css=getComputedStyle(el)
+     if(css.display!=='inline'||css.whiteSpace==='nowrap'||css.marginLeft==='auto')broken.push(tag)
+    }
+   }finally{probe.remove()}
+   return {broken,heading:getComputedStyle(document.querySelector('.tiptap h4')).display,
+    display:getComputedStyle(bold).display,wrap:getComputedStyle(bold).whiteSpace,
+    sameLine:rects.every(r=>r.top<rects[0].bottom&&r.bottom>rects[0].top),
+    sidebar:[row('strong').display,row('strong').textOverflow,row('time').display]}
+  })()`)
+  console.log('Inline formatting',inline)
+  assert.deepEqual(inline.broken,[])
+  assert.equal(inline.heading,'block')
+  assert.equal(inline.display,'inline')
+  assert.notEqual(inline.wrap,'nowrap')
+  assert.ok(inline.sameLine)
+  assert.deepEqual(inline.sidebar,['block','ellipsis','block'])
+  await click('.modes button:nth-child(2)')
+  await until("document.querySelector('.cm-content')?.textContent.includes('前文<strong>粗體</strong>後文')")
   const {runUiLayoutSmoke}=await import('./ui-layout-smoke.mjs')
   const results=await runUiLayoutSmoke((method,params)=>new Promise((resolve,reject)=>{
    const key=++id

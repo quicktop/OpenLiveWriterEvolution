@@ -2,6 +2,13 @@
 
 Newest first. Historical features and limitations describe each release at the time.
 
+## 0.4.0-alpha.58
+
+### Fixed
+
+- Bold text (`<strong>`) and times (`<time>`) now flow with surrounding text in the visual editor and wrap naturally. No changes to article HTML are required.
+- Level-four headings (`<h4>`) no longer inherit the sidebar's font size and layout. Draft list and form styles no longer interfere with inline formatting.
+
 ## 0.4.0-alpha.57
 
 ### Fixed
