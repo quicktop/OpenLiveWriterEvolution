@@ -48,6 +48,10 @@ jobs:
           node tests/storage-smoke.mjs "out/WriterRust-$version-win-x64/WriterRust.exe"
       - name: Verify setup and calculate SHA-256
         run: ./release.ps1
+      - name: Exercise signing guards and inventory locked licenses
+        run: |
+          ./signing/Test.ps1
+          node signing/Inventory.mjs
       - uses: actions/upload-artifact@v4
         with:
           name: writer-rust-win-x64

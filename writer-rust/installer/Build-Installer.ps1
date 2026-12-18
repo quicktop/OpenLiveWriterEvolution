@@ -47,13 +47,22 @@ try {
     $versionFile = Join-Path $staging 'version.txt'
     [IO.File]::WriteAllText($versionFile, $version)
     $exe = Join-Path $staging 'Setup.exe'
-    & $compiler "/win32icon:$PSScriptRoot\..\icon.ico" /nologo /target:winexe /platform:x64 /optimize+ /codepage:65001 /reference:System.Windows.Forms.dll "/out:$exe" "/resource:$versionFile,writer.version" @resources (Join-Path $PSScriptRoot 'Setup.cs')
+    $metadata = Join-Path $staging 'metadata.cs'
+    $numeric = $version -replace '-(alpha|beta|rc)\.', '.'
+    [IO.File]::WriteAllText($metadata, @"
+using System.Reflection;
+[assembly: AssemblyProduct("Open Live Writer Evolution Rust")]
+[assembly: AssemblyTitle("Writer Rust Setup")]
+[assembly: AssemblyFileVersion("$numeric")]
+[assembly: AssemblyInformationalVersion("$version")]
+"@)
+    & $compiler "/win32icon:$PSScriptRoot\..\icon.ico" /nologo /target:winexe /platform:x64 /optimize+ /codepage:65001 /reference:System.Windows.Forms.dll "/out:$exe" "/resource:$versionFile,writer.version" @resources $metadata (Join-Path $PSScriptRoot 'Setup.cs')
     if ($LASTEXITCODE) { throw "C# compilation failed ($LASTEXITCODE)." }
     [IO.File]::Copy($exe, $destination, $false)
     Get-FileHash -LiteralPath $destination
 } finally {
     # Only clean files in the newly allocated temporary build directory.
-    foreach ($name in ($files + @('version.txt', 'Setup.exe'))) {
+    foreach ($name in ($files + @('version.txt', 'Setup.exe', 'metadata.cs'))) {
         $path = Join-Path $staging $name
         if ([IO.File]::Exists($path)) { [IO.File]::Delete($path) }
     }

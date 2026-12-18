@@ -8,6 +8,7 @@ jobs:
   verify:
     uses: ./.github/workflows/rust-ci.yml
   publish:
+    if: vars.WRITER_RUST_SIGNING == '' || vars.WRITER_RUST_SIGNING == 'unsigned'
     needs: verify
     runs-on: ubuntu-latest
     permissions:
@@ -30,5 +31,5 @@ jobs:
           sha256sum --check "SHA256SUMS.txt"
           gh release create "$tag" --repo "$GITHUB_REPOSITORY" --verify-tag --prerelease --latest=false \
             --title "Writer Rust $version · Windows x64 Preview" \
-            --notes "Windows x64 · WebView2 · Unsigned preview. Back up drafts before testing. 測試版尚未簽章，請先備份草稿。[繁中](https://github.com/$GITHUB_REPOSITORY/blob/$tag/writer-rust/CHANGELOG.md) · [English](https://github.com/$GITHUB_REPOSITORY/blob/$tag/writer-rust/CHANGELOG.en.md)" \
+            --notes "Windows x64 · WebView2 · Unsigned preview. Back up drafts before testing. 測試版尚未簽章，請先備份草稿。[Code signing policy](https://github.com/$GITHUB_REPOSITORY/blob/$tag/writer-rust/SIGNING.md) · [繁中](https://github.com/$GITHUB_REPOSITORY/blob/$tag/writer-rust/CHANGELOG.md) · [English](https://github.com/$GITHUB_REPOSITORY/blob/$tag/writer-rust/CHANGELOG.en.md)" \
             "$base-setup.exe" "$base.zip" "$base-portable.zip" "SHA256SUMS.txt"

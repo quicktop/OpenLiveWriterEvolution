@@ -1,0 +1,102 @@
+name: Writer Rust signing candidate
+on: workflow_dispatch
+permissions:
+  contents: read
+  actions: read
+jobs:
+  verify:
+    if: github.repository == 'quicktop/OpenLiveWriterEvolution' && github.ref == 'refs/heads/master' && vars.WRITER_RUST_SIGNING == 'required'
+    uses: ./.github/workflows/rust-ci.yml
+  sign:
+    needs: verify
+    runs-on: windows-2022
+    environment: writer-rust-signing
+    timeout-minutes: 140
+    defaults:
+      run:
+        working-directory: writer-rust
+        shell: pwsh
+    env:
+      WRITER_SIGNER_SHA256: ${{ vars.WRITER_SIGNER_SHA256 }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: writer-rust-win-x64
+          path: writer-rust/ci
+      - name: Stage the tested build
+        run: |
+          if ($env:WRITER_SIGNER_SHA256 -notmatch '^[A-Fa-f0-9]{64}$') { throw 'Configure signer pin first' }
+          $v = (Get-Content tauri.conf.json -Raw | ConvertFrom-Json).version
+          $base = "WriterRust-$v-win-x64"
+          "STAGE=out/$base" >> $env:GITHUB_ENV
+          foreach ($suffix in @('', '-portable')) {
+            Expand-Archive -LiteralPath "ci/$base$suffix.zip" -DestinationPath "out/$base$suffix"
+          }
+          New-Item -ItemType Directory unsigned
+          Copy-Item "out/$base/WriterRust.exe" unsigned/WriterRust.exe
+      - uses: actions/upload-artifact@v4
+        id: app
+        with:
+          name: unsigned-app
+          path: writer-rust/unsigned/WriterRust.exe
+          if-no-files-found: error
+          retention-days: 1
+      - name: Request app signature
+        uses: SignPath/github-action-submit-signing-request@c92b958760219087e01f8d67a1669ed57afe2627 # v2
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT }}
+          signing-policy-slug: ${{ vars.SIGNPATH_POLICY }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_APP_CONFIG }}
+          github-artifact-id: ${{ steps.app.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: ${{ github.workspace }}/writer-rust/signed-app
+      - name: Check signed app and embed identical bytes in both ZIPs and setup
+        run: |
+          ./signing/Verify.ps1 -File signed-app/WriterRust.exe -Original unsigned/WriterRust.exe
+          $target = 'target/x86_64-pc-windows-msvc/release'
+          New-Item -ItemType Directory -Force $target
+          Copy-Item signed-app/WriterRust.exe "$target/writer-rust.exe"
+          foreach ($suffix in @('', '-portable')) {
+            $dir = "$env:STAGE$suffix"
+            Copy-Item signed-app/WriterRust.exe "$dir/WriterRust.exe" -Force
+            Compress-Archive -Path "$dir/*" -DestinationPath "$dir.zip"
+          }
+          ./verify-zips.ps1
+          ./installer/Build-Installer.ps1 -Stage $env:STAGE -Output "$PWD/unsigned/setup.exe"
+      - uses: actions/upload-artifact@v4
+        id: setup
+        with:
+          name: unsigned-setup
+          path: writer-rust/unsigned/setup.exe
+          if-no-files-found: error
+          retention-days: 1
+      - name: Request setup signature
+        uses: SignPath/github-action-submit-signing-request@c92b958760219087e01f8d67a1669ed57afe2627 # v2
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT }}
+          signing-policy-slug: ${{ vars.SIGNPATH_POLICY }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_SETUP_CONFIG }}
+          github-artifact-id: ${{ steps.setup.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: ${{ github.workspace }}/writer-rust/signed-setup
+      - name: Verify signed installer and final payloads before hashing
+        run: |
+          Copy-Item signed-setup/setup.exe "$env:STAGE-setup.exe"
+          ./release.ps1 -VerifySigned
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-writer-rust-${{ github.sha }}
+          if-no-files-found: error
+          path: |
+            writer-rust/out/WriterRust-*-win-x64*.zip
+            writer-rust/out/WriterRust-*-win-x64-setup.exe
+            writer-rust/out/SHA256SUMS.txt

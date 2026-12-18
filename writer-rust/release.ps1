@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param()
+param([switch]$VerifySigned)
 $ErrorActionPreference = 'Stop'
 Push-Location $PSScriptRoot
 try {
@@ -8,7 +8,13 @@ try {
     $stage = Join-Path $PSScriptRoot "out\$name"
     & .\verify-zips.ps1
     & .\installer\Test-Installer.ps1
-    & .\installer\Build-Installer.ps1 -Stage $stage
+    if ($VerifySigned) {
+        & .\signing\Verify.ps1 -File "$stage\WriterRust.exe" -Original "unsigned\WriterRust.exe"
+        & .\signing\Verify.ps1 -File "$stage-setup.exe" -Original "unsigned\setup.exe"
+        if ((Get-FileHash "$stage\WriterRust.exe").Hash -ne (Get-FileHash 'target\x86_64-pc-windows-msvc\release\writer-rust.exe').Hash) { throw 'App mismatch' }
+    } else {
+        & .\installer\Build-Installer.ps1 -Stage $stage
+    }
     $verify = Start-Process -FilePath "$stage-setup.exe" -ArgumentList '--verify' -Wait -PassThru -WindowStyle Hidden
     if ($verify.ExitCode -ne 0) { throw 'Setup verification failed' }
     $hashes = foreach ($suffix in @('-setup.exe','.zip','-portable.zip')) {

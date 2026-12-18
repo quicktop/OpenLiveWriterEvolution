@@ -8,6 +8,8 @@ Writer Rust 可離線撰寫 WordPress 文章，並排編輯 HTML 與檢視預覽
 
 [下載 0.4.0-alpha.59](https://github.com/quicktop/OpenLiveWriterEvolution/releases/tag/writer-rust-v0.4.0-alpha.59) · [完整功能介紹與清單](writer-rust/FEATURES.md) · [English feature guide](writer-rust/FEATURES.en.md) · [使用與建置說明](writer-rust/README.md)
 
+[Code signing policy／程式碼簽章政策](writer-rust/SIGNING.md) · [Privacy／隱私權](writer-rust/PRIVACY.md)
+
 ## 經典版 · Windows x86
 
 ![繁體中文介面 — Ribbon 工具列與部落格設定](docs/images/SCREENSHOT-2.jpg)

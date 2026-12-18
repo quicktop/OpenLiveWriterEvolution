@@ -2,6 +2,13 @@
 
 Newest first. Historical features and limitations describe each release at the time.
 
+## 0.4.0-alpha.60
+
+### Improved
+
+- Added an opt-in Windows code signing workflow with publisher certificate and timestamp checks for the app and installer. Signing is not enabled yet. Check each release page for its signing status.
+- Added bilingual privacy and signing policies, a dependency license inventory and uninstall instructions.
+
 ## 0.4.0-alpha.59
 
 ### Fixed

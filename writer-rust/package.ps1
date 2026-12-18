@@ -22,6 +22,21 @@ try {
             if ($dep.name -eq 'libwebp-sys') { $noticeDirs += (Join-Path $dir 'vendor') }
             if ($dep.name -eq 'libssh2-sys') { $noticeDirs += (Join-Path $dir 'libssh2') }
             if ($dep.name -eq 'libz-sys') { $noticeDirs += (Join-Path $dir 'src\zlib') }
+            $extra = @{
+                'alloc-stdlib 0.3.0' = 'alloc-stdlib'
+                'lazy-regex-proc_macros 3.6.2' = 'lazy-regex'
+                'profiling 1.0.18' = 'profiling'
+                'profiling-procmacros 1.0.18' = 'profiling'
+                'selectors 0.41.0' = 'MPL-2.0'
+                'suppaftp 7.1.0' = 'suppaftp'
+                'webview2-com 0.39.1' = 'webview2-rs'
+                'webview2-com-macros 0.8.1' = 'webview2-rs'
+                'webview2-com-sys 0.39.1' = 'webview2-rs'
+            }["$($dep.name) $($dep.version)"]
+            if ($extra) { [void]$notices.AppendLine([IO.File]::ReadAllText("$PSScriptRoot/signing/licenses/$extra.txt")) }
+            if ($dep.license -eq 'MPL-2.0') {
+                [void]$notices.AppendLine("Source: https://crates.io/api/v1/crates/$($dep.name)/$($dep.version)/download")
+            }
             foreach ($file in (Get-ChildItem -LiteralPath $noticeDirs -File | Where-Object { $_.Name -match '^(LICENSE|LICENCE|COPYING|NOTICE|PATENTS)([.-].*)?$' })) {
                 [void]$notices.AppendLine([IO.File]::ReadAllText($file.FullName))
             }
