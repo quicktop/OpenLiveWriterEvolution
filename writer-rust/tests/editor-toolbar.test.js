@@ -468,6 +468,15 @@ test('context actions target the clicked link, image and table away from the car
  e.view.posAtCoords=()=>null
  try {
   await contextual(dom.querySelector('a'))
+  const calls=[]
+  window.__TAURI_INTERNALS__={invoke:async(...args)=>calls.push(args)}
+  const before=e.state.selection
+  try {
+   await M.act(async()=>menuAction('Open hyperlink').click())
+   assert.deepEqual(calls[0].slice(0,2),['open_hyperlink',{link:'https://example.test/'}])
+   assert.ok(before.eq(e.state.selection))
+  } finally { delete window.__TAURI_INTERNALS__ }
+  await contextual(dom.querySelector('a'))
   await M.act(async()=>menuAction('Edit link').click())
   const form=r.host.querySelector('.etb-form') || document.querySelector('.etb-form')
   assert.equal(form.querySelector('input').value,'https://example.test')

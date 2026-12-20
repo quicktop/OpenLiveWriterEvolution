@@ -2,6 +2,16 @@
 
 Newest first. Historical features and limitations describe each release at the time.
 
+## 0.4.0-alpha.61
+
+### Added
+
+- Right-click a web link in the visual editor and choose Open hyperlink to open it in your default browser.
+
+### Fixed
+
+- Web links now work in Preview and the split editor’s live preview. Click an HTTP or HTTPS link or select it with Tab and press Enter.
+
 ## 0.4.0-alpha.60
 
 ### Improved

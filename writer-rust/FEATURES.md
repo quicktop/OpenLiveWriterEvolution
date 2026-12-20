@@ -2,10 +2,12 @@
 
 [English](FEATURES.en.md) · 繁體中文
 
-適用版本：**0.4.0-alpha.59 · Windows x64 公開測試版（Public Preview）**
-下載：[writer-rust-v0.4.0-alpha.59 發行頁](https://github.com/quicktop/OpenLiveWriterEvolution/releases/tag/writer-rust-v0.4.0-alpha.59)
+適用版本：**0.4.0-alpha.61 · Windows x64 公開測試版（Public Preview）**
+下載：[writer-rust-v0.4.0-alpha.61 發行頁](https://github.com/quicktop/OpenLiveWriterEvolution/releases/tag/writer-rust-v0.4.0-alpha.61)
 
 Writer Rust 是為 WordPress 作者打造的 Windows 桌面寫作工具。你可以離線寫作、視覺編輯或直接改 HTML、處理圖片，確認無誤後再送到自己的網站。它是獨立程式，不使用 C# 版 Open Live Writer 的帳號與設定。
+
+在編輯區對網頁連結按右鍵，選擇「開啟超連結」。在一般預覽和分割預覽中，直接點擊 HTTP 或 HTTPS 連結即可用預設瀏覽器開啟。
 
 > [!IMPORTANT]
 > 這是 alpha 階段的測試版，安裝檔與執行檔**尚未數位簽章**。使用前請先備份文章，並在測試網站確認舊文排版與圖片上傳的結果。

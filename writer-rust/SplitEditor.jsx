@@ -1,3 +1,4 @@
+import {bindPreviewLinks,previewLinks} from './hyperlinks.js'
 import {EditorState} from '@codemirror/state'
 import {sourceExtensions} from './editor-experience'
 import React,{useEffect,useRef,useState} from 'react'
@@ -9,7 +10,7 @@ import {annotateReadingPositions} from './reading-position'
 import {renderPreview,createPreviewQueue,previewShell,writePreview,previewAnchors,scrollPoints,lineToPreview,previewToLine,highlightLine,lineOf,clampRatio,say} from './split-editor'
 import './SplitEditor.css'
 
-const clean=(s,config)=>DOMPurify.sanitize(s,config)
+const clean=(s,config)=>DOMPurify.sanitize(previewLinks(s),config)
 const store={
  get(k){try{return localStorage.getItem(k)}catch{return null}},
  set(k,v){try{localStorage.setItem(k,v)}catch{}}
@@ -112,7 +113,9 @@ export function SplitEditor({imageRevision,readable=true,t,value,change,resolveH
     previewFrame.dataset.olwReadingPane='preview'
     if(live.current.sync)later(fromPreview)
    },{passive:true})
+   bindPreviewLinks(d,t)
    d.addEventListener('click',e=>{
+    if(e.defaultPrevented)return
     e.preventDefault()
     const line=lineOf(e.target)
     if(line==null||!st.view)return

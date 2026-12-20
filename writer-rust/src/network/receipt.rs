@@ -90,6 +90,37 @@ pub(super) fn browse(url: Url) -> Result<()> {
     {
         return Err("url");
     }
+    launch_browser(url)
+}
+
+fn hyperlink_target(link: &str) -> Result<Url> {
+    let url = Url::parse(link).map_err(|_| "url")?;
+    if !matches!(url.scheme(), "http" | "https")
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || url.host_str().is_none()
+    {
+        return Err("url");
+    }
+    Ok(url)
+}
+
+#[tauri::command]
+pub fn open_hyperlink(link: String) -> Result<()> {
+    launch_browser(hyperlink_target(&link)?)
+}
+
+#[test]
+fn hyperlink_only_opens_web_addresses() {
+    for link in ["https://example.test/a#b", "http://example.test/"] {
+        assert_eq!(hyperlink_target(link).unwrap().as_str(), link);
+    }
+    for link in ["file:///C:/test", "javascript:alert(1)", "https://a:b@example.test", "/post"] {
+        assert!(hyperlink_target(link).is_err());
+    }
+}
+
+fn launch_browser(url: Url) -> Result<()> {
     #[cfg(windows)]
     {
         #[link(name = "shell32")]

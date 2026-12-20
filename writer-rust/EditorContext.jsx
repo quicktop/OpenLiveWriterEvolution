@@ -12,6 +12,7 @@ import {canConvertTextToTable, convertTextToTable, convertTableToText, tableRect
 import {blockTransaction, distributeRowHeights, enclosingNode, isContextBlock, isTable,
  tableClipboardAction, wholeTableSelection} from './context-actions.js'
 import './EditorContext.css'
+import {openHyperlink, webLink} from './hyperlinks.js'
 
 // Labels that toolbar.js does not provide: [zh, en].
 const labels = {
@@ -45,6 +46,7 @@ const labels = {
  imageDetails: ['圖片屬性', 'Image properties'],
  textToTable: ['文字轉表格','Text to table'],
  tableToText: ['表格轉純文字','Table to plain text'],
+ openLink: ['開啟超連結', 'Open hyperlink'],
  editLink: ['編輯連結', 'Edit link'],
  headerColumn: ['標題欄', 'Header column'],
  distribute: ['平均分配欄寬', 'Distribute columns'],
@@ -122,25 +124,26 @@ function nodeAtElement(view, element, matches) {
 
 function menuTarget(view, event, keyboard) {
  const {selection, doc} = view.state
- if (keyboard) return {selection, link: selection.$head.marks().some(mark => mark.type.name === 'link')}
+ if (keyboard) return {selection, link: selection.$head.marks().find(mark => mark.type.name === 'link')?.attrs.href}
  const target = event.target?.closest?.('*')
  if (!target || !view.dom.contains(target)) return null
+ const anchor = target.closest('a[href]')
+ const link = anchor?.getAttribute('href')
  const protectedImage=protectedTarget(view,target)
- if(protectedImage)return {selection:NodeSelection.create(doc,protectedImage.pos),protectedImage}
+ if(protectedImage)return {selection:NodeSelection.create(doc,protectedImage.pos),protectedImage,link}
  const image = target.closest('img')
  if (image) {
   const targetImage = nodeAtElement(view, image, node => node?.type.name === 'image')
-  if (targetImage) return {selection: NodeSelection.create(doc, targetImage.pos), link: false}
+  if (targetImage) return {selection: NodeSelection.create(doc, targetImage.pos), link}
  }
  const block = nodeAtElement(view, target, isContextBlock)
  if (block?.node.type.name === 'olwRaw') return {selection: NodeSelection.create(doc, block.pos), block}
- const anchor = target.closest('a[href]')
  const hit = view.posAtCoords({left: event.clientX, top: event.clientY})
  const pos = hit?.pos ?? view.posAtDOM(target, 0)
  if (anchor) {
   const from = view.posAtDOM(anchor, 0)
   const to = view.posAtDOM(anchor, anchor.childNodes.length)
-  if (to > from) return {selection: TextSelection.create(doc, from, to), link: true, block}
+  if (to > from) return {selection: TextSelection.create(doc, from, to), link, block}
  }
  return {
   selection: containsPosition(selection, pos) ? selection : Selection.near(doc.resolve(pos)),
@@ -177,11 +180,13 @@ function blockActions(block, inTable) {
 }
 
 function actionsFor({selection, link, protectedImage, table, block}, editImage) {
- if(protectedImage&&editImage)return imageActions
+ const open = webLink(link) ? [{id:'openLink', can:()=>true}] : []
+ if(protectedImage&&editImage)return [...open, ...imageActions]
  if (selection.node?.type.name === 'image') {
-  return [...(editImage ? [...imageActions, SEP] : []), {id: 'removeImage', command: 'deleteSelection'}]
+  return [...open, ...(editImage ? [...imageActions, SEP] : []), {id: 'removeImage', command: 'deleteSelection'}]
  }
  return [
+  ...open,
   ...(link ? [{id: 'editLink', command: LINK_EVENT}, {id: 'unlink', command: 'unsetLink'}] : []),
   ...(link && (table || block) ? [SEP] : []),
   ...(table ? tableActions : []),
@@ -487,6 +492,7 @@ export function EditorContext({editor, t, editImage, onTableProperties}) {
   if (item.submenu) { setOpen(value => value === item.id ? null : item.id); return }
   setMenu(null)
   if (!canOpen(editor) || editor.state.doc !== menu.doc || !editor.state.selection.eq(menu.original)) return
+  if (item.id === 'openLink') return openHyperlink(menu.link, t)
   const select = ({tr}) => {
    if (!tr.selection.eq(menu.selection)) tr.setSelection(menu.selection)
    return true

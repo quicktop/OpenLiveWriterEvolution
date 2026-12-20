@@ -44,7 +44,7 @@ export function previewShell(t=(zh)=>zh){
  return `<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><meta name="olw-split" content="1">`+
  `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob:; style-src 'unsafe-inline'">`+
  `<style>html{color-scheme:light}body{font:17px/1.85 'Segoe UI','Microsoft JhengHei UI',sans-serif;color:#243341;overflow-wrap:anywhere;margin:0;padding:18px 24px 40vh}`+
- `img{max-width:100%;height:auto}pre{white-space:pre-wrap}table{border-collapse:collapse}td,th{border:1px solid #d4dde0;padding:4px 8px}`+
+ `a[data-olw-url]{color:#0969da;text-decoration:underline;cursor:pointer}img{max-width:100%;height:auto}pre{white-space:pre-wrap}table{border-collapse:collapse}td,th{border:1px solid #d4dde0;padding:4px 8px}`+
  `blockquote{border-left:3px solid #2a8c7c;padding-left:18px;margin-left:0;color:#42645f}`+
  `.olw-active{outline:2px solid #2f80ed55;outline-offset:3px;border-radius:2px}</style></head><body></body></html>`
 }

@@ -246,6 +246,7 @@ fn main() {
             publish, network::estimate::publish_estimate,
             network::receipt::publication_log,
             network::receipt::open_publication,
+            network::receipt::open_hyperlink,
             network::staging::stage_image,
             image_paths::export_named_attachment,
             image_paths::export_post_images,
