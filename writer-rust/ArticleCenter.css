@@ -122,6 +122,10 @@ dialog:has(>.ac-detail){width:min(940px,93vw);padding:0}
 .ac-quick textarea{width:100%;box-sizing:border-box;font:inherit}
 
 .ac-images .image-notice-close{margin-inline-start:auto;flex:none;justify-content:center;width:28px;height:28px;padding:0;text-decoration:none;font-size:20px;line-height:1}
+.load-web-images bdi{max-width:18em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+article>footer .load-web-images{color:var(--dialog-focus);text-decoration:underline;white-space:nowrap;gap:4px}
+article>footer .load-web-images bdi{max-width:min(16em,16vw)}
+@media(max-width:950px){article>footer .load-web-images bdi{display:none}}
 article>footer .image-notice-show{padding:0 4px;white-space:nowrap;color:inherit;text-decoration:underline}
 
 .ac-table .ac-head{flex-shrink:0}

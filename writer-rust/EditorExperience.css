@@ -52,3 +52,62 @@
  .olw-exp-tools{order:10;width:100%;border:none;overflow-x:auto}
  .olw-exp-panel{grid-template-columns:1fr;right:8px;left:8px;width:auto}
 }
+
+/* Keep CodeMirror's line break between Find and Replace. Inline controls can
+   wrap in a narrow split pane without inheriting the full-width form layout. */
+.cm-editor .cm-panel.cm-search {
+  padding: 5px 34px 5px 10px;
+  max-height: 40vh;
+  overflow: auto;
+  background: var(--dialog-field);
+  color: var(--dialog-text);
+  font: 13px/1.4 'Segoe UI','Microsoft JhengHei UI',sans-serif;
+}
+.cm-editor .cm-panel.cm-search :is(input, button, label) {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
+  width: auto;
+  max-width: 100%;
+  margin: 3px 6px 3px 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+.cm-editor .cm-panel.cm-search .cm-textfield {
+  width: min(18em, calc(100% - 6px));
+  height: 28px;
+  padding: 3px 7px;
+  border: 1px solid var(--dialog-control-border);
+  border-radius: 5px;
+  background: var(--dialog-surface);
+}
+.cm-editor .cm-panel.cm-search label { gap: 5px; cursor: pointer }
+.cm-editor .cm-panel.cm-search input[type=checkbox] {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--dialog-accent);
+}
+.cm-editor .cm-panel.cm-search button.cm-button {
+  height: 28px;
+  padding: 0 9px;
+  border: 1px solid var(--dialog-border);
+  border-radius: 5px;
+  background: var(--dialog-surface);
+}
+.cm-editor .cm-panel.cm-search button[name=close] {
+  top: 8px;
+  right: 4px;
+  margin: 0;
+  width: 26px;
+  height: 28px;
+  font-size: 18px;
+}
+.cm-editor .cm-panel.cm-search button:hover { background: var(--dialog-hover) }
+.cm-editor .cm-panel.cm-search :is(input,button):focus-visible {
+  outline: 2px solid var(--dialog-focus);
+  outline-offset: 1px;
+}

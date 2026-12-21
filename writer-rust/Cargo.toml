@@ -1,6 +1,6 @@
 [package]
 name = "writer-rust"
-version = "0.4.0-alpha.61"
+version = "0.4.0-alpha.62"
 edition = "2021"
 publish = false
 

@@ -80,6 +80,47 @@ pub(super) fn post() -> Value {
     json!({"id":42,"status":"publish","modified_gmt":"2026-01-01T00:00:00","title":{"raw":"測試"},"content":{"raw":"content"}})
 }
 #[test]
+fn preserve_publication_date_uses_checked_remote_time() {
+    for (status, date, expected) in [
+        ("publish", "2020-01-01T16:15:23", "publish"),
+        ("draft", "2020-01-01T16:15:23", "publish"),
+        ("future", "2999-01-01T16:15:23", "future"),
+        ("publish", "2999-01-01T16:15:23", "downgrade"),
+        ("draft", "", ""),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let srv = TcpListener::bind("127.0.0.1:0").unwrap();
+        let mut j = job(root, &srv);
+        j.parts = vec![j.parts.concat()];
+        j.preserve_date = true;
+        j.options = Some(serde_json::from_value(json!({"date":"2099-05-01T00:00:00"})).unwrap());
+        let mut remote = post();
+        remote["status"] = json!(status);
+        if !date.is_empty() { remote["date_gmt"] = json!(date); }
+        let state = State { post:42, version:version(&remote).unwrap(), ..Default::default() };
+        write_state(&root.join(format!("{}.remote", j.id)), &state).unwrap();
+        let t = thread::spawn(move || {
+            let (s, _, _) = request(&srv);
+            respond(s, remote.clone());
+            if date.is_empty() || expected == "downgrade" { return; }
+            let (s, route, bytes) = request(&srv);
+            assert!(route.starts_with("POST /wp-json/wp/v2/posts/42 "));
+            let body: Value = serde_json::from_slice(&bytes).unwrap();
+            assert_eq!(body["date_gmt"], date);
+            assert_eq!(body["status"], expected);
+            remote["status"] = json!(expected);
+            respond(s, remote);
+        });
+        let result = publish(root, j);
+        t.join().unwrap();
+        if date.is_empty() { assert_eq!(result.unwrap_err(), "preserve_date"); }
+        else if expected == "downgrade" { assert_eq!(result.unwrap_err(), expected); }
+        else { assert_eq!(result.unwrap()["requestedDate"], date); }
+    }
+}
+
+#[test]
 fn uploads_once_preserves_markup_and_checks_remote_changes() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();

@@ -42,6 +42,7 @@ const messages={
  image:['圖片無效、找不到本機附件，或超過 12 MB。','Invalid image, missing local attachment, or larger than 12 MB.'],
  terms:['無法建立新的分類或標籤（可能權限不足），請改選網站上既有的項目。','Cannot create new categories or tags (insufficient rights?). Choose existing ones.'],
  password:['密碼保護需要文章密碼（最多 255 字）。','Password protection needs a post password (up to 255 characters).'],
+ preserve_date:['無法取得 WordPress 原發布時間，已停止送出。請先到網站確認日期，或取消保留並指定時間。','Could not read the original WordPress publication time. Nothing was sent. Check the date on the site or turn off Keep date and set a time.'],
  date:['排程時間無效。','Invalid schedule date.'],
  options:['進階欄位有無效值：代稱不可含 / ? #，分類與標籤不可空白。','Invalid advanced field: no / ? # in the slug, no blank categories or tags.'],
  seo:['SEO 欄位無效。','Invalid SEO fields.'],
@@ -421,6 +422,11 @@ function PublishDialog({advanced,draft,t,close,block,copy,preflight,open}){
   return <li key={i} data-state={state}><span>{file||t(`內嵌圖片 ${i+1}`,`Embedded image ${i+1}`)}</span><span>{label}</span></li>
  })}</ol>}
  <button className="primary" disabled={(!!reviewed&&!ok)||busy||loading||cropBusy||!!cropSource}>{estimating?t('正在估算上傳量…','Estimating uploads…'):checkingPreflight?t('發布前檢查中…','Checking preflight…'):busy?t('傳送中…','Sending…'):reviewed?verb:t('檢查發布內容','Review publish')}</button></fieldset>}</form>}
+ {result?.requestedDate&&<p role="status" className={result.date===result.requestedDate?'success':'warn'}>
+  {result.date===result.requestedDate?t('已保留 WordPress 發布時間','WordPress publication time preserved'):t('網站已接收文章，但未確認保留原發布時間。請到 WordPress 檢查，無須重送。','Post received, but the original publication time was not confirmed. Check WordPress before resubmitting.')}
+  {' · '}{result.requestedDate} UTC
+  {result.date&&result.date!==result.requestedDate&&<> → {result.date} UTC</>}
+ </p>}
  {link&&<div className="link">{estimated&&<span>{t('預計網址（發布後生效）','Expected URL after publishing')}</span>}<code>{link}</code> <button onClick={()=>invoke('open_publication',{id:draft.id,link}).catch(()=>setLinkNote(t('無法開啟此網址','Cannot open this URL')))}>{t('開啟文章','Open post')}</button> <button onClick={()=>copyLink(link)}>{t('複製網址','Copy URL')}</button>
   {linkNote&&<span role="status">{linkNote}</span>}</div>}
  {(remote?.pending||msg==='pending')&&!result&&<div>

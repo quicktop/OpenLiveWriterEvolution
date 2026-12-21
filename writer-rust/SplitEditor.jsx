@@ -1,6 +1,6 @@
 import {bindPreviewLinks,previewLinks} from './hyperlinks.js'
 import {EditorState} from '@codemirror/state'
-import {sourceExtensions} from './editor-experience'
+import {sourceExtensions,sourceSearchLanguage} from './editor-experience'
 import React,{useEffect,useRef,useState} from 'react'
 import {EditorView,basicSetup} from 'codemirror'
 import {html as htmlLanguage} from '@codemirror/lang-html'
@@ -79,7 +79,7 @@ export function SplitEditor({imageRevision,readable=true,t,value,change,resolveH
    queue.schedule(text,options)
   }
   const layout=st.layout=sourceLayout(st.raw,readable)
-  const config=layout=>({doc:layout.doc,extensions:[layout.extensions,basicSetup,...sourceExtensions,...(pasteExtension?[pasteExtension]:[]),htmlLanguage(),EditorView.lineWrapping,
+  const config=layout=>({doc:layout.doc,extensions:[layout.extensions,basicSetup,sourceSearchLanguage(t),...sourceExtensions,...(pasteExtension?[pasteExtension]:[]),htmlLanguage(),EditorView.lineWrapping,
    EditorView.updateListener.of(u=>{
     if(u.docChanged&&!st.external){
      st.raw=st.layout.update(u)

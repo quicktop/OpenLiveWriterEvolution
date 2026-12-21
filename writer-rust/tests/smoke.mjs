@@ -140,6 +140,34 @@ try {
   await click('.modes button:nth-child(2)')
   await until("document.querySelector('.cm-content')?.textContent.includes('<p>Before</p><p>After</p>')")
   console.log('HTML block deletion, dialog close, undo, redo and source passed')
+ }else if(process.env.WRITER_SMOKE_SEARCH==='1'){
+  for(const mode of [1,3]){
+   await evaluate("document.querySelectorAll('.modes button')["+mode+"].click()")
+   await until("!!document.querySelector('.cm-content')")
+   await evaluate(`(()=>{
+    const input=document.querySelector('.cm-content')
+    input.focus()
+    input.dispatchEvent(new KeyboardEvent('keydown',{key:'f',code:'KeyF',ctrlKey:true,bubbles:true,cancelable:true}))
+   })()`)
+   await until("!!document.querySelector('.cm-panel.cm-search')")
+   for(const width of [1100,420,260]){
+    const metrics=await evaluate(`(async()=>{
+     const panel=document.querySelector('.cm-panel.cm-search')
+     panel.closest('.cm-editor').style.width='${width}px'
+     await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
+     return {height:panel.scrollHeight,overflow:panel.scrollWidth-panel.clientWidth,
+      checks:[...panel.querySelectorAll('input[type=checkbox]')].map(x=>x.offsetWidth),
+      caption:panel.querySelector('[name=next]').textContent}
+    })()`)
+    console.log('Search panel',mode,width,metrics)
+    assert.equal(metrics.overflow,0)
+    assert.ok(metrics.checks.length===3&&metrics.checks.every(w=>w>=12&&w<=20))
+    if(width===1100)assert.ok(metrics.height<=90)
+    assert.match(metrics.caption,/下一個|next/)
+   }
+   await click('.cm-search [name=close]')
+   assert.ok(await evaluate("!document.querySelector('.cm-search')"))
+  }
  }else if(process.env.WRITER_SMOKE_EDITING==='1'){
   await evaluate("document.querySelector('.tiptap').focus();document.execCommand('insertText',false,'Snapshot-43')")
   await until("document.querySelector('.tiptap').textContent.includes('Snapshot-43')")
@@ -816,6 +844,7 @@ try {
  await click('article>.ac-images .image-notice-close')
  await until("!document.querySelector('article>.ac-images')&&!!document.querySelector('footer .image-notice-show')")
  assert.equal(await evaluate("localStorage.getItem('olw.hideImageNotice')"),'1')
+ await until("document.querySelector('footer .load-web-images bdi')?.textContent==='external.invalid'")
  await click('footer .image-notice-show')
  await until("!!document.querySelector('article>.ac-images')")
  console.log('Sidebar geometry, dialog close buttons and image notice toggle passed')

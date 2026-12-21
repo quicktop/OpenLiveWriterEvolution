@@ -564,7 +564,7 @@ pub fn publish_with(root: &Path, job: Job, progress: &dyn Fn(Value)) -> Result<V
         progress(json!({"id": id, "stage": stage, "done": done, "total": total}))
     };
     let mut options = options.unwrap_or_default();
-    // An omitted date on an update leaves WordPress in charge of its current date.
+    // Ignore the local schedule. The checked remote revision supplies the original UTC date.
     if preserve_date { options.date = None; }
     options.check()?;
     let lock = File::options()
@@ -589,7 +589,7 @@ pub fn publish_with(root: &Path, job: Job, progress: &dyn Fn(Value)) -> Result<V
         return Err("site");
     }
     let now = advanced::now_gmt();
-    let action = options.status(live, &now);
+    let requested_action = options.status(live, &now);
     let wp = Wp::new(&c, &site)?;
     let kind = kind.as_deref().unwrap_or_else(|| content_kind(&s)).to_owned();
     if s.post != 0 && kind != content_kind(&s) {
@@ -607,7 +607,7 @@ pub fn publish_with(root: &Path, job: Job, progress: &dyn Fn(Value)) -> Result<V
     if featured_image.is_some_and(|i| i >= total || c.route != "wp" || options.featured.is_some()) {
         return Err("media");
     }
-    let preflight = || -> Result<()> {
+    let preflight = || -> Result<Option<String>> {
         let remote = response(
             wp.request(Method::GET, &format!("{route}?context=edit"))
                 .send()
@@ -617,22 +617,33 @@ pub fn publish_with(root: &Path, job: Job, progress: &dyn Fn(Value)) -> Result<V
             return Err("conflict");
         }
         if (!live && remote["status"] != "draft")
-            || (action == "future" && matches!(remote["status"].as_str(), Some("publish" | "private")))
+            || (requested_action == "future" && matches!(remote["status"].as_str(), Some("publish" | "private")))
         {
             return Err("downgrade");
         }
-        Ok(())
+        if preserve_date {
+            let date = remote["date_gmt"].as_str().filter(|d| advanced::valid_date(d))
+                .ok_or("preserve_date")?;
+            if live && date > now.as_str() && matches!(remote["status"].as_str(), Some("publish" | "private")) {
+                return Err("downgrade");
+            }
+            return Ok(Some(date.to_owned()));
+        }
+        Ok(None)
     };
     step("check", 0);
     if s.post == 0 {
+        if preserve_date { return Err("preserve_date"); }
         response(
             wp.request(Method::GET, "users/me?context=edit")
                 .send()
                 .map_err(|_| "network")?,
         )?;
     } else {
-        preflight()?;
+        let original = preflight()?;
+        if preserve_date { options.date = original; }
     }
+    let action = options.status(live, &now);
     step("terms", 0);
     let (categories, tags) = options.terms(&wp)?;
     let slug = options
@@ -705,7 +716,8 @@ pub fn publish_with(root: &Path, job: Job, progress: &dyn Fn(Value)) -> Result<V
     step("image", total);
     // A featured-only upload also leaves time for the remote post to change.
     if s.post != 0 && total > 0 {
-        preflight()?;
+        let checked = preflight()?;
+        if preserve_date && checked != options.date { return Err("conflict"); }
     }
     check(&draft, root)?;
     let mut body = json!({"title":draft.title,"content":html,"status":action});
@@ -752,6 +764,7 @@ pub fn publish_with(root: &Path, job: Job, progress: &dyn Fn(Value)) -> Result<V
         "images": total,
         "link": s.link,
         "date": result["date_gmt"],
+        "requestedDate": if preserve_date { options.date.as_deref() } else { None },
         "slug": result["slug"], "permalinkTemplate": result["permalink_template"],
     }))
 }

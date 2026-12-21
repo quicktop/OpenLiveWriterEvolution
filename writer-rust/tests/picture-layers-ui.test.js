@@ -58,6 +58,13 @@ const en=(_,e)=>e
 const reset=()=>{calls.length=0;drawn.length=0;localStorage.clear();handler=async(cmd,args)=>cmd==='process_picture'?OUT:null}
 const tick=()=>new Promise(r=>setTimeout(r,5))
 
+async function waitForPictureUi(ready,description){
+ const deadline=Date.now()+5000
+ while(!ready()){
+  assert.ok(Date.now()<deadline,description)
+  await M.act(tick)
+ }
+}
 async function mount(el){
  const host=document.createElement('div');document.body.append(host)
  const r=M.createRoot(host)
@@ -153,6 +160,7 @@ test('Picture: original preview, output size comparison and the optional Effects
  const BIG='data:image/png;base64,'+'A'.repeat(64)
  const {host,unmount}=await mount(M.React.createElement(M.Picture,{t:en,target:{src:BIG,alt:'a'},close(){},apply:a=>{applied=a},Effects}))
  assert.equal(typeof fxProps.onChange,'function');assert.equal(fxProps.value,undefined)
+ await waitForPictureUi(()=>button(host,'Show original'),'Original preview button did not appear')
  await M.act(async()=>{button(host,'Show original').click()})
  assert.equal(host.querySelector('.pic-original').getAttribute('src'),'data:image/png;base64,T1JJRw==')
  await M.act(async()=>{button(host,'Show original').click()})
@@ -195,10 +203,11 @@ test('Picture reopens a saved watermark and annotation recipe from the edit sour
 
 const file=(name,type='image/png')=>new W.File(['x'],name,{type})
 async function addFiles(host,files){
+ const expected=host.querySelectorAll('.batch-list li').length+files.length
  const input=host.querySelector('.batch-add input[type=file]')
  Object.defineProperty(input,'files',{configurable:true,value:files})
  await M.act(async()=>{input.dispatchEvent(new W.Event('change',{bubbles:true}))})
- for(let i=0;i<10&&host.querySelectorAll('.batch-list li').length<files.length;i++)await M.act(tick)
+ await waitForPictureUi(()=>host.querySelectorAll('.batch-list li').length===expected,'Batch did not finish adding pictures')
  await M.act(tick)
 }
 
@@ -229,6 +238,7 @@ test('PictureBatch collage combines pictures into one insert; watermarkImages fo
  await M.act(async()=>{button(host,'Combine 1').click()})
  assert.match(host.textContent,/at least 2 pictures/)
  await addFiles(host,[file('two.png')])
+ await waitForPictureUi(()=>host.querySelector('.collage-preview canvas'),'Collage preview did not appear')
  assert.ok(host.querySelector('.collage-preview canvas'));assert.match(host.textContent,/About 1200×1806/,'vertical strip with 8px gap, shrunk to the 1200px max width')
  await M.act(async()=>{button(host,'Combine 2').click()});await M.act(tick);await M.act(tick)
  const reqs=calls.filter(c=>c[0]==='process_picture')

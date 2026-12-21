@@ -2,6 +2,17 @@
 
 Newest first. Historical features and limitations describe each release at the time.
 
+## 0.4.0-alpha.62
+
+### Improved
+
+- Load web images from the editor or preview footer even when image notices are hidden. The button shows the batch size and the image host or the number of hosts.
+
+### Fixed
+
+- Find and Replace now fits the available width in Source and Split views. Controls wrap on narrow screens and include Traditional Chinese labels.
+- Keep the WordPress publication date now reads and submits the original UTC timestamp. Writer stops before sending if the date is unavailable and warns if the server does not confirm it.
+
 ## 0.4.0-alpha.61
 
 ### Added

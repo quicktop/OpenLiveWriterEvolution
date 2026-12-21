@@ -67,7 +67,7 @@ export {createRoot} from 'react-dom/client';`,resolveDir:root,loader:'jsx'},
   if(cmd==='accounts')return [account]
   if(cmd==='remote')return {post:44,pending:false,site,link,kind:'post'}
   if(cmd==='publish_estimate')return {newCount:2,reusedCount:1,bytes:2048}
-  if(cmd==='publish')return {post:44,status:'publish',link,images:3}
+  if(cmd==='publish')return {post:44,status:'publish',link,images:3,requestedDate:'2020-01-01T16:15:23',date:'2026-12-20T03:00:00'}
   if(cmd==='open_publication')return undefined
   throw Error('unexpected '+cmd)
  }
@@ -103,6 +103,8 @@ export {createRoot} from 'react-dom/client';`,resolveDir:root,loader:'jsx'},
   assert.equal(estimates[0][1].job.preserveDate,false)
   assert.equal(writes[0][1].job.preserveDate,true)
   assert.deepEqual(writes[0][1],estimates[1][1])
+  assert.match(host.textContent,/original publication time was not confirmed/)
+  assert.match(host.textContent,/2020-01-01T16:15:23 UTC → 2026-12-20T03:00:00 UTC/)
   await click(button('Open post'))
   await click(button('Copy URL'))
   assert.ok(calls.some(([cmd,args])=>cmd==='open_publication'&&args.id===draft.id))

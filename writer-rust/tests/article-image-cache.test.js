@@ -160,6 +160,8 @@ test('opening reads third-party pictures only from the cache and offers refresh'
  assert.equal(named('article_image').length,0,'no direct network download')
  assert.equal(v.props.web.images.get(THIRD),PIC)
  assert.ok(!v.props.web.images.has(MORE))
+ assert.equal(v.props.web.loadButton.props.title,'Connect to img.third.example to load images')
+ assert.equal(v.host.querySelector('.load-web-images bdi').textContent,'img.third.example')
  assert.match(v.host.textContent,/Load web images \(1\)/)
  assert.match(v.host.textContent,/Refresh outdated images \(1\)/)
  assert.doesNotMatch(v.host.textContent,/could not be loaded/,'a cache miss is not an error')
@@ -168,6 +170,7 @@ test('opening reads third-party pictures only from the cache and offers refresh'
  await click(v.host,'Load web images')
  assert.deepEqual(named('article_image_cached').map(a=>[a.ask.url,a.ask.mode,a.ask.consent]),[[MORE,'prefer',true]])
  assert.ok(v.props.web.images.has(MORE))
+ assert.equal(v.props.web.loadButton,false)
 
  calls.length=0
  await click(v.host,'Refresh outdated images')

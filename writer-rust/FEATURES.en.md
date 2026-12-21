@@ -2,8 +2,8 @@
 
 English · [繁體中文](FEATURES.md)
 
-Version covered: **0.4.0-alpha.61 · Windows x64 Public Preview**
-Download: [writer-rust-v0.4.0-alpha.61 release page](https://github.com/quicktop/OpenLiveWriterEvolution/releases/tag/writer-rust-v0.4.0-alpha.61)
+Version covered: **0.4.0-alpha.62 · Windows x64 Public Preview**
+Download: [writer-rust-v0.4.0-alpha.62 release page](https://github.com/quicktop/OpenLiveWriterEvolution/releases/tag/writer-rust-v0.4.0-alpha.62)
 
 Writer Rust is a Windows desktop writing tool for WordPress authors. You can write offline, edit visually or directly in HTML, work on pictures, and send the post to your site when it is ready. It is a standalone application and does not use the accounts or settings of the C# edition of Open Live Writer.
 
@@ -90,6 +90,8 @@ Your reading position is kept when you switch modes.
 
 ### Source tools
 
+- Press `Ctrl+F` in Source or Split view to open Find and Replace. Controls wrap to fit the pane.
+
 - Syntax highlighting, folding, jumping between and editing matching tags, multiple cursors, and visible spaces and line ends.
 - Long single-line HTML can be laid out on multiple lines for display. Click **Show raw** to switch back. Display indentation is not written to the draft.
 - **Source tools** offers syntax checks, re-indenting, find and replace with regular expressions, and HTML ↔ Markdown conversion previews. Changes stay in a working copy until you click **Apply to post**.
@@ -173,6 +175,7 @@ Click a picture to resize it, or double-click to open the picture editor.
 ### Website pictures and originals
 
 - Posts linked to a site automatically load HTTPS pictures that match the configured public image folder or CDN. Other pictures load on demand.
+- When image notices are hidden, click **Load web images** in the editor or preview footer. The button shows the batch size and the image host or host count.
 - **Website image cache**: set capacity and refresh interval, browse and clear it.
 - **Originals**: read original files through a saved FTP, FTPS or SFTP account after enabling it for that account. Edits are saved as local attachments and the website file stays unchanged.
 
@@ -209,6 +212,7 @@ Pictures can go to the WordPress media library or to your existing web space.
 
 - Content type: post, page, or a custom content type with REST support.
 - Remote draft or publication; public, private or password protected; scheduling.
+- Select **Keep the WordPress publication date** to reuse the original UTC timestamp when updating a post. Writer stops if it cannot read the date. If the server accepts the post without confirming the original time, check the date in WordPress.
 - Slug, author, excerpt, categories (including new ones with a parent) and tags.
 - Choose a featured image from the WordPress media library. Set the image upload destination to the WordPress media library to also select an image from the article or preview and crop the featured image.
 - **SEO**: desktop and mobile search result previews. Yoast or Rank Math fields are written only when the site's REST API exposes them. To check for broken links, open **SEO** in the Publish dialog and allow your PC to contact the external URLs directly.

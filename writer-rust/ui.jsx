@@ -12,7 +12,7 @@ import {StorageStatus} from './StorageStatus.jsx'
 import {EditingTools,useEditingStatus} from './EditingTools.jsx'
 import {editing} from './editing-tools.js'
 import {EditorExperience} from './EditorExperience'
-import {sourceExtensions} from './editor-experience'
+import {sourceExtensions,sourceSearchLanguage} from './editor-experience'
 import {syncSettings} from './portable-settings.js'
 import {ResizeHandle} from './Workspace.jsx'
 const ImageManager=React.lazy(()=>import('./ImageManager.jsx').then(m=>({default:m.ImageManager})))
@@ -177,12 +177,12 @@ const imagePaste=onError=>EditorView.domEventHandlers({paste(e,view){
        fromClipboard(f).then(({src,href})=>{if(!view.destroyed)view.dispatch(view.state.replaceSelection(linkedImage(src,href)))}).catch(onError)
        return true
      }})
-function Source({readable,value,change,wrap,onError}){
+function Source({t,readable,value,change,wrap,onError}){
 
  const host=useRef(null)
  useEffect(()=>{
    const layout=sourceLayout(value,readable)
-   const view=new EditorView({parent:host.current,doc:layout.doc,extensions:[layout.extensions,basicSetup,...sourceExtensions,htmlLanguage(),...(wrap?[EditorView.lineWrapping]:[]),
+   const view=new EditorView({parent:host.current,doc:layout.doc,extensions:[layout.extensions,basicSetup,sourceSearchLanguage(t),...sourceExtensions,htmlLanguage(),...(wrap?[EditorView.lineWrapping]:[]),
      imagePaste(onError),EditorView.updateListener.of(update=>{
      if(update.docChanged){ change(layout.update(update)) }
    })]})
@@ -645,9 +645,14 @@ function App({initial}){
  <input className="title" aria-label={t('文章標題','Post title')} value={draft.title} placeholder={t('輸入文章標題','Post title')} onChange={e=>setDraft({...draft,title:e.target.value})}/>
  {!focus&&!publishing&&<PostProperties key={draft.id} id={draft.id} t={t} more={canPublish?()=>showPublish('advanced'):null} accounts={()=>showAccounts(true)} reload={accounts}/>}
  {mode!==1&&!imagesHidden&&web.notice}
- {mode===0?<Visual articleBatch={()=>show('articleBatch')} web={web} bind={bind} key={key} value={draft.html} t={t} change={change} toSource={()=>switchMode(1)}/>:mode===1?<Source readable={readable} key={key+String(readable)+':'+pref.wrap} value={draft.html} change={change} wrap={pref.wrap} onError={()=>error(t('圖片寫入失敗','Could not save image'))}/>:mode===2?<Preview key={key} t={t} reading images={web.images} html={draft.html}/>:<SplitEditor imageRevision={web.images} readable={readable} pasteExtension={imagePaste(()=>error(t('圖片寫入失敗','Could not save image')))} key={key+String(readable)} t={t} value={draft.html} change={change} resolveHtml={async html=>forDisplay(await resolveHtml(html),web.images)}/>}
+ {mode===0?<Visual articleBatch={()=>show('articleBatch')} web={web} bind={bind} key={key} value={draft.html} t={t} change={change} toSource={()=>switchMode(1)}/>:mode===1?<Source t={t} readable={readable} key={key+String(readable)+':'+pref.wrap} value={draft.html} change={change} wrap={pref.wrap} onError={()=>error(t('圖片寫入失敗','Could not save image'))}/>:mode===2?<Preview key={key} t={t} reading images={web.images} html={draft.html}/>:<SplitEditor imageRevision={web.images} readable={readable} pasteExtension={imagePaste(()=>error(t('圖片寫入失敗','Could not save image')))} key={key+String(readable)} t={t} value={draft.html} change={change} resolveHtml={async html=>forDisplay(await resolveHtml(html),web.images)}/>}
  <EditorExperience t={t} mode={mode} editor={visual?.editor} html={draft.html}/>
- <footer><AutosaveStatus auto={auto} t={t}/><span>{mode!==1&&imagesHidden&&web.notice&&<><button className="image-notice-show" onClick={()=>hideImageNotice(false)} title={t('顯示圖片提示','Show image notices')}>{t('圖片提示','Image notices')}</button>　·　</>}{t('離線編輯','Offline')}　·　<button onClick={actions.shortcuts}>{t('快捷鍵','Shortcuts')}</button></span></footer></article>
+ <footer><AutosaveStatus auto={auto} t={t}/><span>
+  {mode!==1&&imagesHidden&&web.notice&&<>
+   {web.loadButton}
+   <button className="image-notice-show" onClick={()=>hideImageNotice(false)} title={t('顯示圖片提示','Show image notices')}>{t('圖片提示','Image notices')}</button>　·　
+  </>}
+  {t('離線編輯','Offline')}　·　<button onClick={actions.shortcuts}>{t('快捷鍵','Shortcuts')}</button></span></footer></article>
  {properties&&visual&&!focus?<Properties editor={visual.editor} t={t} close={()=>setProperties(false)} editImage={visual.editImage}/>:right&&!focus&&<WritingSidebar draft={draft} actions={actions} t={t}/>}</div>
  <React.Suspense fallback={<div role="status" className="overlay">{t('載入工具中…','Loading tools…')}</div>}>
  {panel==='workspaceTools'&&<Modal close={close}><h2>{t('更多工具','More tools')}</h2>

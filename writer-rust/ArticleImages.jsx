@@ -284,9 +284,17 @@ export function useArticleImages(html,session,t,draftId,accountId,hideNotice){
   failed==='plaintext'?t('FTP 原圖需要明確同意以明文傳送帳密。','FTP originals need explicit consent to send credentials unencrypted.'):
   failed==='policy'?t('此帳號未啟用自動讀取原圖，或傳輸方式已變更。','Automatic originals are off for this account, or its transfer route changed.'):
   failed==='size'?t('圖片超過大小限制。','Image size limit exceeded.'):t('部分圖片無法載入。','Some images could not be loaded.')
- return {images,profile,originals,stale,released,policy,touch,notice:!!urls.length&&!!(busy||remaining.length||candidates.length||refresh.length||failed)&&<div className="ac-images">
+ const batch=remaining.slice(0,LIMITS.batch)
+ const hosts=new Set(batch.map(src=>{try{return new URL(src).host}catch{return ''}}))
+ const destination=hosts.size===1?[...hosts][0]:t(`${hosts.size} 個圖片主機`,`${hosts.size} image hosts`)
+ const loadButton=!busy&&batch.length>0&&<button type="button" className="load-web-images"
+  title={t(`連線至 ${destination} 載入圖片`,`Connect to ${destination} to load images`)}
+  onClick={()=>load(batch.map(url=>({url,mode:'prefer'})),profile)}>
+  {t('載入網站圖片','Load web images')} ({batch.length}) <bdi>{destination}</bdi>
+ </button>
+ return {images,profile,originals,stale,released,policy,touch,loadButton,notice:!!urls.length&&!!(busy||remaining.length||candidates.length||refresh.length||failed)&&<div className="ac-images">
   {busy?t('正在載入圖片…','Loading images…'):<>
-   {!!remaining.length&&<button onClick={()=>load(remaining.map(url=>({url,mode:'prefer'})),profile)}>{t('載入網站圖片','Load web images')} ({remaining.length})</button>}
+   {loadButton}
    {!!refresh.length&&<button onClick={()=>load(refresh.map(url=>({url,mode:'refresh'})),profile)}>{t('重新整理過期圖片','Refresh outdated images')} ({refresh.length})</button>}
    {!!candidates.length&&<button onClick={readOriginalsNow} title={route==='FTP'?t('按下即同意以明文 FTP 傳送帳密。','Clicking consents to sending credentials over plain FTP.'):undefined}>
     {route==='FTP'?t('透過 FTP 讀取原圖（明文傳送帳密）','Read originals via FTP (sends credentials unencrypted)'):t('透過 '+route+' 讀取原圖','Read originals via '+route)} ({candidates.length})</button>}

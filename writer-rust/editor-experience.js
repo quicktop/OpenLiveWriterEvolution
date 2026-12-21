@@ -383,6 +383,13 @@ const theme=EditorView.baseTheme({
 })
 
 /** Extensions for HTML CodeMirror views (spread after basicSetup and html()). */
+export const sourceSearchLanguage = t => EditorState.phrases.of(t({
+ Find:'搜尋', Replace:'取代', next:'下一個', previous:'上一個', all:'全選',
+ 'match case':'區分大小寫', regexp:'正規表示式', 'by word':'全字比對',
+ replace:'取代', 'replace all':'全部取代', close:'關閉',
+ 'current match':'目前符合項目', 'on line':'行號'
+},{}))
+
 export const sourceExtensions=[
  experienceField,bridge,theme,imeGuard,composingHistory,composeIsolation,
  highlightWhitespace(),highlightTrailingWhitespace(),invisibleMarks,
