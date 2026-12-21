@@ -79,6 +79,11 @@ export function layoutFixtureHtml(css, lang, theme) {
     <div class="row"><button class="primary">${long}</button></div>
   </div></dialog>
   <dialog id="articles"><div class="article-center">
+    <details class="ac-columns" open><summary>Columns</summary><fieldset>
+      ${(zh ? ['文章標題','狀態','分類','最後更新','WordPress ID','網址代稱','摘要']
+          : ['Post title','Status','Category','Last updated','WordPress ID','Slug','Excerpt'])
+        .map(name => `<div><label><input type="checkbox">${name}</label><input type="range"></div>`).join('')}
+    </fieldset></details>
     <div class="ac-menu ac-actions" style="right:7px;bottom:7px" role="group">
       <button class="primary">${long}</button>${command.repeat(5)}
     </div>
@@ -176,6 +181,18 @@ export function inspectUiLayout(doc) {
   articles.showModal()
   check(css('#articles').scrollbarGutter === 'auto',
     `article center scrollbar gutter: ${css('#articles').scrollbarGutter}`)
+  const columns = query('.ac-columns fieldset')
+  fits(columns, 'column picker')
+  const sliderLeft = rect(columns.querySelector('input[type=range]')).left
+  for (const label of columns.querySelectorAll('label')) {
+    const text = doc.createRange()
+    text.selectNodeContents(label.lastChild)
+    const slider = rect(label.nextElementSibling)
+    check(text.getClientRects().length === 1, `column label wraps: ${label.textContent}`)
+    check(text.getBoundingClientRect().right < slider.left, 'column label overlaps slider')
+    check(rect(label.firstElementChild).width === 15, 'column checkbox width')
+    check(Math.abs(slider.left - sliderLeft) < 1, 'column sliders align')
+  }
   const actions = query('.ac-menu')
   fits(actions, 'article center actions')
   check(actions.scrollHeight > actions.clientHeight, 'long article center actions scroll')

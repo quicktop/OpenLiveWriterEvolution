@@ -1,6 +1,6 @@
-# Open Live Writer Evolution Rust · 0.4.0-alpha.63
+# Open Live Writer Evolution Rust · 0.4.0-alpha.64
 
-[完整功能介紹與清單](https://github.com/quicktop/OpenLiveWriterEvolution/blob/master/writer-rust/FEATURES.md) · [Feature guide and checklist](https://github.com/quicktop/OpenLiveWriterEvolution/blob/master/writer-rust/FEATURES.en.md) · [下載 / Download](https://github.com/quicktop/OpenLiveWriterEvolution/releases/tag/writer-rust-v0.4.0-alpha.63)
+[完整功能介紹與清單](https://github.com/quicktop/OpenLiveWriterEvolution/blob/master/writer-rust/FEATURES.md) · [Feature guide and checklist](https://github.com/quicktop/OpenLiveWriterEvolution/blob/master/writer-rust/FEATURES.en.md) · [下載 / Download](https://github.com/quicktop/OpenLiveWriterEvolution/releases/tag/writer-rust-v0.4.0-alpha.64)
 
 [Code signing policy／程式碼簽章政策](https://github.com/quicktop/OpenLiveWriterEvolution/blob/master/writer-rust/SIGNING.md) · [Privacy／隱私權](https://github.com/quicktop/OpenLiveWriterEvolution/blob/master/writer-rust/PRIVACY.md)
 

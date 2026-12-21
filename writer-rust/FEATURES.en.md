@@ -2,8 +2,8 @@
 
 English · [繁體中文](FEATURES.md)
 
-Version covered: **0.4.0-alpha.63 · Windows x64 Public Preview**
-Download: [writer-rust-v0.4.0-alpha.63 release page](https://github.com/quicktop/OpenLiveWriterEvolution/releases/tag/writer-rust-v0.4.0-alpha.63)
+Version covered: **0.4.0-alpha.64 · Windows x64 Public Preview**
+Download: [writer-rust-v0.4.0-alpha.64 release page](https://github.com/quicktop/OpenLiveWriterEvolution/releases/tag/writer-rust-v0.4.0-alpha.64)
 
 Writer Rust is a Windows desktop writing tool for WordPress authors. You can write offline, edit visually or directly in HTML, work on pictures, and send the post to your site when it is ready. It is a standalone application and does not use the accounts or settings of the C# edition of Open Live Writer.
 
@@ -232,6 +232,8 @@ Pictures can go to the WordPress media library or to your existing web space.
 ## Managing articles
 
 ### Article center
+
+Open **Columns** to choose which columns to show. Drag the sliders to adjust widths. **Reset columns** restores the default layout and sort order.
 
 - Switch between local drafts and each site. On a site you can view posts or pages.
 - Sync the last 20, 50, 100 or 200 modified items and load more. Posts also support **Full sync** (up to 100 pages of 100 posts each). Use the offline cache to browse what you downloaded.

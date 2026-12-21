@@ -413,6 +413,17 @@ try {
     return table.scrollTop===600&&Math.abs(head.getBoundingClientRect().top-y)<1
    }finally{table.scrollTop=0;items.forEach(li=>li.remove())}
  })()`),'site list scrolls under its fixed heading')
+ await click('.ac-columns summary')
+ const columnRows=await evaluate(`Array.from(document.querySelectorAll('.ac-columns label'),label=>{
+  const text=document.createRange()
+  text.selectNodeContents(label.lastChild)
+  const slider=label.nextElementSibling.getBoundingClientRect()
+  return [text.getClientRects().length,slider.left,slider.left-text.getBoundingClientRect().right]
+ })`)
+ assert.equal(columnRows.length,7)
+ assert.ok(columnRows.every(([lines,left,gap])=>lines===1&&left===columnRows[0][1]&&gap>0))
+ await click('.ac-columns summary')
+ console.log('Article Center: seven single-line labels and aligned sliders passed')
  await click('.ac-offline')
  await until("document.querySelector('.ac-offline')?.getAttribute('aria-pressed')==='true'&&!document.querySelector('.ac-local').disabled")
  assert.ok(await evaluate("!document.querySelector('.ac-preview') && !document.querySelector('.article-center .ac-diff')"))

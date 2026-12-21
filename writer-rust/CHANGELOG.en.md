@@ -2,6 +2,12 @@
 
 Newest first. Historical features and limitations describe each release at the time.
 
+## 0.4.0-alpha.64
+
+### Fixed
+
+- Fixed wrapping in Article Center → Columns. Labels such as Last updated and WordPress ID now stay on one line, with checkboxes and width sliders aligned across rows.
+
 ## 0.4.0-alpha.63
 
 ### Fixed

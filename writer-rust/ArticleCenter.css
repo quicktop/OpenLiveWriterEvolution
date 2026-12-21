@@ -114,11 +114,11 @@ dialog:has(>.ac-detail){width:min(940px,93vw);padding:0}
 .ac-view{justify-content:space-between}
 .ac-columns{position:relative}
 .ac-columns summary{cursor:pointer;color:var(--ink);padding:4px 6px}
-.ac-columns fieldset{position:absolute;inset-inline-end:0;z-index:3;display:grid;gap:5px;width:min(290px,75vw);padding:8px;border:1px solid var(--line);border-radius:7px;background:var(--paper);box-shadow:0 5px 22px #001e2030}
-.ac-columns fieldset div,.ac-columns label{display:flex;align-items:center;gap:7px;min-width:0}
-.ac-columns fieldset div{justify-content:space-between}
-.ac-columns input{margin:0}
-.ac-columns input[type=range]{width:115px}
+.ac-columns fieldset{position:absolute;inset-inline-end:0;z-index:3;display:grid;gap:5px;width:min(300px,85vw);min-width:0;max-height:70vh;overflow:auto;padding:8px;border:1px solid var(--line);border-radius:7px;background:var(--paper);box-shadow:0 5px 22px #001e2030}
+.ac-columns fieldset>div{display:grid;grid-template-columns:minmax(0,1fr) min(42%,115px);align-items:center;gap:10px}
+.ac-columns label{display:flex;align-items:center;gap:8px;white-space:nowrap;margin:0;padding:6px 8px;min-width:0}
+.ac-columns input[type=checkbox]{flex:none;width:15px;height:15px;margin:0;padding:0}
+.ac-columns input[type=range]{width:100%;min-width:0;margin:0;padding:0}
 .ac-quick textarea{width:100%;box-sizing:border-box;font:inherit}
 
 .ac-images .image-notice-close{margin-inline-start:auto;flex:none;justify-content:center;width:28px;height:28px;padding:0;text-decoration:none;font-size:20px;line-height:1}
