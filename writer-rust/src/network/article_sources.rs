@@ -51,6 +51,28 @@ fn relative(base: &Url, raw: &str) -> Option<String> {
     }
 }
 
+// A public upload prefix may roll over monthly. Sibling months are for
+// anonymous HTTPS display only, never for mapping a path on a transfer server.
+fn monthly_root(base: &Url) -> Option<Url> {
+    let mut parts = base.path().trim_end_matches('/').rsplit('/');
+    let month = parts.next()?;
+    let year = parts.next()?;
+    if !is_month(year, month) { return None; }
+    base.join("../../").ok()
+}
+
+fn is_month(year: &str, month: &str) -> bool {
+    year.len() == 4 && year.bytes().all(|b| b.is_ascii_digit())
+        && month.len() == 2 && month.bytes().all(|b| b.is_ascii_digit())
+        && ("01"..="12").contains(&month)
+}
+
+fn monthly_image(root: &Url, raw: &str) -> bool {
+    let Some(path) = relative(root, raw) else { return false };
+    let mut parts = path.split('/');
+    matches!((parts.next(), parts.next(), parts.next()), (Some(y), Some(m), Some(_)) if is_month(y, m))
+}
+
 fn bases(root: &Path, id: &str, settings: &Value) -> Vec<Url> {
     if settings["route"] == "wp" {
         return endpoint(settings["site"].as_str().unwrap_or(""))
@@ -99,12 +121,17 @@ pub async fn article_sources(
         let id = a["id"].as_str().ok_or("account")?;
         let settings = &a["settings"];
         let bases = bases(&root, id, settings);
-        let matched: Vec<_> = urls
-            .into_iter()
-            .take(1000)
-            .filter(|u| bases.iter().any(|b| relative(b, u).is_some()))
-            .collect();
-        Ok(json!({"accountId":id,"route":settings["route"],"urls":matched}))
+        let roots: Vec<_> = bases.iter().filter_map(monthly_root).collect();
+        let mut matched = Vec::new();
+        let mut web_only = Vec::new();
+        for url in urls.into_iter().take(1000) {
+            if bases.iter().any(|b| relative(b, &url).is_some()) {
+                matched.push(url);
+            } else if roots.iter().any(|root| monthly_image(root, &url)) {
+                web_only.push(url);
+            }
+        }
+        Ok(json!({"accountId":id,"route":settings["route"],"urls":matched,"webOnly":web_only}))
     })
     .await
 }
@@ -596,6 +623,29 @@ fn batches_reuse_cache_connect_lazily_and_stop_on_fatal_errors() {
     assert_eq!(items[0]["stored"], true);
     assert_eq!((items[2]["ok"].as_bool(), items[2]["error"].as_str()), (Some(false), Some("auth")));
     assert_eq!(items[3]["error"], "outside");
+}
+
+#[test]
+fn sibling_months_are_web_only_and_stay_inside_the_public_archive() {
+    let base = endpoint("https://img.example/blog/2026/12/").unwrap();
+    let root = monthly_root(&base).unwrap();
+    let older = "https://img.example/blog/2025/11/post/cover.png";
+    assert!(monthly_image(&root, older));
+    assert!(relative(&base, older).is_none());
+    assert!(monthly_root(&endpoint("https://img.example/blog/").unwrap()).is_none());
+    assert!(monthly_image(&monthly_root(&endpoint("https://img.example/2026/12/").unwrap()).unwrap(),
+        "https://img.example/2026/11/cover.png"));
+    for url in [
+        "https://other.example/blog/2025/11/a.png",
+        "https://img.example/other/2025/11/a.png",
+        "https://img.example/blog/2026/13/a.png",
+        "https://img.example/blog/2026/00/a.png",
+        "https://img.example/blog/private/a.png",
+        "https://img.example/blog/2025/11/a.txt",
+        "http://img.example/blog/2025/11/a.png",
+    ] {
+        assert!(!monthly_image(&root, url), "{url}");
+    }
 }
 
 #[test]

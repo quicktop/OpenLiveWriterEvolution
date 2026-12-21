@@ -167,11 +167,12 @@ export function useArticleImages(html,session,t,draftId,accountId,hideNotice){
    const auto=autoMode(pol,route)
    // Own-site pictures (matched to the account) load as before; everything else is only
    // read back from the local cache here. Third-party hosts need the explicit button.
-   const own=new Set(info?.urls||[])
+   const own=new Set(info?.urls||[]),webOnly=new Set(info?.webOnly||[])
    const jobs=[]
    for(const url of urls){
     if(images?.has(url))continue
     if(own.has(url))jobs.push({url,mode:auto==='prefer'&&!originals?.has(url)?'auto-original':'prefer'})
+    else if(webOnly.has(url))jobs.push({url,mode:'prefer'})
     else if(jobs.length<LIMITS.lazy)jobs.push({url,mode:'offline'})
    }
    if(info&&TRANSFER_ROUTES.includes(route)&&auto!=='prefer')for(const url of info.urls)if(!originals?.has(url))jobs.push({url,mode:'cached-original'})
@@ -346,7 +347,7 @@ export async function downloadArticleImages(html,accountId,{draftId=null,thirdPa
  if(!urls.length)return {saved,failed,skipped}
  let info=null
  if(accountId||draftId){try{info=await invoke('article_sources',{draftId,accountId:accountId||null,urls})}catch{}}
- const own=new Set(info?.urls||[]),scope=info?.accountId||accountId||null
+ const own=new Set([...(info?.urls||[]),...(info?.webOnly||[])]),scope=info?.accountId||accountId||null
  const queue=urls.filter(u=>own.has(u)||thirdParty===true)
  skipped=urls.length-queue.length
  const base=cachePrefs(storage??globalThis.localStorage),prefs={...base,enabled:true}

@@ -1,7 +1,7 @@
 {
  "productName":"Open Live Writer Evolution Rust",
  "identifier":"org.openlivewriter.evolution.rust",
- "version":"0.4.0-alpha.62",
+ "version":"0.4.0-alpha.63",
  "build":{"frontendDist":"dist"},
  "app":{
   "windows":[{"create":false,"title":"Open Live Writer Evolution  ·  Rust","width":1240,"height":820,"minWidth":860,"minHeight":560}],

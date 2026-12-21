@@ -2,8 +2,8 @@
 
 [English](FEATURES.en.md) · 繁體中文
 
-適用版本：**0.4.0-alpha.62 · Windows x64 公開測試版（Public Preview）**
-下載：[writer-rust-v0.4.0-alpha.62 發行頁](https://github.com/quicktop/OpenLiveWriterEvolution/releases/tag/writer-rust-v0.4.0-alpha.62)
+適用版本：**0.4.0-alpha.63 · Windows x64 公開測試版（Public Preview）**
+下載：[writer-rust-v0.4.0-alpha.63 發行頁](https://github.com/quicktop/OpenLiveWriterEvolution/releases/tag/writer-rust-v0.4.0-alpha.63)
 
 Writer Rust 是為 WordPress 作者打造的 Windows 桌面寫作工具。你可以離線寫作、視覺編輯或直接改 HTML、處理圖片，確認無誤後再送到自己的網站。它是獨立程式，不使用 C# 版 Open Live Writer 的帳號與設定。
 
@@ -174,7 +174,7 @@ Writer Rust 是為 WordPress 作者打造的 Windows 桌面寫作工具。你可
 
 ### 網站圖片與原圖
 
-- 已連結網站的文章會自動載入符合公開圖片目錄或 CDN 設定的 HTTPS 圖片；其他圖片按需載入。
+- 已連結網站的文章會自動載入符合公開圖片目錄或 CDN 設定的 HTTPS 圖片；若目錄以 `YYYY/MM/` 結尾，也能透過 HTTPS 自動載入同一主機、同一上層目錄下其他年月的圖片。這不會改變上傳位置或 FTP、FTPS、SFTP 的原圖讀取範圍。其他圖片按需載入。
 - 若已收起圖片提示，可在編輯區或預覽下方按「載入網站圖片」。按鈕會顯示本次載入張數與圖片主機或主機數量。
 - **網站圖片快取**：設定容量與更新間隔、瀏覽與清除快取。
 - **原圖讀取**：可透過已儲存的 FTP、FTPS 或 SFTP 帳號讀取原圖，需依帳號啟用。編輯結果另存為本機附件，網站原檔不變。

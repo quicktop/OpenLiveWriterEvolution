@@ -2,6 +2,13 @@
 
 Newest first. Historical features and limitations describe each release at the time.
 
+## 0.4.0-alpha.63
+
+### Fixed
+
+- Cover and inline images from different months now load together. If the public image or CDN folder ends in `YYYY/MM/`, editing, preview and offline downloads can fetch images over HTTPS from other year/month folders under the same parent on the same host.
+- FTP, FTPS and SFTP access to originals remains limited to the configured folder. Upload destinations are unchanged, and other external hosts still require confirmation.
+
 ## 0.4.0-alpha.62
 
 ### Improved

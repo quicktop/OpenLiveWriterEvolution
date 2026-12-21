@@ -2,8 +2,8 @@
 
 English · [繁體中文](FEATURES.md)
 
-Version covered: **0.4.0-alpha.62 · Windows x64 Public Preview**
-Download: [writer-rust-v0.4.0-alpha.62 release page](https://github.com/quicktop/OpenLiveWriterEvolution/releases/tag/writer-rust-v0.4.0-alpha.62)
+Version covered: **0.4.0-alpha.63 · Windows x64 Public Preview**
+Download: [writer-rust-v0.4.0-alpha.63 release page](https://github.com/quicktop/OpenLiveWriterEvolution/releases/tag/writer-rust-v0.4.0-alpha.63)
 
 Writer Rust is a Windows desktop writing tool for WordPress authors. You can write offline, edit visually or directly in HTML, work on pictures, and send the post to your site when it is ready. It is a standalone application and does not use the accounts or settings of the C# edition of Open Live Writer.
 
@@ -174,7 +174,7 @@ Click a picture to resize it, or double-click to open the picture editor.
 
 ### Website pictures and originals
 
-- Posts linked to a site automatically load HTTPS pictures that match the configured public image folder or CDN. Other pictures load on demand.
+- Posts linked to a site automatically load HTTPS pictures that match the configured public image folder or CDN. If the folder ends in `YYYY/MM/`, Writer also loads HTTPS pictures from other year/month folders under the same parent on the same host. The upload location and FTP, FTPS and SFTP access to originals stay unchanged. Other pictures load on demand.
 - When image notices are hidden, click **Load web images** in the editor or preview footer. The button shows the batch size and the image host or host count.
 - **Website image cache**: set capacity and refresh interval, browse and clear it.
 - **Originals**: read original files through a saved FTP, FTPS or SFTP account after enabling it for that account. Edits are saved as local attachments and the website file stays unchanged.

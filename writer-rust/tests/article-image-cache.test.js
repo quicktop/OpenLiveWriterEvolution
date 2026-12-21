@@ -136,6 +136,26 @@ const click=async(host,label)=>{
  await M.act(async()=>{await sleep(20)})
 }
 
+test('other months use HTTPS without expanding original transfers or external consent',async()=>{
+ reset()
+ const older='https://blog.example/2026/11/post/cover.png'
+ const html='<img src="'+older+'"><img src="'+THIRD+'">'
+ handler=async(cmd,args)=>{
+  if(cmd==='article_sources')return {accountId:'acc',route:'sftp',urls:[],webOnly:[older]}
+  if(cmd==='article_image_cached'){
+   if(args.ask.mode==='offline')throw 'miss'
+   return {src:PIC,stored:true}
+  }
+  throw Error('unexpected '+cmd)
+ }
+ const v=await mount(html)
+ try{
+  assert.equal(v.props.web.images.get(older),PIC)
+  assert.deepEqual(named('article_image_cached').map(({ask})=>[ask.url,ask.mode,ask.source]),[[older,'prefer','web'],[THIRD,'offline','web']])
+  assert.deepEqual(await M.downloadArticleImages(html,'acc'),{saved:1,failed:0,skipped:1})
+ }finally{await v.unmount()}
+})
+
 test('opening reads third-party pictures only from the cache and offers refresh',async()=>{
  reset()
  const html='<img src="'+OWN+'"><img src="'+THIRD+'"><img src="'+MORE+'">'
