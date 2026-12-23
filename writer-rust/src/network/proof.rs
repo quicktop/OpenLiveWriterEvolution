@@ -43,6 +43,7 @@ pub(crate) struct Proof {
     /// Date the article is due at, submitted or already on the site.
     due: Option<String>,
     before_date: Option<String>,
+    update: bool,
     before_modified: Option<String>,
     /// The article already looked like this result before the write.
     before_same: bool,
@@ -65,6 +66,7 @@ impl Proof {
             due: date.clone().or_else(|| before_date.clone()),
             date,
             before_date,
+            update: before.is_some(),
             after: after.filter(|_| before.is_none()),
             ..Default::default()
         };
@@ -146,10 +148,17 @@ impl Proof {
         let public = item["status"] != "draft";
         // Without a slug, publishing derives one from the (already equal) title.
         let source = if sent.is_empty() && public { item["title"]["raw"].as_str().unwrap_or("") } else { sent };
-        let (wanted, remote) = (sanitize(source), sanitize(remote));
+        // Only normalise the requested slug. Rewriting the returned slug can
+        // turn a different permalink into an apparent match.
+        let wanted = sanitize(source);
+        let remote = remote.to_ascii_lowercase();
+        // An automatically numbered copy needs a known post identity or a
+        // site clock against which recent() can check this new post.
+        let numbered = self.update
+            || (self.after.is_some() && self.date.as_deref().unwrap_or("").is_empty());
         !wanted.is_empty()
             && (remote == wanted
-                || public && remote.strip_prefix(&wanted).and_then(|v| v.strip_prefix('-')).is_some_and(|n| {
+                || public && numbered && remote.strip_prefix(&wanted).and_then(|v| v.strip_prefix('-')).is_some_and(|n| {
                     !n.starts_with('0')
                         && n.bytes().all(|c| c.is_ascii_digit())
                         && n.parse().is_ok_and(|n: u32| (2..=MAX_SUFFIX).contains(&n))
@@ -241,6 +250,17 @@ fn unescape(text: &str) -> String {
         }
     }
     String::from_utf8(out).unwrap_or_else(|_| text.replace('%', ""))
+}
+
+#[test]
+fn schedule_already_elapsed_when_reconciling() {
+    let sent = json!({"status":"future","date_gmt":"2020-01-01T00:00:00"});
+    let proof = Proof::new(&sent, None, None).unwrap();
+    let mut posted = sent;
+    posted["status"] = json!("publish");
+    assert!(proof.matches(&posted));
+    posted["date_gmt"] = json!("2020-01-01T00:00:01");
+    assert!(!proof.matches(&posted));
 }
 
 #[test]

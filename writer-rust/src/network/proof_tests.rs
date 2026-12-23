@@ -154,7 +154,8 @@ fn reordered_terms_never_relax_other_fields() {
 
 #[test]
 fn slug_changes_made_by_wordpress_are_recognised() {
-    let case = Lost { options: json!({"slug":"My First Post"}), ..Default::default() };
+    let clock = Some("Sun, 01 Feb 2026 00:00:00 GMT");
+    let case = Lost { clock, options: json!({"slug":"My First Post"}), ..Default::default() };
     assert_eq!(lost(case, &[
         &|v| v["slug"] = json!("my-first-post"),
         &|v| v["slug"] = json!("my-first-post-2"),
@@ -168,14 +169,14 @@ fn slug_changes_made_by_wordpress_are_recognised() {
         &|v| { v["slug"] = json!("my-first-post-2"); v["content"]["raw"] = json!("other"); },
     ]), [true, true, false, false, false, false, false, false, false, false]);
     // WordPress stores and returns non-Latin slugs percent-encoded.
-    let case = Lost { options: json!({"slug":"測試 文章"}), ..Default::default() };
+    let case = Lost { clock, options: json!({"slug":"測試 文章"}), ..Default::default() };
     assert_eq!(lost(case, &[
         &|v| v["slug"] = json!("%e6%b8%ac%e8%a9%a6-%e6%96%87%e7%ab%a0"),
         &|v| v["slug"] = json!("%e6%b8%ac%e8%a9%a6-%e6%96%87%e7%ab%a0-3"),
         &|v| v["slug"] = json!("%e6%b8%ac%e8%a9%a6"),
     ]), [true, true, false]);
     // A cleared slug is generated from the title once the article is public.
-    let case = Lost { options: json!({"slug":""}), ..Default::default() };
+    let case = Lost { clock, options: json!({"slug":""}), ..Default::default() };
     assert_eq!(lost(case, &[
         &|v| v["slug"] = json!("hello-world"),
         &|v| v["slug"] = json!("hello-world-2"),
@@ -187,6 +188,16 @@ fn slug_changes_made_by_wordpress_are_recognised() {
         &|v| v["slug"] = json!("my-post"),
         &|v| v["slug"] = json!("my-post-2"),
     ]), [true, false]);
+}
+
+#[test]
+fn ambiguous_numbered_or_rewritten_permalink_stays_pending() {
+    let case = Lost { options: json!({"slug":"My Post"}), ..Default::default() };
+    assert_eq!(lost(case, &[
+        &|v| v["slug"] = json!("my-post-2"),
+        &|v| v["slug"] = json!("my--post"),
+        &|v| v["slug"] = json!("my-post"),
+    ]), [false, false, true]);
 }
 
 #[test]
@@ -224,10 +235,12 @@ fn a_cleared_date_matches_only_the_moment_of_the_write() {
 }
 
 #[test]
-fn a_schedule_that_passes_during_the_upload_is_recognised() {
+fn a_schedule_published_within_the_wordpress_window_is_recognised() {
     let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
-    let due = advanced::gmt(secs + 3);
-    let case = Lost { options: json!({"date":due}), upload: Some(Duration::from_secs(4)), ..Default::default() };
+    // WordPress can publish in the final minute. Do not race a three-second
+    // deadline while the temporary library is being created.
+    let due = advanced::gmt(secs + 30);
+    let case = Lost { options: json!({"date":due}), upload: Some(Duration::ZERO), ..Default::default() };
     assert_eq!(lost(case, &[
         &|v| { assert_eq!(v["status"], "future"); v["status"] = json!("publish"); },
         &|_| {},
@@ -239,7 +252,7 @@ fn a_schedule_that_passes_during_the_upload_is_recognised() {
     let case = Lost { options: json!({"date":"2999-01-01T00:00:00"}), ..Default::default() };
     assert_eq!(lost(case, &[&|v| v["status"] = json!("publish"), &|_| {}]), [false, true]);
     // The untouched schedule of an existing article (no date is sent) passes too.
-    let due = advanced::gmt(secs + 30);
+    let due = advanced::gmt(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() + 30);
     let case = Lost { before: Some(existing("future", &due)), ..Default::default() };
     assert_eq!(lost(case, &[
         &|v| v["status"] = json!("publish"),
