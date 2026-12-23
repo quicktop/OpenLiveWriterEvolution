@@ -37,6 +37,13 @@ function removeBlock(editor,i){
  editor.view.dispatch(editor.state.tr.delete(p,p+editor.state.doc.child(i).nodeSize))
 }
 const types=editor=>editor.state.doc.content.content.map(n=>n.type.name)
+test('typing next to literal delimiters cannot turn text into HTML or an entity',t=>{
+ for(const [source,after,added] of [['A < B','<','br'],['A & B','&','copy;']]){
+  const {editor,save}=open(t,'<p>'+source+'</p>')
+  type(editor,after,added)
+  assert.equal(reopens(t,save()).editor.state.doc.textContent,source.replace(after,after+added))
+ }
+})
 function reopens(t,html){
  const again=open(t,html)
  assert.equal(again.save(),html,'reopened article is unchanged')

@@ -58,6 +58,11 @@ export function patchText(source,before,after){
   }else if(!/^[ \t\n\r\f]|[ \t\n\r\f]$/.test(a)){
    text=raw.match(/^[ \t\r\n\f]*/)[0]+text+raw.match(/[ \t\r\n\f]*$/)[0]
   }
+  // A retained literal "<" or "&" can combine with the edit to form markup or an entity.
+  if(value===a&&/[<&]/.test(raw)){
+   const nodes=parseFragment(text).childNodes
+   if(nodes.length!==1||nodes[0].nodeName!=='#text'||nodes[0].value!==b)text=escape(b)
+  }
   out+=source.slice(at,loc.startOffset)+text
   at=loc.endOffset
  }
