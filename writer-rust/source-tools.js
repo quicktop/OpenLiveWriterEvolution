@@ -19,6 +19,16 @@ export function position(src,offset){
  for(let i=src.indexOf('\n');i!==-1&&i<offset;i=src.indexOf('\n',i+1)){line++;last=i}
  return {line,col:offset-last}
 }
+// Same result as position(), indexed once so large documents are not rescanned per issue.
+function positioner(src){
+ const breaks=[]
+ for(let i=src.indexOf('\n');i!==-1;i=src.indexOf('\n',i+1))breaks.push(i)
+ return offset=>{
+  let lo=0,hi=breaks.length
+  while(lo<hi){const mid=(lo+hi)>>1;if(breaks[mid]<offset)lo=mid+1;else hi=mid}
+  return {line:lo+1,col:offset-(lo?breaks[lo-1]:-1)}
+ }
+}
 
 const NAME=/^[a-zA-Z][^\s/>\0]*/
 function parseAttrs(s){
@@ -100,8 +110,8 @@ const prelike=tok=>PRE.has(tok.name)||/white-space\s*:\s*(pre|break-spaces)/i.te
  * sorted by position. Optional end tags (p, li, td…) closed implicitly are not reported.
  */
 export function checkHtml(src){
- const issues=[],stack=[],ids=new Map()
- const add=(severity,code,start,zh,en)=>{const p=position(src,start);issues.push({severity,code,start,line:p.line,col:p.col,message:[zh,en]})}
+ const issues=[],stack=[],ids=new Map(),at=positioner(src)
+ const add=(severity,code,start,zh,en)=>{const p=at(start);issues.push({severity,code,start,line:p.line,col:p.col,message:[zh,en]})}
  for(const tok of tokenize(src)){
   if(tok.unterminated){
    if(tok.type==='comment'||tok.type==='doctype')add('error','unterminated-comment',tok.start,'註解或宣告沒有結束','Comment or declaration is not terminated')
@@ -118,7 +128,7 @@ export function checkHtml(src){
    const id=attr(tok,'id')
    if(id&&id.value){
     if(ids.has(id.value))add('error','duplicate-id',tok.start,`id="${id.value}" 重複（第 ${ids.get(id.value)} 行已使用）`,`Duplicate id="${id.value}" (first used on line ${ids.get(id.value)})`)
-    else ids.set(id.value,position(src,tok.start).line)
+    else ids.set(id.value,at(tok.start).line)
    }
    if(tok.name==='img'){
     if(!attr(tok,'alt'))add('warning','img-alt',tok.start,'圖片缺少 alt 替代文字','Image is missing alt text')
@@ -133,10 +143,10 @@ export function checkHtml(src){
   }else if(tok.type==='close'){
    if(VOID.has(tok.name)){add('warning','void-close',tok.start,`</${tok.name}> 是多餘的結束標籤`,`</${tok.name}> is an unnecessary end tag`);continue}
    if(RAW.has(tok.name))continue
-   const at=stack.findLastIndex(s=>s.name===tok.name)
-   if(at===-1){add('error','stray-close',tok.start,`多餘的 </${tok.name}>，找不到對應的開始標籤`,`Stray </${tok.name}> with no matching start tag`);continue}
-   for(const open of stack.splice(at).slice(1))
-    if(!OPTIONAL_END.has(open.name))add('error','misnested',open.start,`<${open.name}> 在 </${tok.name}> 之前沒有關閉`,`<${open.name}> is not closed before </${tok.name}>`)
+   const open=stack.findLastIndex(s=>s.name===tok.name)
+   if(open===-1){add('error','stray-close',tok.start,`多餘的 </${tok.name}>，找不到對應的開始標籤`,`Stray </${tok.name}> with no matching start tag`);continue}
+   for(const inner of stack.splice(open).slice(1))
+    if(!OPTIONAL_END.has(inner.name))add('error','misnested',inner.start,`<${inner.name}> 在 </${tok.name}> 之前沒有關閉`,`<${inner.name}> is not closed before </${tok.name}>`)
   }
  }
  for(const open of stack)if(!OPTIONAL_END.has(open.name))add('error','unclosed',open.start,`<${open.name}> 沒有關閉`,`<${open.name}> is never closed`)
@@ -205,12 +215,20 @@ export function formatHtml(src,{indent='2',onBreak}={}){
 }
 
 const escapeRe=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')
+// Characters that continue a word. Han and kana are written without spaces, so they never do.
+const WORD='[\\p{Script=Latin}\\p{Script=Greek}\\p{Script=Cyrillic}\\p{Script=Hangul}\\p{N}\\p{M}_]'
 /** Builds the RegExp for a find request; throws SyntaxError on an invalid pattern. */
 export function buildRegex({find,regex=false,caseSensitive=false,wholeWord=false,multiline=true,dotAll=false}){
  if(!find)throw new SyntaxError('empty')
- let p=regex?find:escapeRe(find)
- if(wholeWord)p='\\b(?:'+p+')\\b'
- return new RegExp(p,'g'+(caseSensitive?'':'i')+(multiline?'m':'')+(dotAll?'s':''))
+ const p=regex?find:escapeRe(find),flags='g'+(caseSensitive?'':'i')+(multiline?'m':'')+(dotAll?'s':'')
+ // Unicode mode keeps emoji and other astral characters whole. Patterns that are only valid
+ // without it (such as a needless \- escape) still run the old way.
+ try{
+  new RegExp(p,flags+'u') // the pattern must be valid by itself, before it is wrapped
+  // A boundary only fails between two word characters, so <p> still matches before text.
+  const inside=`(?<=${WORD})(?=${WORD})`
+  return new RegExp(wholeWord?`(?!${inside})(?:${p})(?!${inside})`:p,flags+'u')
+ }catch{return new RegExp(wholeWord?'\\b(?:'+p+')\\b':p,flags)}
 }
 
 /**
@@ -230,12 +248,13 @@ export function regexJob(req){
   const matches=[]
   let count=0,line=1,scanned=0,m
   while((m=re.exec(src))){
-   if(m[0]==='')re.lastIndex++
+   // Step over a whole code point, or a unicode regex would match the same spot forever.
+   if(m[0]==='')re.lastIndex+=re.unicode&&src.codePointAt(re.lastIndex)>0xffff?2:1
    count++
    if(matches.length<limit){
     for(let i=src.indexOf('\n',scanned);i!==-1&&i<m.index;i=src.indexOf('\n',i+1))line++
     scanned=m.index
-    matches.push({index:m.index,length:m[0].length,text:m[0].slice(0,200),line})
+    matches.push({index:m.index,length:m[0].length,text:m[0].slice(0,200).replace(/[\uD800-\uDBFF]$/,''),line})
    }
   }
   return {count,matches}
@@ -264,14 +283,18 @@ export function defaultWorker(){
 /**
  * Runs regexJob in a fresh worker that is terminated after `timeout` ms. Rejects with
  * Error('timeout') or Error('worker-unavailable'); never falls back to the UI thread.
+ * Aborting `signal` terminates the worker and rejects with Error('aborted').
  */
-export function runBounded(req,{timeout=1500,createWorker=defaultWorker}={}){
+export function runBounded(req,{timeout=1500,createWorker=defaultWorker,signal}={}){
  return new Promise((ok,fail)=>{
+  if(signal?.aborted){fail(new Error('aborted'));return}
   let w
   try{w=createWorker()}catch{fail(new Error('worker-unavailable'));return}
   let done=false
-  const finish=(f,v)=>{if(done)return;done=true;clearTimeout(timer);try{w.terminate()}catch{};f(v)}
+  const finish=(f,v)=>{if(done)return;done=true;clearTimeout(timer);signal?.removeEventListener('abort',abort);try{w.terminate()}catch{};f(v)}
   const timer=setTimeout(()=>finish(fail,new Error('timeout')),timeout)
+  const abort=()=>finish(fail,new Error('aborted'))
+  signal?.addEventListener('abort',abort)
   w.onmessage=e=>finish(ok,e.data)
   w.onerror=e=>{e?.preventDefault?.();finish(fail,new Error('worker-error'))}
   try{w.postMessage(req)}catch{finish(fail,new Error('worker-unavailable'))}

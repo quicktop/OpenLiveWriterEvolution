@@ -1,12 +1,12 @@
 dialog.srctools{width:min(1100px,96vw);max-height:94vh;display:flex;flex-direction:column;gap:8px}
 dialog.srctools:not([open]){display:none}
 .srctools h2{margin:0}
-.srctools-body{display:grid;grid-template-columns:minmax(0,3fr) minmax(260px,2fr);gap:12px;min-height:0;flex:1}
+.srctools-body{display:grid;grid-template-columns:minmax(0,3fr) minmax(260px,2fr);gap:12px;min-height:0;flex:1;overflow:auto}
 .srctools-source,.srctools-md{width:100%;box-sizing:border-box;font:13px/1.5 Consolas,'Cascadia Mono',monospace;border:1px solid #ccd9d7;border-radius:6px;padding:8px;resize:vertical;tab-size:2}
 .srctools-source{height:62vh}
 .srctools-md{height:22vh}
 .srctools-side{display:flex;flex-direction:column;min-height:0;min-width:0}
-.srctools-tabs{display:flex;gap:2px;border-bottom:1px solid #d5e0de}
+.srctools-tabs{display:flex;flex-wrap:wrap;gap:2px;border-bottom:1px solid #d5e0de}
 .srctools-tabs button{border:none;background:none;padding:6px 10px;border-bottom:2px solid transparent;cursor:pointer;color:inherit}
 .srctools-tabs button[aria-selected=true]{border-bottom-color:#15877a;font-weight:600}
 .srctools-panel{overflow:auto;padding:8px 2px;max-height:58vh}
@@ -26,4 +26,6 @@ dialog.srctools:not([open]){display:none}
 .srctools-status{margin:0;font-size:12px}
 .srctools-apply{font-weight:600}
 @media (prefers-color-scheme:dark){.srctools-issues button,.srctools-matches button{background:#ffffff12}}
-@media (max-width:760px){.srctools-body{grid-template-columns:1fr}.srctools-source{height:34vh}}
+@media (max-height:600px){.srctools-source{height:44vh}.srctools-panel{max-height:44vh}}
+/* Narrow: one column at full height, and the whole dialog scrolls instead of squeezing the tools. */
+@media (max-width:760px){.srctools-body{grid-template-columns:minmax(0,1fr);flex:none;overflow:visible}.srctools-source{height:34vh}}
