@@ -6,8 +6,9 @@ import assert from 'node:assert/strict'
 import {JSDOM} from 'jsdom'
 import {build} from 'esbuild'
 import {join,dirname} from 'node:path'
+import {readFileSync} from 'node:fs'
 import {fileURLToPath} from 'node:url'
-import {needsRecovery,databaseText,sourcesOf,recoveryStep,readyFolder,recoveryErrorText,sourceHint,integrityOf,storageNotices,canTrust,canReturnToDefaults,RECOVERY_STEPS} from '../recovery.js'
+import {needsRecovery,databaseText,sourcesOf,recoveryStep,readyFolder,recoveryErrorText,saveErrorText,sourceHint,integrityOf,storageNotices,canTrust,canReturnToDefaults,RECOVERY_STEPS} from '../recovery.js'
 
 const en=(_,e)=>e,zh=z=>z
 const status=(over={})=>({database:'damaged',problems:['*** in database main ***'],schema:2,drafts:null,folder:'C:\\D\\Backups',
@@ -38,6 +39,23 @@ test('helpers: states, sources and steps',()=>{
  assert.equal(recoveryStep({status:status(),source:s[0],restored:{folder:'x'}}),'stage')
  assert.equal(recoveryStep({status:status({pending:{folder:'x'}})}),'restart')
  assert.equal(RECOVERY_STEPS.length,5)
+})
+
+test('autosave names a removed or swapped data disk instead of a generic failure',()=>{
+ assert.match(saveErrorText(zh,'volume-missing'),/已移除.*重新接上.*自動儲存/)
+ assert.match(saveErrorText(en,'volume-missing'),/Reconnect it/)
+ assert.match(saveErrorText(zh,'volume-swapped'),/換回原磁碟/)
+ assert.equal(saveErrorText(zh,'disk'),'儲存失敗，稍後重試')
+ assert.match(readFileSync(new URL('../Autosave.jsx',import.meta.url),'utf8'),/saveErrorText\(t, s\.error\)/)
+})
+
+// 1366x768 at 150% leaves about 432 logical pixels below the title bar once the taskbar is taken off.
+test('every window fits a small or strongly scaled screen',()=>{
+ const main=JSON.parse(readFileSync(new URL('../tauri.conf.json',import.meta.url),'utf8')).app.windows[0]
+ assert.ok(main.minHeight<=430&&main.preventOverflow&&main.center)
+ const windows=[...readFileSync(new URL('../src/main.rs',import.meta.url),'utf8').matchAll(/min_inner_size\(\d+\.,\s*(\d+)\.\)(\.prevent_overflow\(\)\.center\(\))?/g)]
+ assert.equal(windows.length,2)
+ for(const [,height,fits] of windows)assert.ok(+height<=430&&fits)
 })
 
 test('helpers: bilingual errors and storage notices',()=>{

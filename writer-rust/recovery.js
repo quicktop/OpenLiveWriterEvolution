@@ -119,6 +119,13 @@ export function readyFolder(source){
  return source?.kind==='restored'?source.path:''
 }
 
+/** Status bar text for a failed autosave. Autosave keeps retrying, so it stores the text once the disk is back. */
+export function saveErrorText(t,code){
+ if(code==='volume-missing')return t('資料磁碟已移除，請重新接上，接回後會自動儲存','Data disk removed. Reconnect it and your text saves automatically')
+ if(code==='volume-swapped')return t('這不是原本的資料磁碟，請換回原磁碟，接回後會自動儲存','Different data disk. Reconnect the original one and your text saves automatically')
+ return t('儲存失敗，稍後重試','Save failed, retrying')
+}
+
 /** Bilingual text for an error code from the storage or recovery commands. */
 export function recoveryErrorText(t,code){
  const c=String(code??'')

@@ -2,6 +2,15 @@
 
 Newest first. Historical features and limitations describe each release at the time.
 
+## 0.4.0-alpha.70
+
+### Fixed
+
+- Fixed nearly unreadable dark text on Local drafts, Search and filters, Offline cache and the action buttons of the Article Center in the dark theme.
+- When the data disk is removed or replaced by another one, the status bar now says so and asks you to reconnect the original disk. Unsaved text is saved automatically once it is back.
+- On a PC without the WebView2 Runtime, Writer now shows a Chinese and English explanation and can open the Microsoft download page, instead of leaving a blank window.
+- Lowered the minimum window height. On small or strongly scaled screens, such as 1080p at 200%, a new window no longer extends below the taskbar.
+
 ## 0.4.0-alpha.69
 
 ### Fixed

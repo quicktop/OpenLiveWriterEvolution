@@ -5,6 +5,7 @@ import DOMPurify from 'dompurify'
 import { History as HistoryIcon, RotateCcw, Check, CloudOff, LoaderCircle, TriangleAlert, LifeBuoy, X } from 'lucide-react'
 import { preview } from './format'
 import { createAutosave, createJournal, createRecoveryStore, same, isBlank, planRecovery, RECOVERY_PREFIX, SAVED_KEY } from './autosave.js'
+import { saveErrorText } from './recovery.js'
 import './autosave.css'
 
 const clean = (s, config) => DOMPurify.sanitize(s, config)
@@ -192,7 +193,7 @@ export function AutosaveStatus({ auto, t }) {
   if (s.conflict) return <span className="autosave warn-state"><TriangleAlert />{t('有衝突，已暫停自動儲存', 'Conflict, autosave paused')}{recoveryWarning}</span>
   if (s.paused) return <span className="autosave">{t('發布中，暫停自動儲存', 'Publishing, autosave paused')}{recoveryWarning}</span>
   if (s.saving) return <span className="autosave"><LoaderCircle className="spin" />{t('自動儲存中…', 'Saving…')}{recoveryWarning}</span>
-  if (s.state === 'error') return <span className="autosave warn-state" title={s.error}><CloudOff />{t('儲存失敗，稍後重試', 'Save failed, retrying')}{recoveryWarning}</span>
+  if (s.state === 'error') return <span className="autosave warn-state" title={s.error}><CloudOff />{saveErrorText(t, s.error)}{recoveryWarning}</span>
   if (auto.dirty) return <span className="autosave">●　{t('尚未儲存', 'Unsaved')}{s.journalOk ? '' : ' · ' + t('無法寫入復原資料', 'recovery unavailable')}</span>
   if (s.at) return <span className="autosave"><Check />{t('已自動儲存', 'Saved')} {time(s.at, en)}</span>
   return <span className="autosave"><Check />{auto.status.base?.id ? t('已儲存於本機', 'Saved locally') : t('新草稿', 'New draft')}</span>

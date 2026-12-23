@@ -50,6 +50,39 @@ try{
   await shot(`all-columns-${lang}-${width}`)
  }
 
+ // Text stays readable at rest and under the pointer. Disabled controls are exempt; light secondary text is only held at 3:1.
+ const faint=(scope,least)=>evaluate(`(()=>{
+  const parse=c=>{const n=c.match(/[\\d.]+/g).map(Number);return c.startsWith('color(')?[n[0]*255,n[1]*255,n[2]*255,n[3]??1]:[n[0],n[1],n[2],n[3]??1]}
+  const over=(a,b)=>[0,1,2].map(i=>a[i]*a[3]+b[i]*(1-a[3])).concat(1)
+  const light=c=>{const [r,g,b]=c.slice(0,3).map(v=>(v/=255)<=.03928?v/12.92:((v+.055)/1.055)**2.4);return .2126*r+.7152*g+.0722*b}
+  const back=e=>{const all=[];for(let n=e;n;n=n.parentElement)all.unshift(parse(getComputedStyle(n).backgroundColor));return all.reduce((b,a)=>over(a,b),[255,255,255,1])}
+  const bad=new Set(),walk=document.createTreeWalker(document.querySelector(${JSON.stringify(scope)}),NodeFilter.SHOW_TEXT)
+  while(walk.nextNode()){
+   const e=walk.currentNode.parentElement
+   if(!walk.currentNode.data.trim()||!e.checkVisibility()||e.closest(':disabled,option'))continue
+   const bg=back(e),fg=over(parse(getComputedStyle(e).color),bg),x=light(fg),y=light(bg),ratio=(Math.max(x,y)+.05)/(Math.min(x,y)+.05)
+   if(ratio<${least})bad.add((e.closest('button')?'button ':'')+e.className+' "'+walk.currentNode.data.trim().slice(0,14)+'" '+ratio.toFixed(2))
+  }
+  return [...bad]})()`)
+ for(const [theme,least] of [['dark',4.5],['light',3]]){
+  const readable=async(name,scope='.article-center')=>{for(const line of await faint(scope,least))check(false,theme+' '+name+': '+line);checks++;await shot(theme+'-'+name)}
+  await browser.open({width:860,height:560,theme})
+  await click('.ac-filter-toggle');await click('.ac-columns summary');await readable('site-columns')
+  await click('.ac-columns summary');await click('.ac-sync button+button');await readable('site-sync')
+  await click('.ac-sync button+button')
+  await click('.ac-list button');await focus('.ac-list button');await press('F10',8);await until('!!'+q('.ac-menu'));await readable('site-menu');await press('Escape')
+  for(const selector of ['.ac-local','.ac-filter-toggle','.ac-offline','.ac-sync button','.ac-list li:nth-child(4) button','.ac-main>.ac-actions button:not(.primary):not(:disabled)','.ac-main>.ac-actions button.primary']){
+   const at=await evaluate(`(()=>{const e=${q(selector)};e.scrollIntoView({block:'nearest'});const b=e.getBoundingClientRect();return [b.x+b.width/2,b.y+b.height/2]})()`)
+   await send('Input.dispatchMouseEvent',{type:'mouseMoved',x:at[0],y:at[1]});await settle()
+   check(await evaluate(q(selector)+".matches(':hover')"),selector+': pointer missed it')
+   for(const line of await faint('.article-center',least))check(false,theme+' hover '+selector+': '+line)
+  }
+  await send('Input.dispatchMouseEvent',{type:'mouseMoved',x:1,y:1})
+  await click('.ac-local');await until("document.querySelector('.ac-local').ariaPressed==='true'&&!!document.querySelector('.ac-list button:not(:disabled)')")
+  await click('.ac-list button');await readable('local')
+  await click('.ac-main>.ac-actions button.primary');await until('!!'+q('.ac-detail'));await readable('preview','.ac-detail')
+ }
+
  // Escape closes only the innermost popup and hands focus back to its opener.
  for(const [popup,opener,isOpen,label] of [
   ['.ac-columns fieldset input:not(:disabled)','.ac-columns summary',q('.ac-columns')+'.open','column menu'],

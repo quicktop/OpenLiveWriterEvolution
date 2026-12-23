@@ -1,10 +1,10 @@
 {
  "productName":"Open Live Writer Evolution Rust",
  "identifier":"org.openlivewriter.evolution.rust",
- "version":"0.4.0-alpha.69",
+ "version":"0.4.0-alpha.70",
  "build":{"frontendDist":"dist"},
  "app":{
-  "windows":[{"create":false,"title":"Open Live Writer Evolution  ·  Rust","width":1240,"height":820,"minWidth":860,"minHeight":560}],
+  "windows":[{"create":false,"title":"Open Live Writer Evolution  ·  Rust","width":1240,"height":820,"minWidth":860,"minHeight":400,"preventOverflow":true,"center":true}],
   "security":{"csp":"default-src 'self'; connect-src ipc: http://ipc.localhost; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'","capabilities":[{"identifier":"editor","windows":["main","preferences","editor-*"],"permissions":["core:window:allow-set-fullscreen","core:window:allow-destroy","core:window:allow-internal-toggle-maximize","core:event:allow-listen","core:event:allow-unlisten"]}]}
  },
  "bundle":{"active":false,"icon":["icon.ico"]}

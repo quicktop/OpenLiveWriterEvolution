@@ -21,6 +21,9 @@
 .ac-actions button.primary{background:#137466;color:white;border-color:#137466}
 dialog:has(>.article-center){width:min(1440px,96vw);height:min(912px,94vh);max-height:94vh;padding:0;overflow:hidden}
 .article-center,.ac-detail{--line:#dde7e5;--quiet:#607878;--soft:#f5f9f8;--paper:white;--selected:#e1f5ef;--ink:#106b61;display:flex;flex-direction:column;position:relative;height:100%;font-size:14px}
+/* Dark theme: readable plain buttons. Low specificity, placed first, so the coloured buttons below keep their own colors. */
+:where(:root[data-theme=dark]) :is(.article-center,.ac-detail) button:where(:not(.primary,.danger)){color:var(--dialog-text)}
+:where(:root[data-theme=dark]) :is(.article-center,.ac-detail) button:where(:not(.primary,.danger)):hover{background:var(--selected);color:var(--ink)}
 :is(.article-center,.ac-detail) h2{display:flex;align-items:center;gap:10px;margin:0;padding:14px 22px;border-bottom:1px solid var(--line);font-size:20px}
 :is(.article-center,.ac-detail) .ac-x{margin-left:auto;padding:6px}
 .ac-panes{display:grid;grid-template-columns:clamp(185px,18vw,250px) minmax(0,1fr);flex:1;min-height:0}
@@ -94,6 +97,7 @@ dialog:has(>.ac-detail){width:min(940px,93vw);padding:0}
 .ac-images button{color:inherit;text-decoration:underline;font-weight:600}
 :root[data-theme=dark] :is(.article-center,.ac-detail){--line:#36504e;--quiet:#aec3c2;--soft:#203131;--paper:#182525;--selected:#154541;--ink:#7dddd1}
 .ac-detail .ac-card{background:var(--paper);border-color:var(--line)}
+.ac-detail .ac-card small{color:var(--quiet)}
 @media(max-width:1050px){
  .ac-main{padding:12px;gap:8px}
  .ac-top .ac-meta{display:none}

@@ -88,7 +88,7 @@ async fn detach_draft(app: tauri::AppHandle, id: String) -> Result<(), &'static 
     tauri::WebviewWindowBuilder::new(&app, label, tauri::WebviewUrl::App(format!("index.html#draft-{id}").into()))
         .title("Writer")
         .data_directory(app.state::<storage::Storage>().profile())
-        .inner_size(1100., 750.).min_inner_size(860., 560.)
+        .inner_size(1100., 750.).min_inner_size(860., 400.).prevent_overflow().center()
         .on_web_resource_request(move |req, res| attachments::serve(&root, req.uri().path(), res))
         .build().map_err(|_| "window")?;
     Ok(())
@@ -105,14 +105,34 @@ async fn open_preferences(app:tauri::AppHandle,window:tauri::WebviewWindow,engli
     let builder=tauri::WebviewWindowBuilder::new(&app,"preferences",tauri::WebviewUrl::App("index.html#preferences".into()))
         .title(if english {"Writer — Settings"} else {"Writer — 設定"})
         .data_directory(app.state::<storage::Storage>().profile())
-        .inner_size(930.,670.).min_inner_size(730.,490.).center();
+        .inner_size(930.,670.).min_inner_size(730.,400.).prevent_overflow().center();
     #[cfg(windows)]
     let builder=builder.owner(&main).map_err(|e|e.to_string())?;
     builder.build().map_err(|e|e.to_string())?;
     Ok(())
 }
 
+/// Without WebView2 no window can show anything, so explain it before the first one is created.
+#[cfg(windows)]
+fn webview_missing() -> bool {
+    use windows::{core::w, Win32::UI::{Shell::ShellExecuteW, WindowsAndMessaging::*}};
+    if tauri::webview_version().is_ok() {
+        return false;
+    }
+    unsafe {
+        let answer = MessageBoxW(None, w!("這台電腦找不到 Microsoft Edge WebView2 Runtime，Writer 無法顯示畫面。您的文章與設定不受影響。\n\n請安裝「Evergreen Bootstrapper」後再開啟 Writer。按「確定」開啟 Microsoft 下載頁：\nhttps://developer.microsoft.com/microsoft-edge/webview2/\n\nMicrosoft Edge WebView2 Runtime was not found, so Writer cannot show its window. Your posts and settings are not affected.\n\nInstall the \"Evergreen Bootstrapper\", then start Writer again. Choose OK to open the Microsoft download page."), w!("Writer"), MB_OKCANCEL | MB_ICONERROR | MB_SETFOREGROUND);
+        if answer == IDOK {
+            ShellExecuteW(None, w!("open"), w!("https://developer.microsoft.com/microsoft-edge/webview2/"), None, None, SW_SHOWNORMAL);
+        }
+    }
+    true
+}
+
 fn main() {
+    #[cfg(windows)]
+    if webview_missing() {
+        std::process::exit(1);
+    }
     tauri::Builder::default()
         .setup(|app| {
             // A smoke run must never migrate the signed-in user's drafts.
