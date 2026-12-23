@@ -222,7 +222,8 @@ export function createTabActions({ read, update, options, report }) {
           if (options().composing?.()) return false
           if (!controller) return !options().dirty
           const status = controller.status?.()
-          return !controller.dirty && !status?.paused && !status?.conflict &&
+          // 進行中的儲存可能寫入已被改回的舊內容。An in-flight save may still store text since reverted.
+          return !controller.dirty && !status?.saving && !status?.paused && !status?.conflict &&
             id === controller.latest?.id && revision === controller.latest?.revision
         }
         if (!canLeave()) return false

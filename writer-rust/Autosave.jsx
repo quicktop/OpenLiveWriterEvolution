@@ -110,7 +110,7 @@ export function useAutosave({ draft, setDraft, load, invoke, onSaved, onRemote, 
     if (ctl.status().paused) return
     const token = ++leaving.current
     const session = ctl.session
-    if (ctl.dirty || ctl.status().saving) await ctl.flush()
+    if (ctl.dirty || ctl.status().saving) await ctl.settle()
     if (token !== leaving.current || session !== ctl.session || ctl.status().paused) return // 有更新的離開要求 / superseded by a newer request
     if (!ctl.dirty) return action()
     ask(() => { if (token === leaving.current && session === ctl.session && !ctl.status().paused) { ctl.discard(); return action() } })

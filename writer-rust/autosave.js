@@ -210,6 +210,8 @@ export function createAutosave(options) {
   let state = 'idle', error = '', at = 0, journalOk = true, disposed = false
 
   const dirty = () => !!latest && !same(latest, base) && !isBlank(latest)
+  // 舊 session 仍在途中的儲存不算目前文章在儲存。An older session's save is not this draft's save.
+  const savingCurrent = () => inflight?.session === session
   const status = () => ({ state, error, at, conflict, paused, failures, journalOk, dirty: dirty(), base, session, saving: !!inflight })
   const emit = () => { if (!disposed) onStatus(status()) }
   const stop = () => { if (timer != null) timers.clear(timer); timer = null }
@@ -250,6 +252,7 @@ export function createAutosave(options) {
   function open(d) {
     stop()
     writeJournal()
+    if (savingCurrent()) inflight.left = latest
     session++
     base = { ...d }; latest = { ...d }
     conflict = null; failures = 0; firstEdit = null; error = ''; state = 'idle'; at = 0; journalOk = true
@@ -264,11 +267,16 @@ export function createAutosave(options) {
     const next = { ...d, id: latest.id, revision: latest.revision, updated: latest.updated }
     if (same(next, latest)) { latest = next; return }
     latest = next
-    if (!dirty()) { stop(); writeJournal(); if (state === 'pending') state = 'idle'; emit(); return }
+    if (!dirty()) {
+      stop(); writeJournal()
+      // 已改回儲存內容，沒有東西要重試。Back to the stored content: nothing left to retry.
+      if (state === 'pending' || state === 'error') { state = 'idle'; failures = 0; error = '' }
+      emit(); return
+    }
     journalSoon()
-    if (!conflict && !paused && !inflight && state !== 'error') state = 'pending'
+    if (!conflict && !paused && !savingCurrent() && state !== 'error') state = 'pending'
     // 錯誤重試中保留退避計時，不因打字而密集重試。Keep the retry back-off while in error state.
-    if (!(state === 'error' && timer != null) && !inflight) schedule()
+    if (!(state === 'error' && timer != null) && !savingCurrent()) schedule()
     emit()
   }
 
@@ -288,7 +296,11 @@ export function createAutosave(options) {
         const r = await Promise.resolve().then(() => o.save(snap))
         notify(onSaved, r)
         notify(onBroadcast, { id: r.id, revision: r.revision, owner })
-        if (s !== session || disposed) return
+        if (s !== session || disposed) {
+          // 離開時的內容已確實存入，清掉它的復原紀錄。What that session held is now stored.
+          if (!disposed && same(job.left, snap)) o.journal?.clear(s)
+          return
+        }
         failures = 0; error = ''
         if (!(conflict?.revision > r.revision) || copy) conflict = null
         base = { ...r }
@@ -305,6 +317,10 @@ export function createAutosave(options) {
       } catch (e) {
         if (s !== session || disposed) return
         if (isConflict(e)) { conflict ||= { kind: 'save' }; state = 'conflict'; writeJournal() }
+        else if (!copy && !dirty()) {
+          state = 'idle'; failures = 0; error = ''
+          writeJournal()
+        }
         else {
           failures++; error = String(e?.message ?? e); state = 'error'
           writeJournal()
@@ -324,6 +340,15 @@ export function createAutosave(options) {
   const flush = () => run(false)
   // 另存為新草稿；成功後目前 session 改指向新草稿並解除衝突。Save as a new draft; clears the conflict.
   const saveCopy = () => run(true)
+
+  // 離開文章前使用：儲存期間又有輸入就再存，遇錯誤／衝突／暫停即停，最多 limit 次。
+  // Before leaving: save again if more was typed meanwhile; stop on error, conflict or pause.
+  async function drain(limit = 3) {
+    const s = session
+    await flush()
+    while (--limit > 0 && s === session && !disposed && !paused && !conflict && state !== 'error' && dirty()) await flush()
+    return status()
+  }
 
   // 使用者明確選擇以目前內容覆蓋較新版本。Explicit user choice: overwrite the newer stored version.
   async function overwrite() {
@@ -363,7 +388,7 @@ export function createAutosave(options) {
   async function remote(msg) {
     if (!msg || msg.owner === owner || !latest?.id || msg.id !== latest.id) return
     if (!(msg.revision > Math.max(latest.revision, conflict?.revision || 0))) return
-    if (dirty() || inflight) {
+    if (dirty() || savingCurrent()) {
       // 有未儲存內容：暫停自動儲存並請使用者決定。Unsaved edits: pause and let the user decide.
       conflict = { kind: 'remote', revision: msg.revision }; state = 'conflict'; stop(); emit()
       return
@@ -371,8 +396,8 @@ export function createAutosave(options) {
     const s = session
     const newest = await Promise.resolve().then(() => o.latestOf(msg.id)).catch(() => undefined)
     if (s !== session || disposed || !(msg.revision > Math.max(latest.revision, conflict?.revision || 0))) return
-    if (!newest || newest.revision < msg.revision || dirty() || inflight) {
-      if (dirty() || inflight) { conflict = { kind: 'remote', revision: msg.revision }; state = 'conflict'; stop(); emit() }
+    if (!newest || newest.revision < msg.revision || dirty() || savingCurrent()) {
+      if (dirty() || savingCurrent()) { conflict = { kind: 'remote', revision: msg.revision }; state = 'conflict'; stop(); emit() }
       return
     }
     onStale(newest)
@@ -392,7 +417,7 @@ export function createAutosave(options) {
   }
 
   return {
-    open, edit, flush, saveCopy, overwrite, discard, remote, pause, dispose, status,
+    open, edit, flush, settle: drain, saveCopy, overwrite, discard, remote, pause, dispose, status,
     checkpoint: writeJournal,
     get owner() { return owner },
     get latest() { return latest },
