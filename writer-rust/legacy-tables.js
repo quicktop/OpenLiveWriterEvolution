@@ -673,7 +673,8 @@ function restoreTable(model,edited){
    slots[i]=fits?stamp:destination(model.tags,last,next,null)
   }
   last=slots[i]
-  assigned.set(last,[...(assigned.get(last)||[]),r])
+  if(!assigned.has(last))assigned.set(last,[])
+  assigned.get(last).push(r)
  })
 
  const tableStart=loc(model.table).startTag

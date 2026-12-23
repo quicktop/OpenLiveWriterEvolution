@@ -170,6 +170,9 @@ test('CRLF source is not reported as changed and offsets match the textarea',asy
  const a=source(m.box)
  assert.equal(a.value.slice(a.selectionStart,a.selectionEnd),'目標🎯')
  assert.equal(m.applied.length,0)
+ await type(a,a.value.replace('目標','更新'))
+ await click(btn(m.box,'Apply to post'))
+ assert.deepEqual(m.applied,[src.replace('目標','更新')])
  await m.unmount()
 })
 

@@ -97,7 +97,14 @@ export function SourceTools({t,html,apply,close,libs=LIBS,createWorker,timeout=1
  }
  const fresh=preview&&preview.md===md&&preview.work===work
  const useMarkdown=()=>{if(!fresh)return;setWork(preview.html,t('已用 Markdown 預覽結果取代工作副本','Working copy replaced with the Markdown preview'));setPreview({...preview,work:preview.html})}
- const finish=()=>{if(applied.current||!changed||conflict||(errors&&!force))return;applied.current=true;apply?.(work);close?.()}
+ const finish=()=>{
+  if(applied.current||!changed||conflict||(errors&&!force))return
+  applied.current=true
+  // Textarea offsets use LF. Restore a consistent Windows line ending only on export.
+  const crlf=html?.includes('\r\n')&&html===latest.replaceAll('\n','\r\n')
+  apply?.(crlf?toLF(work).replaceAll('\n','\r\n'):work)
+  close?.()
+ }
 
  const onTabKey=e=>{
   const i=TABS.indexOf(tab),k={ArrowRight:1,ArrowLeft:-1}[e.key]
