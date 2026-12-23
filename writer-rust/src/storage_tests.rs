@@ -5,19 +5,7 @@ fn setup() -> (tempfile::TempDir, Storage) {
     (tmp, s)
 }
 fn schedule(s: &Storage, mode: &str, paths: Paths, copy: bool) -> Result<()> {
-    let plan = s.plan(Plan {
-        mode: mode.into(),
-        paths,
-        copy,
-    })?;
-    write_json(
-        &s.pending(),
-        &Pending {
-            source: s.paths.clone(),
-            exe: s.exe.clone(),
-            plan,
-        },
-    )
+    s.schedule(Plan { mode: mode.into(), paths, copy })
 }
 fn restart(s: Storage) -> Storage {
     let (home, exe) = (s.home.clone(), s.exe.clone());
