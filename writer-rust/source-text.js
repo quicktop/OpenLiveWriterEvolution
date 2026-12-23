@@ -2,6 +2,42 @@ import {parseFragment} from 'parse5'
 
 const escape=text=>text.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('\u00a0','&nbsp;')
 
+// Markup the HTML parser drops without a trace, e.g. an end tag that was never opened.
+export const TAG=/<\/>|<\/?[a-z](?:"[^"]*"|'[^']*'|[^'">])*>/gi
+const TOKEN=new RegExp(TAG.source+'|&(?:#x[\\da-f]+|#\\d+|[a-z][a-z\\d]*);?|\\r\\n?','gi')
+const isSpace=c=>/[ \t\r\n\f]/.test(c)
+
+// Source range of every character of the edited text, or null when they cannot be matched. The
+// editor collapses whitespace (Word wraps its lines), so one space may stand for a longer run.
+function sourceMap(raw,value,text){
+ const chars=[]
+ let decoded='',at=0
+ const plain=end=>{for(;at<end;at++){decoded+=raw[at];chars.push([at,at+1])}}
+ for(const m of raw.matchAll(TOKEN)){
+  plain(m.index)
+  at+=m[0].length
+  if(m[0][0]==='<')continue
+  const s=m[0][0]==='&'?parseFragment(m[0]).childNodes[0]?.value??'':'\n'
+  decoded+=s
+  for(let i=0;i<s.length;i++)chars.push([m.index,at])
+ }
+ plain(raw.length)
+ if(decoded!==value)return null
+ if(text===value)return chars
+ const map=[]
+ let j=0
+ while(j<value.length&&isSpace(value[j])&&!isSpace(text[0]))j++
+ for(let i=0;i<text.length;i++){
+  if(isSpace(text[i])&&j<value.length&&isSpace(value[j])){
+   const from=chars[j][0]
+   while(j+1<value.length&&isSpace(value[j+1]))j++
+   map.push([from,chars[j++][1]])
+  }else if(text[i]===value[j])map.push(chars[j++])
+  else return null
+ }
+ return map
+}
+
 // Text-only edits should not serialize the surrounding table, CSS, entity spellings
 // or Gutenberg comments. Require matching marks, element structure and text order.
 export function patchText(source,before,after){
@@ -37,31 +73,27 @@ export function patchText(source,before,after){
   let start=0,end=0
   while(start<a.length&&a[start]===b[start])start++
   while(end<a.length-start&&end<b.length-start&&a[a.length-end-1]===b[b.length-end-1])end++
-  // Keep original entities outside the replacement if their offsets are unambiguous.
-  const left=a.slice(0,start),right=a.slice(a.length-end)
-  let text=escape(b)
-  if(raw===a)
-   text=left+escape(b.slice(start,b.length-end))+right
-  else if(value===a){
-   const offsets=[0]
-   let j=0
-   for(const match of raw.matchAll(/&(?:#\d+|#x[\da-f]+|[a-z][a-z\d]+);|\r\n?/gi)){
-    while(j<match.index)offsets.push(++j)
-    const len=parseFragment(match[0]).childNodes[0]?.value.length||1
-    j+=match[0].length
-    for(let k=1;k<len;k++)offsets.push(null)
-    offsets.push(j)
+  // Keep the source outside the replacement: entity spellings, line wrapping and stray end tags.
+  const map=sourceMap(raw,value,a)
+  let text=null
+  if(map){
+   // never cut through an entity that stands for several characters
+   while(start>0&&start<a.length&&map[start][0]===map[start-1][0])start--
+   while(end>0&&end<a.length&&map[a.length-end][0]===map[a.length-end-1][0])end--
+   const stop=a.length-end
+   const from=start<stop?map[start][0]:start?map[start-1][1]:map[0][0]
+   const to=start<stop?map[stop-1][1]:from
+   text=raw.slice(0,from)+escape(b.slice(start,b.length-end))+(raw.slice(from,to).match(TAG)||[]).join('')+raw.slice(to)
+   // A retained literal "<" or "&" can combine with the edit to form markup or an entity.
+   if(/[<&]/.test(raw)){
+    const nodes=parseFragment(text).childNodes
+    const same=nodes.length===1&&nodes[0].nodeName==='#text'&&(value===a?nodes[0].value===b:clean(nodes[0].value)===clean(b))
+    if(!same)text=null
    }
-   while(j<raw.length)offsets.push(++j)
-   if(offsets.length===a.length+1&&offsets[start]!=null&&offsets[a.length-end]!=null)
-    text=raw.slice(0,offsets[start])+escape(b.slice(start,b.length-end))+raw.slice(offsets[a.length-end])
-  }else if(!/^[ \t\n\r\f]|[ \t\n\r\f]$/.test(a)){
-   text=raw.match(/^[ \t\r\n\f]*/)[0]+text+raw.match(/[ \t\r\n\f]*$/)[0]
   }
-  // A retained literal "<" or "&" can combine with the edit to form markup or an entity.
-  if(value===a&&/[<&]/.test(raw)){
-   const nodes=parseFragment(text).childNodes
-   if(nodes.length!==1||nodes[0].nodeName!=='#text'||nodes[0].value!==b)text=escape(b)
+  if(text===null){
+   const edge=value!==a&&!/^[ \t\n\r\f]|[ \t\n\r\f]$/.test(a)
+   text=(edge?raw.match(/^[ \t\r\n\f]*/)[0]:'')+escape(b)+(raw.match(TAG)||[]).join('')+(edge?raw.match(/[ \t\r\n\f]*$/)[0]:'')
   }
   out+=source.slice(at,loc.startOffset)+text
   at=loc.endOffset

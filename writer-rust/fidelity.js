@@ -1,7 +1,7 @@
 import {Node as TiptapNode,Extension,getSchema,generateJSON,getHTMLFromFragment} from '@tiptap/react'
 import {tidyLayoutHtml} from './layout-blocks.js'
 import {stripLegacyMarkers} from './legacy-tables.js'
-import {patchText} from './source-text.js'
+import {patchText,TAG} from './source-text.js'
 import {parseFragment} from 'parse5'
 
 // HTML fidelity for the visual editor.
@@ -121,14 +121,38 @@ function cssText(value){
 // tag of the block itself is reused from the source, but on inner elements they would be lost.
 function unknownStyle(value){
  if(typeof document==='undefined')return ''
- return value.split(/;(?![^(]*\))/).map(d=>d.trim()).filter(d=>d&&!cssText(d)).sort().join(';')
+ return declarations(value).filter(d=>!cssText(d)).sort().join(';')
 }
+// Splits a style value at the semicolons outside quotes and parentheses.
+const declarations=value=>(value||'').match(/(?:"[^"]*"|'[^']*'|\((?:"[^"]*"|'[^']*'|[^)"'])*\)|[^;])+/g)?.map(d=>d.trim()).filter(Boolean)||[]
+// Tags the parser ignores, such as an end tag that was never opened. They are not in the tree, so
+// comparing markup cannot notice them.
+function droppedTags(source){
+ const out=[]
+ const add=(from,to)=>out.push(...(source.slice(from,to).match(TAG)||[]))
+ const walk=(node,at,end)=>{
+  for(const n of node.childNodes){
+   const loc=n.sourceCodeLocation
+   if(!loc)continue
+   add(at,n.nodeName==='#text'?loc.endOffset:loc.startOffset)
+   if(loc.startTag)walk(n.content||n,loc.startTag.endOffset,loc.endTag?.startOffset??loc.endOffset)
+   at=Math.max(at,loc.endOffset)
+  }
+  add(at,end)
+ }
+ walk(parseFragment(source,{sourceCodeLocationInfo:true}),0,source.length)
+ return out
+}
+// A stray </span> or </o:p> has no effect. A stray </div> may close a wrapper of the page.
+const harmless=tag=>{const m=tag.match(/^<\/([a-z][^\s>\/]*)/i)?.[1].toLowerCase();return !!m&&!BLOCK_TAGS.has(m)&&!/^(?:html|head|body|t[drh]|tbody|thead|tfoot|caption|col|colgroup)$/.test(m)}
 const FORMATTING=new Set('a b big code em font i nobr s small strike strong tt u'.split(' '))
 // <p><b>x</p>: the open tag also formats what follows, so regenerating the block would change it.
 function unclosedFormatting(source){
  const walk=nodes=>nodes.some(n=>n.tagName&&((FORMATTING.has(n.tagName)&&!n.sourceCodeLocation?.endTag)||walk((n.content||n).childNodes)))
  return walk(parseFragment(source,{sourceCodeLocationInfo:true}).childNodes)
 }
+// The editor writes text-align before the other declarations; its position has no meaning.
+const alignFirst=css=>{const list=declarations(css),at=list.findIndex(d=>/^text-align\s*:/i.test(d));return at<1?css:[...list.splice(at,1),...list].join('; ')+(/;\s*$/.test(css)?';':'')}
 // ---- comparison ---------------------------------------------------------------------------
 function canonicalTree(html,pre=false){
  const out=[]
@@ -138,7 +162,7 @@ function canonicalTree(html,pre=false){
    else if(n.nodeName==='#comment')into.push({comment:n.data})
    else if(n.tagName){
     const tag=ALIASES[n.tagName]||n.tagName
-    const attrs=n.attrs.filter(a=>!(a.name==='class'&&!a.value.trim())).map(a=>a.name+'='+(a.name==='class'?a.value.trim().split(/\s+/).sort().join(' '):a.name==='style'?cssText(a.value)+(inner&&unknownStyle(a.value)):a.value)).sort()
+    const attrs=n.attrs.filter(a=>!(a.name==='class'&&!a.value.trim())).map(a=>a.name+'='+(a.name==='class'?a.value.trim().split(/\s+/).sort().join(' '):a.name==='style'?alignFirst(cssText(a.value))+(inner&&unknownStyle(a.value)):a.value)).sort()
     const el={tag,attrs,children:[]}
     walk(n.content?n.content.childNodes:n.childNodes,inPre||tag==='pre',el.children,true)
     into.push(el)
@@ -198,6 +222,9 @@ function stripKeys(json){
  return out
 }
 const fingerprint=node=>JSON.stringify(stripKeys(node.toJSON()))
+
+// Blocks whose content is interchangeable, so only their tags differ after a conversion.
+const FLOW=new Set(['paragraph','heading'])
 
 // ---- segmentation ------------------------------------------------------------------------
 function topLevel(html){
@@ -283,6 +310,13 @@ function segment(html){
  return segs
 }
 
+// Text edits keep stray inline end tags; everything else the parser dropped must stay protected,
+// and so must a run made only of such tags: it would show up as an empty paragraph.
+function keepsDropped(source,seg,node){
+ const tags=droppedTags(source)
+ return tags.every(harmless)&&!(tags.length&&seg.kind==='bare'&&!node.content.size)
+}
+
 // ---- public API --------------------------------------------------------------------------
 // prepare(html, extensions) -> session. Use session.content as the editor content and
 // serialize(session, editor.state.doc) instead of editor.getHTML().
@@ -312,13 +346,15 @@ export function prepare(html,extensions,adapters={}){
    const markup=table?table.html:seg.kind==='bare'?'<p>'+source+'</p>':source
    nodes=schema.nodeFromJSON(generateJSON(markup,extensions)).content
    const back=nodes.childCount===1?serializeNode(nodes.child(0),schema):null
-   const ok=back!=null&&nodes.child(0).type.name!=='olwRaw'&&(table?nodes.child(0).type.name==='table':sameMarkup(markup,back)&&!unclosedFormatting(source))
+   const ok=back!=null&&nodes.child(0).type.name!=='olwRaw'&&(table?nodes.child(0).type.name==='table':sameMarkup(markup,back)&&!unclosedFormatting(source)&&keepsDropped(source,seg,nodes.child(0)))
    if(!ok||(seg.kind==='bare'&&nodes.child(0).type.name!=='paragraph'))nodes=null
   }catch{nodes=null}
   if(!nodes){protect(outer,'unsupported',seg.run);continue}
   const key=nextKey()
-  const node=nodes.child(0).type.create({...nodes.child(0).attrs,olwKey:key},nodes.child(0).content,nodes.child(0).marks)
-  entries.set(key,{lead,table,original:node,source:outer,print:fingerprint(node),bare:seg.kind==='bare',run:seg.run,wrap:seg.wrap,type:node.type.name,level:node.attrs.level})
+  // Gutenberg aligns with a class. Show it as the alignment so the toolbar can see and change it.
+  const align=seg.wrap&&FLOW.has(nodes.child(0).type.name)&&nodes.child(0).attrs.textAlign===null&&nodes.child(0).attrs.class?.match(/(?:^|\s)has-text-align-(left|center|right|justify)(?!\S)/)?.[1]
+  const node=nodes.child(0).type.create({...nodes.child(0).attrs,...(align?{textAlign:align}:{}),olwKey:key},nodes.child(0).content,nodes.child(0).marks)
+  entries.set(key,{lead,table,original:node,source:outer,print:fingerprint(node),bare:seg.kind==='bare',run:seg.run,wrap:seg.wrap,alignClass:!!align,type:node.type.name,level:node.attrs.level})
   content.push(node.toJSON());lead=''
  }
  const tail=lead
@@ -347,33 +383,96 @@ function delimiterAttrs(entry,name){
  return attrs
 }
 // Same escaping as WordPress serializeAttributes(): the JSON must not end the HTML comment.
-const delimiterJson=attrs=>JSON.stringify(attrs).replace(/--/g,'\\u002d\\u002d').replace(/</g,'\\u003c').replace(/>/g,'\\u003e').replace(/&/g,'\\u0026').replace(/\\"/g,'\\u0022')
+const delimiterJson=attrs=>JSON.stringify(attrs).replace(/\\\\/g,'\\u005c').replace(/--/g,'\\u002d\\u002d').replace(/</g,'\\u003c').replace(/>/g,'\\u003e').replace(/&/g,'\\u0026').replace(/\\"/g,'\\u0022')
 
-// Formatting changes regenerate a block. If its own attributes did not change, keep its start tag
-// exactly as written (attribute order, quoting, colours, mso-* declarations).
-function keepStartTag(html,entry,node){
- if(!entry?.original||entry.table||entry.bare||entry.type!==node.type.name)return html
- const attrs=n=>JSON.stringify({...n.attrs,olwKey:null})
- if(attrs(entry.original)!==attrs(node))return html
- const source=entry.wrap?entry.source.slice(entry.wrap.prefix.length):entry.source
+// Sets, replaces or removes one attribute of a start tag and leaves the rest of it as written.
+function setAttribute(tag,name,value){
+ const loc=parseFragment(tag,{sourceCodeLocationInfo:true}).childNodes[0]?.sourceCodeLocation?.attrs?.[name]
+ if(!value)return loc?tag.slice(0,loc.startOffset).trimEnd()+tag.slice(loc.endOffset):tag
+ const q=loc&&/^[^\s=]+\s*=\s*'/.test(tag.slice(loc.startOffset,loc.endOffset))?"'":'"'
+ const text=name+'='+q+value.replace(/&/g,'&amp;').replaceAll(q,q==='"'?'&quot;':'&#39;')+q
+ if(loc)return tag.slice(0,loc.startOffset)+text+tag.slice(loc.endOffset)
+ return tag.replace(/^<[^\s>\/]+/,m=>m+' '+text)
+}
+const attribute=(tag,name)=>parseFragment(tag).childNodes[0]?.attrs.find(a=>a.name===name)?.value||''
+function alignTag(tag,align,byClass){
+ const isAlign=d=>/^text-align\s*:/i.test(d)
+ const list=declarations(attribute(tag,'style')),at=list.findIndex(isAlign)
+ if(at>=0||(align&&!byClass)){
+  const rest=list.filter(d=>!isAlign(d))
+  if(align&&!byClass)rest.splice(at<0?rest.length:at,0,'text-align: '+align)
+  tag=setAttribute(tag,'style',rest.join(';'))
+ }
+ if(byClass){
+  const old=attribute(tag,'class').split(/\s+/).filter(Boolean),name=align&&'has-text-align-'+align
+  const next=old.filter(c=>!/^has-text-align-/.test(c)||c===name)
+  if(name&&!next.includes(name))next.push(name)
+  if(next.join(' ')!==old.join(' '))tag=setAttribute(tag,'class',next.join(' '))
+ }
+ return tag
+}
+// Inner source of an entry, without the Gutenberg delimiters.
+const ownSource=entry=>entry.bare?'<p>'+entry.source+'</p>':entry.wrap?entry.source.slice(entry.wrap.prefix.length,entry.source.length-entry.wrap.suffix.length):entry.source
+const ownAttrs=node=>JSON.stringify(Object.entries({...node.attrs,olwKey:null,textAlign:null,level:null}).filter(([,v])=>v!=null&&v!==false).sort())
+
+// Regenerates an edited block but reuses what the edit did not touch: the start tag as written
+// (attribute order, quoting, colours, mso-* declarations) and, for alignment and heading level
+// changes, the text as well. from is the entry of the block, or of the
+// block it was split from.
+function regenerate(node,schema,from,own,wrapped){
+ const html=serializeNode(node,schema),type=node.type.name
+ const align=node.attrs.textAlign
+ const byClass=wrapped&&(!from||from.alignClass||from.original.attrs.textAlign==null)
  const root=s=>parseFragment(s,{sourceCodeLocationInfo:true}).childNodes[0]
- const a=root(source),b=root(html),from=a?.sourceCodeLocation?.startTag,to=b?.sourceCodeLocation?.startTag
- if(!from||!to||a.tagName!==b.tagName)return html
- return source.slice(from.startOffset,from.endOffset)+html.slice(to.endOffset)
+ const b=root(html),to=b?.sourceCodeLocation?.startTag
+ if(!to)return html
+ let tag=html.slice(to.startOffset,to.endOffset),rest=html.slice(to.endOffset)
+ const flow=FLOW.has(type)&&FLOW.has(from?.type)
+ if(from&&(from.type===type||flow)){
+  const source=ownSource(from),a=root(source),start=a?.sourceCodeLocation?.startTag
+  if(!start)return html
+  const written=source.slice(start.startOffset,start.endOffset)
+  if(ownAttrs(from.original)===ownAttrs(node)&&(a.tagName===b.tagName||flow)){
+   tag=a.tagName===b.tagName?written:'<'+b.tagName+written.slice(a.tagName.length+1)
+   if(align!==from.original.attrs.textAlign)tag=alignTag(tag,align,byClass)
+  }else{
+   // the browser rewrote the style; put back the declarations it does not know
+   const known=declarations(from.original.attrs.style),mine=declarations(node.attrs.style)
+   const lost=[...mine,...(from.type===type?declarations(attribute(written,'style')).filter(d=>!known.includes(d)&&!mine.includes(d)):[])].filter(d=>unknownStyle(d))
+   if(lost.length)tag=setAttribute(tag,'style',[...declarations(attribute(tag,'style')),...lost].join(';'))
+   if(byClass&&(align||from.alignClass))tag=alignTag(tag,align,true)
+  }
+  const end=a.sourceCodeLocation.endTag
+  if(own&&flow&&from.type===type&&end){
+   const before=from.original.type.schema===schema?from.original:schema.nodeFromJSON(from.original.toJSON())
+   const patched=patchText(source,before,before.type.create(before.attrs,node.content))
+   if(patched!==null)rest=patched.slice(start.endOffset,patched.length-(source.length-end.startOffset))+'</'+b.tagName+'>'
+  }
+ }else if(byClass&&align)tag=alignTag(tag,align,true)
+ return tag+rest
 }
 
-function gutenbergWrap(node,html,entry){
- const type=node.type.name
- const name={paragraph:'paragraph',heading:'heading'}[type]
- const level=node.attrs.level
- if(entry?.wrap){
-  if(type===entry.type&&!(type==='heading'&&level!==entry.level))return entry.wrap.prefix+html+entry.wrap.suffix
- }else if(entry&&!entry.bare)return html // an existing classic (freeform) block stays classic when edited
- if(!name)return html
- const kept=delimiterAttrs(entry,name)
+// from: see regenerate(). own tells whether it is the block's own entry.
+function gutenbergWrap(node,html,from,own){
+ const type=node.type.name,wrap=from?.wrap
+ const level=node.attrs.level,align=node.attrs.textAlign??null
+ const realign=FLOW.has(type)&&(from?from.alignClass||from.original.attrs.textAlign==null:true)&&align!==(from?.original.attrs.textAlign??null)
+ if(own&&wrap&&!realign&&type===from.type&&!(type==='heading'&&level!==from.level))return wrap.prefix+html+wrap.suffix
+ if(!FLOW.has(type))return html
+ const kept=delimiterAttrs(from,type)
+ // half of a split block: same look, but not the same named or bound block
+ if(!own){delete kept.metadata;delete kept.anchor}
  if(type==='heading'){if(level!==2)kept.level=level;else delete kept.level}
+ if(realign){
+  const typography=kept.style?.typography
+  const [target,key]=typography?.textAlign!=null?[typography,'textAlign']:[kept,type==='heading'?'textAlign':'align']
+  if(align)target[key]=align
+  else delete target[key]
+ }
  const attrs=Object.keys(kept).length?' '+delimiterJson(kept):''
- return `<!-- wp:${name}${attrs} -->\n${html}\n<!-- /wp:${name} -->`
+ const same=own&&wrap&&type===from.type
+ const before=same?wrap.prefix.match(/\s*$/)[0]:'\n',after=same?wrap.suffix.match(/^\s*/)[0]:'\n'
+ return `<!-- wp:${type}${attrs} -->${before}${html}${after}<!-- /wp:${type} -->`
 }
 
 // For trusted, generated insert-tool HTML whose source the visual schema would discard.
@@ -385,7 +484,7 @@ export function insertProtectedHtml(editor,html){
 // Returns HTML where every untouched block, comment and gap is byte-identical to the input.
 export function serialize(session,doc){
  const schema=doc.type.schema, seen=new Set()
- let out='', first=true, afterRun=false
+ let out='', first=true, afterRun=false, origin=null
  const empty=doc.childCount===1&&doc.firstChild.type.name==='paragraph'&&!doc.firstChild.content.size&&!doc.firstChild.attrs.olwKey
  if(empty)return session.entries.size?'':session.html
  const last=doc.lastChild
@@ -396,6 +495,9 @@ export function serialize(session,doc){
   const key=node.attrs.olwKey
   const entry=key&&!seen.has(key)?session.entries.get(key):null
   if(key)seen.add(key)
+  // A new block that looks exactly like the one before it is the other half of a split.
+  if(entry)origin=entry.original&&!entry.table?entry:null
+  else if(!origin||origin.type!==node.type.name||!(node.attrs.class||node.attrs.style)||ownAttrs(origin.original)!==ownAttrs(node))origin=null
   let lead=entry?entry.lead:first?'':session.separator
   // Classic paragraphs are separated only by a blank line. When what stood between two of them was
   // deleted or moved, add one so they do not run together.
@@ -409,11 +511,13 @@ export function serialize(session,doc){
    const patched=patchText(entry.source,entry.original,node)
    if(patched!==null){out+=lead+patched+trailing;return}
   }
-  let html=keepStartTag(serializeNode(node,schema),entry,node)
+  // an existing classic (freeform) block stays classic when edited
+  const wrapped=!!entry?.wrap||(session.gutenberg&&(!entry||!!entry.bare))
+  let html=regenerate(node,schema,origin,!!entry,wrapped&&FLOW.has(node.type.name))
   if(entry?.table&&node.type.name==='table')html=entry.table.restore(html)
   else if(html.includes("data-olw-legacy"))html=stripLegacyMarkers(html)
   if(entry?.bare&&/^<p>(?:(?!<\/?p[\s>]).)*<\/p>$/s.test(html))html=html.slice(3,-4)
-  else if(session.gutenberg||entry?.wrap)html=gutenbergWrap(node,html,entry)
+  else if(wrapped)html=gutenbergWrap(node,html,origin,!!entry)
   out+=lead+html+trailing
  })
  return out+session.tail
