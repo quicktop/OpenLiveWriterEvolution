@@ -8,7 +8,7 @@ import DOMPurify from 'dompurify'
 import {sourceLayout} from './source-layout'
 import {annotateReadingPositions} from './reading-position'
 import {usePreviewImages} from './ArticleImages.jsx'
-import {renderPreview,createPreviewQueue,previewShell,writePreview,previewAnchors,scrollPoints,lineToPreview,previewToLine,highlightLine,lineOf,clampRatio,say} from './split-editor'
+import {renderPreview,createPreviewQueue,previewShell,writePreview,previewAnchors,scrollPoints,lineToPreview,previewToLine,highlightLine,lineOf,rememberImageSize,clampRatio,say} from './split-editor'
 import './SplitEditor.css'
 
 const clean=(s,config)=>DOMPurify.sanitize(previewLinks(s),config)
@@ -17,6 +17,8 @@ const store={
  set(k,v){try{localStorage.setItem(k,v)}catch{}}
 }
 const now=()=>performance.now()
+// Direct input on a pane makes it the one the other follows.
+const INPUT_EVENTS=['wheel','pointerdown','touchstart','keydown']
 
 // Source (CodeMirror) on the left, live preview on the right, scrolled together.
 // change(html) only ever receives the source text as typed; resolveHtml(html) is optional
@@ -31,7 +33,7 @@ export function SplitEditor({web,readable=true,t,value,change,resolveHtml,pasteE
  const live=useRef({change,resolveHtml,sync})
  live.current={change,resolveHtml,sync}
  const s=useRef(null)
- if(!s.current)s.current={raw:value,view:null,html:'',line:1,external:false,ignoreEditor:0,ignorePreview:0,frame:0}
+ if(!s.current)s.current={raw:value,view:null,html:'',line:1,external:false,ignoreEditor:0,ignorePreview:0,frame:0,leader:'source',sizes:new Map()}
 
  useEffect(()=>{
   const st=s.current
@@ -63,8 +65,19 @@ export function SplitEditor({web,readable=true,t,value,change,resolveHtml,pasteE
   }
   // coalesce bursts of scroll events into one sync per frame
   const later=fn=>{cancelAnimationFrame(st.frame);st.frame=requestAnimationFrame(fn)}
+  // Pictures arriving (or failing) move everything below them: line the other pane up again
+  // with the one in use. A layout shift may also scroll the preview by itself (scroll
+  // anchoring, clamping); that must not be taken for the reader scrolling it.
+  const resync=()=>{
+   if(!live.current.sync)return
+   if(st.leader==='source')st.ignorePreview=now()+150
+   later(()=>st.leader==='preview'?fromPreview():fromEditor())
+  }
   st.paint=()=>{
-   if(!writePreview(doc(),st.html,st.line))return
+   const previousIgnore=st.ignorePreview
+   st.ignorePreview=now()+150 // replacing the body can move the scroll position
+   if(!writePreview(doc(),st.html,st.line,st.sizes)){st.ignorePreview=previousIgnore;return}
+   st.leader='source'
    if(live.current.sync)later(fromEditor)
    if(st.ready&&frame.current){
     frame.current.dataset.olwReadingReady='true'
@@ -100,23 +113,41 @@ export function SplitEditor({web,readable=true,t,value,change,resolveHtml,pasteE
   st.reset=next=>view.setState(EditorState.create(config(next)))
   const onEditorScroll=()=>{
    if(now()<=st.ignoreEditor)return
+   st.leader='source'
    previewFrame.dataset.olwReadingPane='source'
    if(live.current.sync)later(fromEditor)
   }
   view.scrollDOM.addEventListener('scroll',onEditorScroll,{passive:true})
+  const onEditorInput=()=>{st.leader='source';st.ignoreEditor=0}
+  for(const type of INPUT_EVENTS)view.dom.addEventListener(type,onEditorInput,{passive:true})
+  const detach=[]
   st.fromEditor=fromEditor
   // preview-side listeners are attached on each frame load (see onLoad)
   st.attach=()=>{
    const d=doc()
    if(!d||d.__olwSplit)return
    d.__olwSplit=true
-   d.addEventListener('scroll',()=>{
+   const on=(type,fn,options)=>{
+    d.addEventListener(type,fn,options)
+    detach.push(()=>d.removeEventListener(type,fn,options))
+   }
+   on('scroll',()=>{
     if(now()<=st.ignorePreview)return
+    st.leader='preview'
     previewFrame.dataset.olwReadingPane='preview'
     if(live.current.sync)later(fromPreview)
    },{passive:true})
-   bindPreviewLinks(d,t)
-   d.addEventListener('click',e=>{
+   const onInput=()=>{st.leader='preview';st.ignorePreview=0}
+   for(const type of INPUT_EVENTS)on(type,onInput,{passive:true})
+   // load/error of a picture do not bubble, so listen in the capture phase
+   const onPicture=e=>{
+    if(e.target?.tagName!=='IMG')return
+    rememberImageSize(e.target,st.sizes)
+    resync()
+   }
+   on('load',onPicture,true);on('error',onPicture,true)
+   if(!d.__olwLinks){d.__olwLinks=true;bindPreviewLinks(d,t)}
+   on('click',e=>{
     if(e.defaultPrevented)return
     e.preventDefault()
     const line=lineOf(e.target)
@@ -125,10 +156,15 @@ export function SplitEditor({web,readable=true,t,value,change,resolveHtml,pasteE
     st.view.dispatch({selection:{anchor:pos},scrollIntoView:true})
     st.view.focus()
    })
+   detach.push(()=>{delete d.__olwSplit})
   }
   st.schedule(layout.doc,{immediate:true})
   return ()=>{
    previewFrame.removeEventListener('olw-reading-restore',onReadingRestore)
+   view.scrollDOM.removeEventListener('scroll',onEditorScroll)
+   for(const type of INPUT_EVENTS)view.dom.removeEventListener(type,onEditorInput)
+   for(const off of detach.splice(0))off()
+   st.sizes.clear()
    queue.close();cancelAnimationFrame(st.frame);view.destroy();st.view=null
   }
  },[])
@@ -139,12 +175,13 @@ export function SplitEditor({web,readable=true,t,value,change,resolveHtml,pasteE
   if(!st.view||value===st.raw)return
   st.raw=value
   st.external=true
+  st.line=1 // the new state starts with the caret on the first line
   const layout=st.layout=sourceLayout(value,readable)
   try{st.reset(layout)}finally{st.external=false}
   setPending(true);st.schedule(layout.doc)
  },[value])
 
- useEffect(()=>{store.set('olw.split.sync',sync?'1':'0');if(sync)s.current.fromEditor?.()},[sync])
+ useEffect(()=>{store.set('olw.split.sync',sync?'1':'0');if(sync)s.current.fromEditor?.();else cancelAnimationFrame(s.current.frame)},[sync])
 
  function drag(e){
   if(e.button!==0)return

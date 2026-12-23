@@ -87,13 +87,33 @@ export function createPreviewQueue({render,apply,delay=120,setTimer=setTimeout,c
  }
 }
 
+// Intrinsic picture sizes of the preview copy, so a repaint can reserve the space again while
+// the new <img> elements are still loading. Keyed by the article URL when the displayed src was
+// swapped (data-olw-src). The 1x1 placeholder of a released picture is not a real size.
+const imageKey=img=>img.getAttribute('data-olw-src')||img.getAttribute('src')
+export function rememberImageSize(img,sizes){
+ if(!sizes||img?.tagName!=='IMG')return
+ const key=imageKey(img),w=img.naturalWidth,h=img.naturalHeight
+ if(key&&w>1&&h>1)sizes.set(key,[w,h])
+}
+// Author-given dimensions win. These attributes only exist in the preview document.
+function reserveImageSizes(doc,sizes){
+ for(const img of doc.body.querySelectorAll('img')){
+  const size=sizes.get(imageKey(img))
+  if(!size||img.hasAttribute('width')||img.hasAttribute('height'))continue
+  img.setAttribute('width',size[0]);img.setAttribute('height',size[1])
+ }
+}
+
 // Writes the sanitized body into the preview frame document without reloading it, so the
 // scroll position survives typing. Returns false while the shell has not loaded yet.
-export function writePreview(doc,html,activeLine){
+export function writePreview(doc,html,activeLine,sizes){
  if(!doc?.body||!doc.querySelector('meta[name="olw-split"]'))return false
  const scroller=doc.scrollingElement||doc.documentElement
  const top=scroller.scrollTop
+ if(sizes)for(const img of doc.body.querySelectorAll('img'))rememberImageSize(img,sizes)
  doc.body.innerHTML=html
+ if(sizes)reserveImageSizes(doc,sizes)
  scroller.scrollTop=top
  if(activeLine!=null)highlightLine(doc,activeLine)
  return true

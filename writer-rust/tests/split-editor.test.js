@@ -13,7 +13,7 @@ import createPurifier from 'dompurify'
 const dom=new JSDOM('<!doctype html><div id="root"></div>',{pretendToBeVisual:true,url:'http://localhost/'})
 const g=globalThis
 for(const k of ['window','document','navigator','HTMLElement','HTMLIFrameElement','Node','Element','MutationObserver','getComputedStyle','DOMParser','Event','KeyboardEvent','MouseEvent','InputEvent','FocusEvent','Range','Selection','requestAnimationFrame','cancelAnimationFrame','localStorage','Window','Document','ShadowRoot','DocumentFragment','Text'])
- if(!(k in g)||k==='navigator')Object.defineProperty(g,k,{configurable:true,writable:true,value:dom.window[k]})
+ if(!(k in g)||k==='navigator'||k==='Event')Object.defineProperty(g,k,{configurable:true,writable:true,value:dom.window[k]})
 g.IS_REACT_ACT_ENVIRONMENT=true
 const channels=[],NativeChannel=g.MessageChannel
 g.MessageChannel=class{constructor(){const c=new NativeChannel();channels.push(c);return c}}
@@ -192,4 +192,125 @@ test('SplitEditor works without resolveHtml and reports resolver failures',async
   await M.act(async()=>r.unmount())
   host.remove()
  }
+})
+
+// ---- Long multi-picture posts: late pictures, repaints and clean-up -------------------------
+// jsdom has no layout, so both scrollers and the picture heights are simulated: 40 paragraphs
+// each followed by a picture whose height the test controls.
+const nextFrame=()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))
+function fakeScroll(el,extra={}){
+ let top=0
+ Object.defineProperty(el,'scrollTop',{configurable:true,get:()=>top,set:v=>{top=v}})
+ for(const [k,get] of Object.entries(extra))Object.defineProperty(el,k,{configurable:true,get})
+}
+const long=Array.from({length:40},(_,i)=>`<p>段落 ${i}</p>\n<img src="https://img.example/${i}.png">`).join('\n')
+async function mountLong(){
+ localStorage.setItem('olw.split.sync','1')
+ const host=document.createElement('div'); document.body.append(host)
+ const root=M.createRoot(host), changes=[]
+ const render=value=>M.act(async()=>root.render(M.React.createElement(M.SplitEditor,{t:en,value,change:h=>changes.push(h)})))
+ await render(long)
+ const frame=host.querySelector('iframe'), doc=frame.contentDocument
+ const view=M.EditorView.findFromDOM(host.querySelector('.cm-editor'))
+ fakeScroll(view.scrollDOM)
+ const layout={image:0}
+ doc.open(); doc.write(frame.getAttribute('srcdoc')); doc.close()
+ const sc=doc.scrollingElement||doc.documentElement
+ fakeScroll(sc,{scrollHeight:()=>40*(30+layout.image)+200,clientHeight:()=>200})
+ frame.contentWindow.HTMLElement.prototype.getBoundingClientRect=function(){
+  const line=Number(this.getAttribute('data-olw-line')||1), block=Math.floor((line-1)/2)
+  return {top:block*(30+layout.image)+(line%2?0:30)-sc.scrollTop}
+ }
+ await M.act(async()=>{await wait(10);frame.dispatchEvent(new dom.window.Event('load'));await nextFrame()})
+ assert.equal(doc.querySelectorAll('img').length,40)
+ const fire=(target,type)=>target.dispatchEvent(new (target.ownerDocument||target).defaultView.Event(type))
+ const scrollEditor=async top=>{view.scrollDOM.scrollTop=top;fire(view.scrollDOM,'scroll');await nextFrame()}
+ const picturesArrive=async(height,type='load')=>{
+  layout.image=height
+  for(const img of doc.querySelectorAll('img'))fire(img,type)
+  await nextFrame()
+ }
+ const close=async()=>{await M.act(async()=>root.unmount());host.remove()}
+ return {host,frame,doc,sc,view,changes,render,fire,scrollEditor,picturesArrive,close,layout}
+}
+
+test('late pictures realign the preview with the source line being read',async()=>{
+ const x=await mountLong()
+ await x.scrollEditor(400)
+ const before=x.sc.scrollTop
+ assert.ok(before>0)
+ await x.picturesArrive(300)
+ const after=x.sc.scrollTop
+ assert.ok(after>before*5,`preview followed the pictures: ${before} -> ${after}`)
+ assert.equal(x.view.scrollDOM.scrollTop,400,'the pane in use stays put')
+ await x.picturesArrive(0,'error')
+ assert.equal(x.sc.scrollTop,before)
+ assert.equal(x.changes.length,0)
+ await x.close()
+})
+
+test('a layout shift scrolling the preview does not take over; real preview input does',async()=>{
+ const x=await mountLong()
+ await x.scrollEditor(400)
+ x.layout.image=300
+ x.fire(x.doc.querySelector('img'),'load')
+ x.sc.scrollTop=5 // scroll anchoring / clamping, not the reader
+ x.fire(x.doc,'scroll'); await nextFrame()
+ assert.equal(x.view.scrollDOM.scrollTop,400)
+ assert.ok(x.sc.scrollTop>5)
+ x.fire(x.doc,'wheel'); x.sc.scrollTop=2000; x.fire(x.doc,'scroll'); await nextFrame()
+ const followed=x.view.scrollDOM.scrollTop
+ assert.notEqual(followed,400)
+ await x.picturesArrive(600)
+ assert.equal(x.sc.scrollTop,2000,'the preview now leads')
+ assert.notEqual(x.view.scrollDOM.scrollTop,followed)
+ await x.close()
+})
+
+test('pictures do not move anything while sync is off',async()=>{
+ const x=await mountLong()
+ await x.scrollEditor(400)
+ const top=x.sc.scrollTop
+ await M.act(async()=>x.host.querySelector('.split-sync input').click())
+ await x.picturesArrive(300)
+ assert.deepEqual([x.view.scrollDOM.scrollTop,x.sc.scrollTop],[400,top])
+ localStorage.setItem('olw.split.sync','1')
+ await x.close()
+})
+
+test('repaints reserve the size of loaded pictures in the preview only',async()=>{
+ const x=await mountLong()
+ const [first,second]=x.doc.querySelectorAll('img')
+ for(const [img,w,h] of [[first,800,600],[second,1,1]]){
+  Object.defineProperties(img,{naturalWidth:{value:w},naturalHeight:{value:h}})
+  x.fire(img,'load')
+ }
+ // the displayed src was swapped by the picture cache; the article URL stays the key
+ first.setAttribute('data-olw-src',first.getAttribute('src')); first.setAttribute('src',pixel)
+ await M.act(async()=>{x.view.dispatch({changes:{from:x.view.state.doc.length,insert:'<p>末</p>'}});await wait(200)})
+ const [a,b]=x.doc.querySelectorAll('img')
+ assert.deepEqual([a.getAttribute('width'),a.getAttribute('height')],['800','600'])
+ assert.equal(b.hasAttribute('width'),false) // placeholder sized
+ assert.equal(x.changes.length,1)
+ assert.doesNotMatch(x.changes[0],/width=|height=|data:/)
+ await x.close()
+})
+
+test('a replaced draft drops the pending preview and unmounting removes every listener',async()=>{
+ const x=await mountLong()
+ await M.act(async()=>{x.view.dispatch({changes:{from:0,insert:'<p>舊稿</p>'}})})
+ await x.render('<p>另一篇</p>')
+ await M.act(async()=>{await wait(200)})
+ assert.equal(x.doc.body.textContent,'另一篇')
+ assert.equal(x.doc.querySelector('.olw-active')?.textContent,'另一篇')
+ const removed=[]
+ for(const [name,target] of [['preview',x.doc],['editor',x.view.dom],['scroller',x.view.scrollDOM]]){
+  const native=target.removeEventListener.bind(target)
+  target.removeEventListener=(type,...rest)=>{removed.push(`${name}:${type}`);native(type,...rest)}
+ }
+ await x.close()
+ for(const key of ['scroll','load','error','click','wheel','pointerdown','touchstart','keydown'])assert.ok(removed.includes('preview:'+key),key)
+ for(const key of ['wheel','pointerdown','touchstart','keydown'])assert.ok(removed.includes('editor:'+key),key)
+ assert.ok(removed.includes('scroller:scroll'))
+ assert.equal(x.doc.__olwSplit,undefined)
 })
