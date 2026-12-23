@@ -66,9 +66,12 @@
 @keyframes etb-in{from{opacity:0;transform:translateY(3px)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){.etb-float{animation:none}}
 /* Eight resize handles around the selected picture */
-.etb-resize{position:fixed;z-index:35;pointer-events:none;box-sizing:border-box;outline:1.5px solid #259782;outline-offset:0}
+.etb-resize{position:fixed;z-index:35;pointer-events:none;box-sizing:border-box;outline:1.5px solid #259782;outline-offset:0;box-shadow:0 0 0 3px #fff}
 .etb-handle{position:absolute;width:11px;height:11px;margin:-6px 0 0 -6px;background:#fff;border:1.5px solid #259782;border-radius:3px;pointer-events:auto;touch-action:none;box-sizing:border-box}
-.etb-handle:hover,.etb-handle:focus-visible{background:#259782;outline:none}
+.etb-handle{box-shadow:0 0 0 1px #0b1a1f}
+.etb-handle:hover{background:#259782}
+/* White plus dark rings stay visible on any picture, including one in the handle's own teal. */
+.etb-handle:focus-visible{background:#136f63;outline:2px solid #fff;outline-offset:1px;box-shadow:0 0 0 5px #0b1a1f}
 .etb-h-nw{left:0;top:0;cursor:nwse-resize}.etb-h-n{left:50%;top:0;cursor:ns-resize}.etb-h-ne{left:100%;top:0;cursor:nesw-resize}
 .etb-h-e{left:100%;top:50%;cursor:ew-resize}.etb-h-se{left:100%;top:100%;cursor:nwse-resize}.etb-h-s{left:50%;top:100%;cursor:ns-resize}
 .etb-h-sw{left:0;top:100%;cursor:nesw-resize}.etb-h-w{left:0;top:50%;cursor:ew-resize}
@@ -116,3 +119,7 @@
 :root[data-theme=dark] .etb-pop .etb-error{color:#ffb1a8}
 :root[data-theme=dark] .ProseMirror th{background:#263a43}
 :root[data-theme=dark] .ProseMirror a{color:#70d6c4}
+/* Floating picture bar: the open (selected) tool needs more than a faint fill, and delete keeps its warning colour. */
+.etb-float-image button.on{box-shadow:inset 0 0 0 2px #136f63}
+:root[data-theme=dark] .etb-float-image button.on{box-shadow:inset 0 0 0 2px #70d6c4}
+:root[data-theme=dark] .etb-float-image button.etb-danger:hover:not(:disabled){background:#5a2a28;color:#ffc2ba}

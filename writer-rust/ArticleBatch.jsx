@@ -30,7 +30,15 @@ export function ArticleBatch({t,draft,images,close,apply}){
  const [opts,setOpts]=useState(()=>loadBatch(globalThis.localStorage))
  const [busy,setBusy]=useState(false),[progress,setProgress]=useState([0,0])
  const [result,setResult]=useState(null),[warn,setWarn]=useState('')
- const ctl=useRef(null)
+ const ctl=useRef(null),box=useRef(null)
+ // aria-modal panel without a <dialog>: take focus, keep Tab inside and give it back on close.
+ useEffect(()=>{
+  const opener=document.activeElement
+  box.current.focus()
+  return ()=>{if(opener?.isConnected)opener.focus()}
+ },[])
+ // The button that had focus is replaced or disabled when a run starts or ends.
+ useEffect(()=>{if(!box.current.contains(document.activeElement)||document.activeElement.disabled)box.current.focus()},[busy,result])
  useEffect(()=>()=>ctl.current?.abort(),[])
  const list=useMemo(()=>batchCandidates(html,images,opts),[html,images,opts])
  const ready=list.filter(c=>!c.reason).length
@@ -39,7 +47,13 @@ export function ArticleBatch({t,draft,images,close,apply}){
  const type=patch=>{setResult(null);setOpts(o=>({...o,...patch}))}
  useEffect(()=>{if(result&&result.html!==html){setResult(null);setWarn(t('文章已變更，請重新處理。','The article changed; process again.'))}},[html])
  useEffect(()=>{
-  const key=e=>{if(e.key==='Escape'&&!busy){e.preventDefault();close()}}
+  const key=e=>{
+   if(e.key==='Escape'&&!busy){e.preventDefault();close()}
+   if(e.key!=='Tab')return
+   const all=[...box.current.querySelectorAll('button,input,select')].filter(x=>!x.disabled)
+   const at=all.indexOf(document.activeElement),edge=e.shiftKey?0:all.length-1
+   if(at<0||at===edge){e.preventDefault();(all[e.shiftKey?all.length-1:0]||box.current).focus()}
+  }
   document.addEventListener('keydown',key)
   return ()=>document.removeEventListener('keydown',key)
  },[busy,close])
@@ -67,7 +81,7 @@ export function ArticleBatch({t,draft,images,close,apply}){
  const sum=result&&batchSummary(result.rows)
  const rows=result?.rows||list.map(c=>({...c,status:c.reason?'skipped':''}))
  return <div className="article-batch-backdrop" role="presentation">
-  <div className="article-batch" role="dialog" aria-modal="true" aria-label={t('文章圖片批次處理','Batch article pictures')}>
+  <div className="article-batch" ref={box} tabIndex={-1} role="dialog" aria-modal="true" aria-label={t('文章圖片批次處理','Batch article pictures')}>
    <h2>{t('文章圖片批次縮放／轉檔','Batch resize / convert article pictures')}</h2>
    <p className="ab-note">{t('只會替換圖片的 src，保留尺寸屬性、連結、圖說與區塊版面；響應式圖片不處理。','Only each picture’s src changes; size attributes, links, captions and block layout are kept. Responsive pictures are left alone.')}</p>
    <div className="ab-options">

@@ -15,9 +15,24 @@
 .article-batch .ab-state{flex:0 1 auto;max-width:100%;overflow-wrap:anywhere;color:var(--quiet,#627979)}
 .article-batch .ab-ok .ab-state{color:#16704f}
 .article-batch .ab-fail .ab-state,.article-batch .ab-warn{color:#a3342b}
-.article-batch .ab-skipped{opacity:.75}
+.article-batch .ab-skipped .ab-name{color:var(--quiet,#627979)}
 .article-batch .ab-summary,.article-batch .ab-progress,.article-batch .ab-warn{margin:0;font-size:13px}
 .article-batch .ab-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;position:sticky;bottom:calc(-1 * clamp(12px,3vmin,20px));margin-bottom:calc(-1 * clamp(12px,3vmin,20px));padding-block:8px clamp(12px,3vmin,20px);background:var(--panel,#fff)}
 .article-batch .ab-actions button{padding:6px 14px;border-radius:6px;border:1px solid #98b9b5;background:#edf8f6;color:#125951}
 .article-batch .ab-actions .ab-apply{background:#125951;color:#fff;border-color:#125951}
 .article-batch .ab-actions button:disabled{opacity:.5}
+/* Own field colours: the app-wide label and input colours are light-theme only and below 4.5:1 here. */
+.article-batch .ab-options label{color:#526968}
+.article-batch :is(button,input,select):focus-visible{outline:2px solid #13796a;outline-offset:1px}
+/* Dark theme: this panel is not a <dialog>, so the shared dialog colours do not reach it. */
+:root[data-theme=dark] .article-batch{--panel:#1d2c34;--ink:#e1ecf2;--quiet:#b4cbcd}
+:root[data-theme=dark] .article-batch .ab-options label{background:#16252b;color:#e1ecf2;border-color:#526c75}
+:root[data-theme=dark] .article-batch :is(input[type=number],select){background:#16252b;color:#e1ecf2}
+:root[data-theme=dark] .article-batch select{border:1px solid #728e98;border-radius:5px}
+:root[data-theme=dark] .article-batch .ab-list{border-color:#526c75}
+:root[data-theme=dark] .article-batch .ab-list li{border-color:#354b55}
+:root[data-theme=dark] .article-batch .ab-ok .ab-state{color:#89e0c9}
+:root[data-theme=dark] .article-batch :is(.ab-fail .ab-state,.ab-warn){color:#ffb1a8}
+:root[data-theme=dark] .article-batch .ab-actions button{background:#16252b;color:#e1ecf2;border-color:#728e98}
+:root[data-theme=dark] .article-batch .ab-actions .ab-apply{background:#167569;color:#fff;border-color:#167569}
+:root[data-theme=dark] .article-batch :is(button,input,select):focus-visible{outline-color:#70d6c4}

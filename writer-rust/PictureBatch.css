@@ -94,3 +94,15 @@ dialog input.inline{width:auto}
 .batch-watermark-preview figcaption{max-width:100%;overflow:hidden;text-overflow:ellipsis;font-size:12px}
 .batch-watermark-preview label{display:grid;gap:4px}
 @media (max-width:760px){.batch-watermark-settings:has(.batch-watermark-preview){grid-template-columns:1fr}}
+/* Light labels: the app-wide label grey is below 4.5:1 on these picture surfaces. */
+.batch label,.pic-editor label{color:#526968}
+/* Dark theme for the parts that kept light fills or light-theme text colours. */
+:root[data-theme=dark] :is(.batch-list li,.auto-paste){background:#16252b;border-color:#526c75}
+:root[data-theme=dark] .batch-list li.busy{border-color:#70d6c4}
+:root[data-theme=dark] .batch-list li.fail{border-color:#ffb1a8}
+:root[data-theme=dark] .batch-error{color:#ffb1a8!important}
+:root[data-theme=dark] :is(.batch-add span,.batch-list small:not(.batch-error),.batch-empty,.batch-note,.auto-paste small,.collage-preview figcaption,
+ .pic-tools small,.pic-layers.empty,.pic-layers h3 small,.pic-wm small,.pic-compare figcaption){color:#b4cbcd}
+:root[data-theme=dark] .pic-advice{background:#49391e;border-color:#8a6d2f;color:#ffe0a0}
+:root[data-theme=dark] .pic-saved{color:#89e0c9}
+:root[data-theme=dark] .pic-grew{color:#ffe0a0}
