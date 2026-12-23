@@ -144,6 +144,26 @@ test('Gutenberg alignment updates delimiter and class together and survives reop
  assert.doesNotMatch(save(),/has-text-align|"align"/,'also when other attributes changed')
 })
 
+test('splitting a plain paragraph saves its id only once',t=>{
+ const html='<p id="intro">甲乙</p>'
+ const {editor,save}=open(t,html)
+ editor.chain().setTextSelection(2).splitBlock().run()
+ assert.equal(save().match(/id="intro"/g)?.length,1)
+ undone(editor,save,html)
+})
+
+test('splitting a Gutenberg paragraph keeps its anchor only on the first half',t=>{
+ const html='<!-- wp:paragraph {"anchor":"intro","textColor":"red"} -->\n<p id="intro" class="has-red-color">甲乙</p>\n<!-- /wp:paragraph -->'
+ const {editor,save}=open(t,html)
+ editor.chain().setTextSelection(2).splitBlock().run()
+ const result=save()
+ assert.equal(result.match(/id="intro"/g)?.length,1)
+ assert.match(result,/<p id="intro" class="has-red-color">甲<\/p>/)
+ assert.match(result,/<p class="has-red-color">乙<\/p>/)
+ assert.equal(open(t,result).save(),result)
+ undone(editor,save,html)
+})
+
 test('new, split and converted Gutenberg blocks have matching attributes',t=>{
  const {editor,save}=open(t,'<!-- wp:paragraph {"textColor":"red","metadata":{"name":"n"}} -->\n<p class="has-red-color">甲乙</p>\n<!-- /wp:paragraph -->')
  editor.chain().setTextSelection(2).splitBlock().run()

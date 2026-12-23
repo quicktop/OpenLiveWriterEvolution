@@ -449,6 +449,8 @@ function regenerate(node,schema,from,own,wrapped){
    if(patched!==null)rest=patched.slice(start.endOffset,patched.length-(source.length-end.startOffset))+'</'+b.tagName+'>'
   }
  }else if(byClass&&align)tag=alignTag(tag,align,true)
+ // A split inherits the source styling, but its anchor still belongs to the first block.
+ if(flow&&!own&&attribute(tag,'id'))tag=setAttribute(tag,'id',null)
  return tag+rest
 }
 
@@ -497,7 +499,7 @@ export function serialize(session,doc){
   if(key)seen.add(key)
   // A new block that looks exactly like the one before it is the other half of a split.
   if(entry)origin=entry.original&&!entry.table?entry:null
-  else if(!origin||origin.type!==node.type.name||!(node.attrs.class||node.attrs.style)||ownAttrs(origin.original)!==ownAttrs(node))origin=null
+  else if(!origin||origin.type!==node.type.name||!(node.attrs.class||node.attrs.style||node.attrs.id)||ownAttrs(origin.original)!==ownAttrs(node))origin=null
   let lead=entry?entry.lead:first?'':session.separator
   // Classic paragraphs are separated only by a blank line. When what stood between two of them was
   // deleted or moved, add one so they do not run together.
