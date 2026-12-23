@@ -224,6 +224,7 @@ Pictures can go to the WordPress media library or to your existing web space.
 - Publishing again updates the same post. Reviewing a linked post requires a connection to check its version, schedule and visibility. Private posts stay private unless you change visibility. If the status changes before submission, review the post again.
 - If the site version changed, use **Compare and merge** to keep local, site or both, paragraph by paragraph.
 - If the connection drops and the result is unknown, use **Verify publish outcome (read-only)** or check the site before sending again.
+- If WordPress does not confirm an image upload, Writer pauses retries. Find the image in the site's media library and paste its public HTTPS URL into **Stage images** for verification. If a cropped featured image is missing from the list, select it again from the media library.
 - The last 50 publishing and transfer records are kept per article.
 
 > [!CAUTION]
@@ -295,7 +296,7 @@ New post, Publish, Article center, Preflight, Site manager, Focus mode, Source t
 
 - **Manual backups** include saved articles, history, attachments and publishing status, with optional AES-256 encryption. A forgotten password cannot be recovered.
 - **Scheduled backups** are checked when the program starts and are **not encrypted**. Optional rotation moves old ones to a Retired folder.
-- **Partial backups** list missing or damaged attachments. Rotation counts them separately and keeps the newest backup recorded as complete.
+- **Partial backups** list missing or damaged attachments. Rotation counts them separately. Before moving older copies, Writer verifies at least three backups in that group and keeps the newest verified complete backup. When you keep more than three, older copies may receive only a basic check.
 - Preview and verify a backup. Restoring always writes to a **new folder** and does not overwrite your current articles.
 - Ordinary backups (`.olwbak`) include organizer labels and maintenance settings. They **exclude site accounts and passwords**, interface preferences, templates, shortcuts, cached site posts and unsaved changes.
 
@@ -311,7 +312,7 @@ New post, Publish, Article center, Preflight, Site manager, Focus mode, Source t
 
 - Fresh start: extract the portable ZIP into its own writable folder and keep `portable.flag`.
 - Bring existing data: in the regular build open **Settings → Data location**, choose **Portable** and keep **Copy existing data** selected. Confirm, close every window and start again. The destination must be empty.
-- To move it, close Writer and copy the whole folder, including `portable.flag`, `Data` and the program.
+- To move it, close Writer and copy the whole folder, including the program, `portable.flag`, `Data` and the `portable-library.json` file created during use. This file helps prevent Writer from creating an empty library if the original goes missing.
 - The regular build also lets you choose separate folders for drafts and accounts, picture attachments and backups.
 - Passwords are protected by Windows and must be re-entered on another PC. Protect drafts and unencrypted backups yourself.
 - Returning to local mode reopens that PC's previous data. Changes made in portable mode stay in `Data`.

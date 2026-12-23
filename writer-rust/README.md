@@ -22,7 +22,7 @@ Compare each download with the SHA-256 manifest for that release. The checksums 
 
 - 一般版預設沿用 Windows 使用者資料。開啟「設定 → 資料儲存位置」，點目前位置可開啟資料夾。自訂草稿與帳號、圖片附件、備份三個路徑時，請選用專用的本機資料夾。設定視窗下方的「套用」用於一般偏好，資料位置須另外按「安排切換 → 確認切換」。
 - 想帶走既有資料，請先使用一般版，選「可攜模式」，保留「複製現有資料」，確認後儲存工作、關閉所有 Writer 視窗，再從同一位置啟動。新位置要空白。請等到確認文章和圖片正常後再搬動。切換前可取消。取消複製會直接使用目的地內容，適合重新接回原資料，兩邊不會自動合併。
-- 名稱含 portable 的 ZIP 解壓後直接使用執行檔旁的 Data。搬移時請關閉程式並複製整個目錄，包含 portable.flag、Data 及程式。回到本機模式會重新開啟這台電腦原有資料，可攜版新增內容仍留在 Data。請勿在唯讀目錄或壓縮檔內執行。
+- 名稱含 portable 的 ZIP 解壓後直接使用執行檔旁的 Data。搬移時請關閉程式並複製整個目錄，包含 portable.flag、使用後產生的 portable-library.json、Data 及程式。回到本機模式會重新開啟這台電腦原有資料，可攜版新增內容仍留在 Data。請勿在唯讀目錄或壓縮檔內執行。
 - 可攜版的 Data 包含 Drafts、Drafts/attachments、Backups、WebView2 設定及 settings.json。設定匯出只含已套用的主要偏好、工具列、快捷鍵與範本，不含帳密、文章或資料位置。一般版自訂位置保存在 %LOCALAPPDATA%\org.openlivewriter.evolution.rust\storage.json。若自訂磁碟未連接，請接回後再啟動。請勿手動移動正在使用的 SQLite 檔案。
 - 切換到可攜版時會複製草稿資料、附件、備份與主要偏好，不複製原 WebView2 快取、未儲存的復原日誌或另行還原的 Restored 目錄。帳號密碼仍受 Windows DPAPI 保護，換機請重新輸入，另行設定金鑰與圖片匯出路徑。草稿和未加密的備份須自行妥善保管。
 
@@ -30,7 +30,7 @@ Compare each download with the SHA-256 manifest for that release. The checksums 
 
 Use Settings → Data location to open active folders or choose dedicated local folders for drafts, pictures and backups. Schedule and confirm the change, save work, close all instances and relaunch the same executable. Copying requires empty destinations and leaves originals intact. Turn copying off to use existing data without merging. Reconnect missing custom drives before starting Writer.
 
-For a fresh portable library extract the portable ZIP. To migrate, start the normal build and schedule portable mode with copying enabled. Move the entire folder including portable.flag and Data while Writer is closed. Returning to local mode reopens the previous local library without copying portable edits back. Migration includes drafts, images, backups and selected settings, excluding old WebView caches, recovery journals and Restored folders. Settings export excludes accounts, credentials, drafts and storage roots. On another PC re-enter Windows-protected passwords and review private key and export paths. Protect unencrypted data.
+For a fresh portable library extract the portable ZIP. To migrate, start the normal build and schedule portable mode with copying enabled. Move the entire folder including portable.flag, portable-library.json (created during use) and Data while Writer is closed. Returning to local mode reopens the previous local library without copying portable edits back. Migration includes drafts, images, backups and selected settings, excluding old WebView caches, recovery journals and Restored folders. Settings export excludes accounts, credentials, drafts and storage roots. On another PC re-enter Windows-protected passwords and review private key and export paths. Protect unencrypted data.
 
 
 Windows x64 · WebView2 Runtime · Tauri 2 / React / Tiptap / CodeMirror 6
