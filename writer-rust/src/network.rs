@@ -479,7 +479,7 @@ fn uploaded_attachments(html: &str, site: &Url, c: &Settings, s: &State) -> serd
         let Some(hash) = rest.get(..64).filter(|h| h.iter().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))) else { continue };
         let Some(ext) = [".png", ".jpg", ".webp", ".gif", ".avif"].iter().find(|e| rest[64..].starts_with(e.as_bytes())) else { continue };
         let hash = String::from_utf8_lossy(hash);
-        if let Some(url) = s.images.get(&sync::image_key_of(site, c, &hash)) {
+        if let Some(url) = sync::uploaded(s, &sync::image_keys(site, c, &hash)) {
             out.insert(format!("{prefix}{hash}{ext}"), json!(url));
         }
     }
@@ -726,46 +726,35 @@ pub fn publish_with(root: &Path, job: Job, progress: &dyn Fn(Value)) -> Result<V
         }
         step("image", i / 2);
         let (ext, mime, bytes) = part_image(root, part)?;
-        let key = sync::image_key(&site, &c, &bytes);
-        if !s.images.contains_key(&key) {
-            if c.route == "wp" { staging::check_upload(root, &id, &key)?; }
+        let keys = sync::image_keys(&site, &c, &digest(&bytes));
+        if sync::uploaded(&s, &keys).is_none() {
+            let marker = staging::marker_key(root, &id, &keys)?;
             let name = file_name(slug, &date, i / 2 + 1, ext);
-            let url = if c.route == "wp" {
-                let r = response(
-                    wp.request(Method::POST, "media")
-                        .header("Content-Type", mime)
-                        .header(
-                            "Content-Disposition",
-                            format!("attachment; filename=\"{name}\""),
-                        )
-                        .body(bytes)
-                        .send()
-                        .map_err(|_| "media")?,
-                )?;
-                if let Some(media) = r["id"].as_u64().filter(|id| *id > 0) {
-                    s.media_ids.insert(key.clone(), media);
+            let wordpress = c.route == "wp";
+            // The marker outlives a lost response or a crash: such a picture is
+            // verified from `stage_image`, never sent a second time.
+            let url = staging::publish_upload(root, &id, marker, &bytes, c.verify && !wordpress, || {
+                if !wordpress {
+                    return transfer::upload_unverified_for(root, account_id.as_deref(), &c, &name, &bytes);
                 }
-                let url =
-                    Url::parse(r["source_url"].as_str().ok_or("media")?).map_err(|_| "media")?;
-                if url.scheme() != "https" || !url.username().is_empty() || url.password().is_some()
-                {
-                    return Err("media");
+                let (url, media) = staging::upload_wp(&c, &site, &name, mime, &bytes)?;
+                if let Some(media) = media {
+                    s.media_ids.extend(keys.iter().map(|k| (k.clone(), media)));
+                    write_state(&path, &s).map_err(|_| "uncertain")?;
                 }
-                url.to_string()
-            } else {
-                staging::publish_file_upload(root, &id, &key, &bytes, c.verify, ||
-                    transfer::upload_unverified_for(root, account_id.as_deref(), &c, &name, &bytes))?
-            };
-            s.images.insert(key.clone(), url);
+                Ok(url)
+            })
+            .map_err(|e| if wordpress && e == "verify" { "uncertain" } else { e })?;
+            s.images.extend(keys.iter().map(|k| (k.clone(), url.clone())));
             write_state(&path, &s)?;
-            if c.route != "wp" { staging::finish_upload(root, &id, &key)?; }
+            staging::finish_upload(root, &id, marker)?;
         }
         if featured_image == Some(i / 2) {
-            featured_id = Some(*s.media_ids.get(&key).ok_or("featured_media")?);
+            featured_id = Some(*keys.iter().find_map(|k| s.media_ids.get(k)).ok_or("featured_media")?);
         }
         if i == parts.len() { continue; } // Featured-only crop stays out of the body.
         html.push_str(
-            &s.images[&key]
+            &sync::uploaded(&s, &keys).ok_or("media")?
                 .replace('&', "&amp;")
                 .replace('\'', "&#39;")
                 .replace('"', "&quot;"),
@@ -787,7 +776,7 @@ pub fn publish_with(root: &Path, job: Job, progress: &dyn Fn(Value)) -> Result<V
     }
     seo::apply(&c, &seo, &mut body)?;
     step("post", total);
-    s.site = site.to_string();
+    let bound = std::mem::replace(&mut s.site, site.to_string());
     s.kind = kind.clone();
     s.base = base;
     s.submitted_fields = body.as_object().ok_or("options")?.keys().cloned().collect();
@@ -801,6 +790,8 @@ pub fn publish_with(root: &Path, job: Job, progress: &dyn Fn(Value)) -> Result<V
         .send()
         .map_err(|_| "pending")?;
     if res.status().as_u16() == 401 {
+        // Nothing was written, so a new draft may still go to another site.
+        s.site = bound;
         s.pending = false;
         s.submitted.clear();
         s.submitted_fields.clear();
@@ -833,3 +824,5 @@ pub fn publish_with(root: &Path, job: Job, progress: &dyn Fn(Value)) -> Result<V
 mod tests;
 #[cfg(test)]
 mod proof_tests;
+#[cfg(test)]
+mod retry_tests;

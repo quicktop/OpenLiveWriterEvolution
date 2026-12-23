@@ -147,7 +147,7 @@ fn advanced_publish_resolves_terms_names_files_and_schedules() {
         assert!(head.contains("filename=\"trip-notes-20991231-01.png\""), "{head}");
         drop(s); // no response: a lost media upload is an error, not pending
     });
-    assert_eq!(publish(root, j).unwrap_err(), "media");
+    assert_eq!(publish(root, j).unwrap_err(), "uncertain");
     t.join().unwrap();
 
     // Second attempt: images uploaded, post body carries every field.

@@ -47,7 +47,7 @@ fn publishing_persists_the_candidate_and_never_resends_an_ambiguous_write() {
     let root = dir.path();
     let job = fixture(root);
     assert_eq!(
-        publish_file_upload(root, &job.id, "candidate", b"image", false, || Ok(FILE.into())),
+        publish_upload(root, &job.id, "candidate", b"image", false, || Ok(FILE.into())),
         Ok(FILE.into()),
     );
     assert_eq!(
@@ -57,11 +57,11 @@ fn publishing_persists_the_candidate_and_never_resends_an_ambiguous_write() {
     finish_upload(root, &job.id, "candidate").unwrap();
     assert_eq!(check_upload(root, &job.id, "candidate"), Ok(()));
     assert_eq!(
-        publish_file_upload(root, &job.id, "unknown", b"image", false, || Err("upload")),
+        publish_upload(root, &job.id, "unknown", b"image", false, || Err("upload")),
         Err("uncertain"),
     );
     assert_eq!(
-        publish_file_upload(root, &job.id, "unknown", b"image", false, || panic!("resent image")),
+        publish_upload(root, &job.id, "unknown", b"image", false, || panic!("resent image")),
         Err("uncertain"),
     );
 }
@@ -254,4 +254,43 @@ fn validates_saved_revision_and_respects_the_publishing_lock() {
         ),
         Err("stale")
     );
+}
+
+#[test]
+fn an_upload_lost_while_publishing_is_recovered_here_and_then_reused() {
+    use super::super::{tests as wp, *};
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let srv = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let first = wp::job(root, &srv);
+    let (id, raw) = (first.id.clone(), first.settings.clone());
+    let mut retry = wp::job(root, &srv);
+    retry.id = id.clone();
+    let server = std::thread::spawn(move || {
+        let (s, _, _) = wp::request(&srv);
+        wp::respond(s, json!({"id":1}));
+        let (s, line, _) = wp::request(&srv);
+        assert!(line.starts_with("POST /wp-json/wp/v2/media "));
+        drop(s); // Stored, but the answer is lost.
+        let (s, _, _) = wp::request(&srv);
+        wp::respond(s, json!({"id":1}));
+        let (s, line, body) = wp::request(&srv);
+        assert!(line.starts_with("POST /wp-json/wp/v2/posts "), "{line}");
+        wp::respond(s, wp::post());
+        serde_json::from_slice::<Value>(&body).unwrap()
+    });
+    assert_eq!(publish(root, first).unwrap_err(), "uncertain");
+    let image = ImageJob { id, revision: 1, recovery_url: Some(FILE.into()), ..fixture(root) };
+    // A saved WordPress account usually has no file server fields.
+    let account = || {
+        let mut c = resolve(root, None, raw)?;
+        for field in [&mut c.host, &mut c.login, &mut c.folder, &mut c.public] {
+            field.clear();
+        }
+        Ok(c)
+    };
+    let report = stage(root, image, account, |_, _, _, _, _| panic!("sent again"), |_, _| Ok(())).unwrap();
+    assert_eq!(report.status, "recovered");
+    assert_eq!(publish(root, retry).unwrap()["post"], 42);
+    assert_eq!(server.join().unwrap()["content"].as_str().unwrap().matches(FILE).count(), 2);
 }

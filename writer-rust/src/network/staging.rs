@@ -1,5 +1,5 @@
 use super::{
-    advanced, client, endpoint, file_name, part_image, resolve, response, state, sync, transfer, validate,
+    advanced, client, digest, endpoint, file_name, part_image, resolve, response, state, sync, transfer, validate,
     write_state, Result, Settings, Wp,
 };
 use reqwest::{Method, Url};
@@ -68,7 +68,9 @@ fn verify_url(url: &Url, bytes: &[u8]) -> Result<()> {
     Ok(())
 }
 
-fn upload_wp(c: &Settings, site: &Url, name: &str, mime: &str, bytes: &[u8]) -> Result<(String, Option<u64>)> {
+/// One media write. `auth`, `http` and `network` mean WordPress certainly stored
+/// nothing; after `media` the picture may exist, so it must not be sent again.
+pub(super) fn upload_wp(c: &Settings, site: &Url, name: &str, mime: &str, bytes: &[u8]) -> Result<(String, Option<u64>)> {
     let reply = Wp::new(c, site)?
         .request(Method::POST, "media")
         .header("Content-Type", mime)
@@ -78,9 +80,16 @@ fn upload_wp(c: &Settings, site: &Url, name: &str, mime: &str, bytes: &[u8]) -> 
         )
         .body(bytes.to_vec())
         .send()
-        .map_err(|_| "media")?;
-    if matches!(reply.status().as_u16(), 401 | 403) {
-        return Err("auth");
+        .map_err(|e| if e.is_connect() { "network" } else { "media" })?;
+    // WordPress names the new attachment even when a later step fails.
+    if !reply.status().is_success() && !reply.headers().contains_key("x-wp-upload-attachment-id") {
+        match reply.status().as_u16() {
+            401 | 403 => return Err("auth"),
+            // Timeouts reported by a proxy say nothing about WordPress itself.
+            408 | 499 => {}
+            400..=498 => return Err("http"),
+            _ => {}
+        }
     }
     let data = response(reply).map_err(|_| "media")?;
     Ok((public_url(data["source_url"].as_str().ok_or("media")?)
@@ -100,8 +109,19 @@ fn marker_path(root: &Path, id: &str, key: &str) -> PathBuf {
     root.join(format!("{id}.{key}.staging"))
 }
 
-/// Called by publishing under the draft lock before sending an uncached image.
-pub(super) fn check_upload(root: &Path, id: &str, key: &str) -> Result<()> {
+/// Marker for a picture: an existing one under any of its keys, else the last
+/// (most general) key, so changed settings still find an unconfirmed upload.
+pub(super) fn marker_key<'a>(root: &Path, id: &str, keys: &'a [String]) -> Result<&'a str> {
+    for key in keys {
+        if marker_path(root, id, key).try_exists().map_err(|_| "disk")? {
+            return Ok(key);
+        }
+    }
+    keys.last().map(String::as_str).ok_or("disk")
+}
+
+#[cfg(test)]
+fn check_upload(root: &Path, id: &str, key: &str) -> Result<()> {
     if marker_path(root, id, key)
         .try_exists()
         .map_err(|_| "disk")?
@@ -130,7 +150,7 @@ fn send_marked(root: &Path, marker: &Path, send: impl FnOnce() -> Result<String>
         Ok(url) => public_url(&url).map_err(|_| "uncertain")?.to_string(),
         Err(
             code @ ("auth" | "url" | "settings" | "image" | "hostkey" | "fingerprint"
-                | "tls" | "key" | "ppk" | "public" | "passphrase" | "secret" | "account"),
+                | "network" | "http" | "tls" | "key" | "ppk" | "public" | "passphrase" | "secret" | "account"),
         ) => {
             release_marker(marker)?;
             return Err(code);
@@ -143,7 +163,7 @@ fn send_marked(root: &Path, marker: &Path, send: impl FnOnce() -> Result<String>
 
 /// The caller holds the draft lock and has already checked the image cache.
 /// The candidate remains durable until the caller commits the URL to remote state.
-pub(super) fn publish_file_upload(
+pub(super) fn publish_upload(
     root: &Path,
     id: &str,
     key: &str,
@@ -208,8 +228,8 @@ fn stage(
         return Err("site");
     }
     let verify_requested = job.verify || settings.verify;
-    let key = sync::image_key(&site, &settings, &bytes);
-    let marker = marker_path(root, id, &key);
+    let keys = sync::image_keys(&site, &settings, &digest(&bytes));
+    let marker = marker_path(root, id, marker_key(root, id, &keys)?);
     let candidate = match fs::read_to_string(&marker) {
         Ok(url) => Some(url),
         Err(e) if e.kind() == io::ErrorKind::NotFound => None,
@@ -221,7 +241,7 @@ fn stage(
             url: Some(url),
         })
     };
-    if let Some(url) = remote.images.get(&key) {
+    if let Some(url) = sync::uploaded(&remote, &keys) {
         let parsed = public_url(url)?;
         if (verify_requested || job.recovery_url.is_some()) && verify(&parsed, &bytes).is_err() {
             return report("unverified", url.clone());
@@ -254,7 +274,7 @@ fn stage(
         let url = send_marked(root, &marker, || {
             let (url, media) = send(&settings, &site, &name, mime, &bytes)?;
             if let Some(media) = media {
-                remote.media_ids.insert(key.clone(), media);
+                remote.media_ids.extend(keys.iter().map(|k| (k.clone(), media)));
                 write_state(&root.join(format!("{id}.remote")), &remote).map_err(|_| "uncertain")?;
             }
             Ok(url)
@@ -268,7 +288,7 @@ fn stage(
             ("uploaded", url)
         }
     };
-    remote.images.insert(key, url.clone());
+    remote.images.extend(keys.into_iter().map(|k| (k, url.clone())));
     write_state(&root.join(format!("{id}.remote")), &remote).map_err(|_| "uncertain")?;
     release_marker(&marker)?;
     report(status, url)

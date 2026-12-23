@@ -615,6 +615,7 @@ pub(crate) fn import_linked(root: &Path, site: &Url, kind: &str, base: &str, ite
 }
 
 /// Same key as `network::publish` uses for uploaded images.
+#[cfg(test)]
 pub(super) fn image_key(site: &Url, c: &Settings, bytes: &[u8]) -> String {
     image_key_of(site, c, &digest(bytes))
 }
@@ -634,6 +635,25 @@ pub(super) fn image_key_of(site: &Url, c: &Settings, hash: &str) -> String {
         .to_string()
         .as_bytes(),
     )
+}
+
+/// Keys one picture may be recorded under, given its SHA-256: [`image_key_of`] first.
+/// WordPress media ignores the file server fields, yet that key contains whatever they
+/// last held; the second key leaves them out so changing them never uploads twice.
+pub(super) fn image_keys(site: &Url, c: &Settings, hash: &str) -> Vec<String> {
+    let mut keys = vec![image_key_of(site, c, hash)];
+    if c.route == "wp" {
+        let plain = Settings { route: "wp".into(), port: 21, ..Default::default() };
+        let key = image_key_of(site, &plain, hash);
+        if key != keys[0] {
+            keys.push(key);
+        }
+    }
+    keys
+}
+/// Recorded public URL of a picture, whichever key it was stored under.
+pub(super) fn uploaded<'a>(s: &'a State, keys: &[String]) -> Option<&'a String> {
+    keys.iter().find_map(|k| s.images.get(k))
 }
 
 const DATA: &str = "data:image/";
@@ -709,7 +729,7 @@ fn expected_html(root: &Path, site: &Url, c: &Settings, s: &State, html: &str) -
         };
         let end = start + len;
         if let Ok((_, _, bytes)) = part_image(root, &html[start..end]) {
-            if let Some(url) = s.images.get(&image_key(site, c, &bytes)) {
+            if let Some(url) = uploaded(s, &image_keys(site, c, &digest(&bytes))) {
                 out.push_str(&html[cursor..start]);
                 out.push_str(
                     &url.replace('&', "&amp;")

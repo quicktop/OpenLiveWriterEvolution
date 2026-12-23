@@ -26,8 +26,8 @@ pub(super) fn estimate(root: &Path, job: Job) -> Result<Value> {
     let mut bytes = 0u64;
     for part in job.parts.iter().skip(1).step_by(2).chain(job.featured_source.iter()) {
         let (_, _, data) = part_image(root, part)?;
-        let key = sync::image_key(&site, &c, &data);
-        if current.images.contains_key(&key) || !seen.insert(key) {
+        let keys = sync::image_keys(&site, &c, &digest(&data));
+        if sync::uploaded(&current, &keys).is_some() || !seen.insert(keys) {
             reused += 1;
         } else {
             bytes += data.len() as u64;
