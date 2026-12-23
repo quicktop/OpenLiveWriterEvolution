@@ -1,4 +1,6 @@
 import {Extension,getSchema,generateJSON,getHTMLFromFragment} from '@tiptap/core'
+import {Plugin} from '@tiptap/pm/state'
+import {TableMap,isInTable,selectedRect,tableNodeTypes} from '@tiptap/pm/tables'
 import {parseFragment} from 'parse5'
 
 // Legacy table adapter for fidelity.js.
@@ -16,12 +18,119 @@ import {parseFragment} from 'parse5'
 // the editor so Tiptap keeps them; without them matching falls back to position.
 // Use stripLegacyMarkers(html) on HTML of tables that were NOT restored (e.g. a legacy table copied
 // and pasted as a new table) so the ids never reach the published post.
+//
+// Sections: Tiptap has one flat list of rows, so "below the last header row" and "above the first
+// body row" are the same place. The rules for a new row (see destination()):
+//  - inside a section it joins that section;
+//  - next to a tbody it joins the tbody, never the neighbouring thead or tfoot;
+//  - between two tbodies it joins the one that held the selection when it was inserted;
+//  - above the first header row it is a header row, below the last footer row a footer row;
+//  - below a header or above a footer without a tbody there, a tbody is created.
+// The extension stamps the outcome on the row when it is inserted; restore() derives it from the
+// neighbouring rows when the stamp is missing or no longer fits.
+// Ids: table "<prefix>.<one letter per section>", source row "<prefix>-r<n>.<slot>", new row
+// "<prefix>-n.<slot>". Slot 2*i is source section i, 2*i+1 a new tbody right after it (-1: before all).
 
 const ATTR='data-olw-legacy'
 
-/** Keeps the hidden row/cell identities on Table, TableRow, TableCell and TableHeader. */
+const LETTER={thead:'h',tbody:'b',tfoot:'f'}
+const TABLE_ID=/^(\w+)\.([hbf]+)$/
+const slotOf=(id,prefix)=>{
+ const m=/^(\w+)-(?:r\d+|n)\.(-?\d+)$/.exec(id||'')
+ return m&&m[1]===prefix?Number(m[2]):null
+}
+const kindOf=(tags,slot)=>slot==null?null:slot%2?'b':tags[slot/2]
+
+// Slot for a new row between rows of slots a and b (null at the table's edge); anchor is the slot of
+// the selected row it was inserted next to, when known.
+function destination(tags,a,b,anchor){
+ if(a!=null&&a===b)return a
+ const A=kindOf(tags,a),B=kindOf(tags,b)
+ if(anchor!=null&&(anchor===a||anchor===b)&&kindOf(tags,anchor)==='b')return anchor
+ if(A==='b')return a
+ if(B==='b')return b
+ if(A==='f')return a
+ if(B==='h')return A==='h'?a:b
+ // below the header and/or above the footer: a tbody without rows, else a new one
+ for(let i=0;i<tags.length;i++)if(tags[i]==='b'&&2*i>(a??-2)&&2*i<(b??Infinity))return 2*i
+ if(a!=null)return a+1
+ return b!=null?b-1:0
+}
+
+const eachLegacyTable=(doc,fn)=>doc.descendants((node,pos)=>{
+ if(node.type.spec.tableRole==='table'){
+  const m=TABLE_ID.exec(node.attrs.olwLegacy||'')
+  if(m)fn(node,pos,m[1],m[2])
+  return false
+ }
+ return !node.isTextblock
+})
+function selectedEnds(state){
+ if(!isInTable(state))return null
+ const {table,top,bottom}=selectedRect(state)
+ return {top:table.child(top).attrs.olwLegacy,bottom:table.child(bottom-1).attrs.olwLegacy}
+}
+// Stamps inserted rows with their section.
+function stampRows(oldState,state){
+ const tr=state.tr
+ let ends
+ eachLegacyTable(state.doc,(table,pos,prefix,tags)=>{
+  const rows=[]
+  table.forEach((node,off)=>rows.push({node,pos:pos+1+off,slot:slotOf(node.attrs.olwLegacy,prefix)}))
+  for(let i=0;i<rows.length;i++){
+   if(rows[i].slot!=null)continue
+   let end=i
+   while(end<rows.length&&rows[end].slot==null)end++
+   const prev=rows[i-1],next=rows[end]
+   // the selection stays on the row the command was given for; a paste may move it, so look at the old one too
+   ends??=[state,oldState].map(selectedEnds).filter(Boolean)
+   let anchor=null
+   for(const e of ends){
+    if(e.bottom&&prev?.node.attrs.olwLegacy===e.bottom)anchor=prev.slot
+    else if(e.top&&next?.node.attrs.olwLegacy===e.top)anchor=next.slot
+    if(anchor!=null)break
+   }
+   const slot=destination(tags,prev?.slot??null,next?.slot??null,anchor)
+   for(let k=i;k<end;k++){
+    tr.setNodeMarkup(rows[k].pos,null,{...rows[k].node.attrs,olwLegacy:`${prefix}-n.${slot}`})
+    // prosemirror-tables copies the cell types of the row above; a body row must not take them from the header
+    if(kindOf(tags,prev?.slot)==='h'&&slot!==prev.slot)bodyCells(tr,state.schema,table,pos,k,slot===next?.slot?end:null)
+   }
+   i=end-1
+  }
+ })
+ return tr.docChanged?tr:null
+}
+function bodyCells(tr,schema,table,pos,row,ref){
+ const map=TableMap.get(table),types=tableNodeTypes(schema),seen=new Set()
+ for(let col=0;col<map.width;col++){
+  const at=map.map[row*map.width+col],cell=table.nodeAt(at)
+  if(seen.has(at)||!cell||cell.textContent||cell.childCount>1||map.findCell(at).top!==row)continue
+  seen.add(at)
+  const type=ref==null?types.cell:table.nodeAt(map.map[ref*map.width+col]).type
+  if(cell.type!==type)tr.setNodeMarkup(pos+1+at,type,cell.attrs)
+ }
+}
+// HTML has no cell that spans two sections: browsers cut it off and the grid falls apart.
+function crossesSections(doc){
+ let crosses=false
+ eachLegacyTable(doc,(table,pos,prefix)=>{
+  const slots=[]
+  table.forEach(row=>slots.push(slotOf(row.attrs.olwLegacy,prefix)))
+  table.forEach((row,off,r)=>row.forEach(cell=>{
+   for(let k=r+1;k<r+cell.attrs.rowspan&&k<slots.length;k++)if(slots[r]!=null&&slots[k]!=null&&slots[k]!==slots[r])crosses=true
+  }))
+ })
+ return crosses
+}
+
+/** Keeps the hidden row/cell identities on Table, TableRow, TableCell and TableHeader, and the section of new rows. */
 export const legacyTableExtensions=[Extension.create({
  name:'olwLegacyTable',
+ addProseMirrorPlugins:()=>[new Plugin({
+  filterTransaction:tr=>!tr.docChanged||!crossesSections(tr.doc),
+  appendTransaction:(trs,oldState,state)=>trs.some(tr=>tr.docChanged)?stampRows(oldState,state):null
+ })],
  addGlobalAttributes:()=>[{
   types:['table','tableRow','tableCell','tableHeader'],
   attributes:{olwLegacy:{default:null,parseHTML:e=>e.getAttribute(ATTR),renderHTML:a=>a.olwLegacy?{[ATTR]:a.olwLegacy}:{}}}
@@ -254,16 +363,17 @@ function analyse(source,extensions){
    if(!row.cells.length)return null
    sec.rows.push(row);rows.push(row)
   }
-  if(sec.rows.length)sections.push(sec)
-  else if(implied)return null
+  if(implied&&!sec.rows.length)return null
+  sections.push(sec)
  }
  if(!rows.length)return null
 
  // the grid must be rectangular and no rowspan may leave its section (Tiptap has one grid)
  let width=null
  for(const sec of sections){
-  const filled=[]
+  const filled=sec.grid=[]
   sec.rows.forEach((row,r)=>{
+   row.index=r
    let col=0
    for(const c of row.cells){
     while(filled[r]?.[col])col++
@@ -271,7 +381,7 @@ function analyse(source,extensions){
     for(let dr=0;dr<c.rowspan;dr++)for(let dc=0;dc<c.colspan;dc++){
      const line=filled[r+dr]||(filled[r+dr]=[])
      if(line[col+dc]){width=-1;return}
-     line[col+dc]=true
+     line[col+dc]=c
     }
     col+=c.colspan
    }
@@ -302,9 +412,10 @@ export function prepareTable(source,options={}){
  model.advanced=!!schema?.nodes.table.spec.attrs?.dir
  model.formatting=!!schema?.nodes.tableCell.spec.attrs?.style
  const carry=(node,keys)=>keys.map(k=>at(k,attrOf(node,k))).join('')
- model.rows.forEach((r,i)=>{r.id=`${prefix}-r${i}`})
+ model.tags=model.sections.map(s=>LETTER[s.tag]).join('')
+ model.rows.forEach((r,i)=>{r.id=`${prefix}-r${i}.${2*r.section.index}`})
  model.cells.forEach((c,i)=>{c.id=`${prefix}-c${i}`})
- const html=`<table${at(ATTR,prefix)}${carry(model.table,model.advanced?['id','class','dir']:[])}${at('style',attrOf(model.table,'style'))}><tbody>`+
+ const html=`<table${at(ATTR,prefix+'.'+model.tags)}${carry(model.table,model.advanced?['id','class','dir']:[])}${at('style',attrOf(model.table,'style'))}><tbody>`+
   model.rows.map(r=>`<tr${at(ATTR,r.id)}${at('style',r.style)}>`+r.cells.map(c=>
    `<${c.tag}${at(ATTR,c.id)}${carry(c.node,['dir','colwidth'])}${c.colspan>1?at('colspan',c.colspan):''}${c.rowspan>1?at('rowspan',c.rowspan):''}${at('style',c.style)}${at('align',c.align)}>${source.slice(...c.inner)}</${c.tag}>`
   ).join('')+'</tr>').join('')+'</tbody></table>'
@@ -333,6 +444,7 @@ function readEdited(html){
  return {node:table,style:attrOf(table,'style')??null,rows}
 }
 
+// Column count of the edited rows; also sets the starting column of every cell.
 function gridWidth(rows){
  const filled=[]
  let w=0
@@ -340,6 +452,7 @@ function gridWidth(rows){
   let col=0
   for(const c of row.cells){
    while(filled[r]?.[col])col++
+   c.col=col
    for(let dr=0;dr<c.rowspan;dr++)for(let dc=0;dc<c.colspan;dc++)(filled[r+dr]||(filled[r+dr]=[]))[col+dc]=true
    col+=c.colspan
   }
@@ -414,6 +527,7 @@ const tidyList=html=>html.replace(/<li([^>]*)><p>((?:(?!<\/?p[\s>]|<\/?li[\s>]).
 function restoreTable(model,edited){
  const src=model.source
  const ed=readEdited(String(edited??''))
+ const width=gridWidth(ed.rows)
  const rowById=new Map(model.rows.map(r=>[r.id,r])),cellById=new Map(model.cells.map(c=>[c.id,c]))
 
  // identities: hidden ids when the editor kept them, else position
@@ -494,7 +608,7 @@ function restoreTable(model,edited){
    // spans come from the edit, not from the template
    changes.colspan=c.colspan>1?String(c.colspan):null
    changes.rowspan=c.rowspan>1?String(c.rowspan):null
-   for(const a of ['id','headers'])if(attrOf(t.node,a)!=null)changes[a]=null
+   for(const a of c.tag==='td'?['id','headers','scope']:['id','headers'])if(attrOf(t.node,a)!=null)changes[a]=null
    return patchTag(startText(t.node),st.startOffset,t.node,changes,c.tag!==t.tag?c.tag:null)+newInner(c,null)+`</${c.tag}>`
   }
   return `<${c.tag}${c.colspan>1?at('colspan',c.colspan):''}${c.rowspan>1?at('rowspan',c.rowspan):''}${styled&&c.style?at('style',c.style):''}>${newInner(c,null)}</${c.tag}>`
@@ -515,6 +629,7 @@ function restoreTable(model,edited){
    for(let k=i-1;k>=0;k--)if(r.cells[k].orig)return r.cells[k].orig
    for(let k=i+1;k<r.cells.length;k++)if(r.cells[k].orig)return r.cells[k].orig
    const base=o||template
+   if(base&&width===model.width)return base.section.grid[base.index][c.col]
    return base?.cells[Math.min(i,base.cells.length-1)]||prevRowCells?.[0]||null
   }
   if(o){
@@ -542,16 +657,24 @@ function restoreTable(model,edited){
   return start+g.lead+r.cells.map(c=>cellOut(c,tpl(c))).join(g.between)+g.trail+'</tr>'
  }
 
- // rows go to the section of their source row; new rows follow the previous row (order is kept)
+ // source rows go to their own section (order is kept), new rows to their stamped section when it
+ // still fits between their neighbours, else to the one destination() derives
  const secs=model.sections
- const defaultSec=Math.max(0,secs.findIndex(s=>s.tag==='tbody'))
- let cur=ed.rows.find(r=>r.orig)?.orig.section.index??defaultSec
- const assigned=secs.map(()=>[])
- for(const r of ed.rows){
-  const own=r.orig?.section.index
-  if(own!=null&&own>=cur)cur=own
-  assigned[cur].push(r)
- }
+ const slots=[]
+ let last=null
+ ed.rows.forEach((r,i)=>{if(r.orig)slots[i]=last=Math.max(last??0,2*r.orig.section.index)})
+ last=null
+ const assigned=new Map()
+ ed.rows.forEach((r,i)=>{
+  if(!r.orig){
+   const next=slots.slice(i).find(s=>s!=null)??null
+   const stamp=/-n\./.test(r.id||'')?slotOf(r.id,model.prefix):null
+   const fits=stamp!=null&&stamp>=(last??-1)&&stamp<=(next??2*secs.length-1)
+   slots[i]=fits?stamp:destination(model.tags,last,next,null)
+  }
+  last=slots[i]
+  assigned.set(last,[...(assigned.get(last)||[]),r])
+ })
 
  const tableStart=loc(model.table).startTag
  const edits=[]
@@ -575,9 +698,14 @@ function restoreTable(model,edited){
   const p=list[i-1]
   return p&&isWs(p)&&loc(p)?loc(p).startOffset:null
  }
- let lastTemplate=null
  secs.forEach((sec,si)=>{
-  const rows=assigned[si]
+  const rows=assigned.get(2*si)||[]
+  if(!sec.rows.length){ // empty in the source: untouched unless rows were added
+   if(!rows.length)return
+   const [s,e]=innerRange(sec.node)
+   edits.push({start:s,end:e,text:rows.map(r=>rowOut(r,null,null)).join('')})
+   return
+  }
   const ranges=sec.rows.map(r=>rangeOf(r.node))
   if(!rows.length){
    // section emptied: drop it (an implied tbody only has its rows)
@@ -586,11 +714,12 @@ function restoreTable(model,edited){
    return
   }
   const same=rows.length===sec.rows.length&&rows.every((r,i)=>r.orig===sec.rows[i])
-  let prevCells=null
-  const out=rows.map(r=>{
-   const t=r.orig||lastTemplate||sec.rows[0]
+  // new rows look like the nearest source row of their own section
+  let prevCells=null,lastTemplate=null
+  const out=rows.map((r,i)=>{
+   const t=r.orig||lastTemplate||rows.slice(i).find(x=>x.orig?.section===sec)?.orig||sec.rows[0]
    const text=rowOut(r,r.orig?null:t,prevCells)
-   if(r.orig)lastTemplate=r.orig
+   if(r.orig?.section===sec)lastTemplate=r.orig
    prevCells=r.orig?.cells||prevCells
    return {r,text}
   })
@@ -601,8 +730,19 @@ function restoreTable(model,edited){
    edits.push({start:s,end:e,text:g.lead+out.map(x=>x.text).join(g.between)+g.trail})
   }
  })
+ // new tbodies, laid out like the section next to them; after the section edits, which may share an offset
+ for(const [slot,rows] of assigned){
+  if(!(slot%2))continue
+  const near=secs[Math.max(0,(slot-1)/2)]
+  const ranges=near.rows.map(r=>rangeOf(r.node))
+  const [s,e]=near.implied?[ranges[0][0],ranges.at(-1)[1]]:rangeOf(near.node)
+  const before=near.implied?null:prevWs(near.node),ws=before==null?'':src.slice(before,loc(near.node).startOffset)
+  const g=near.implied||!ranges.length?{lead:'',between:'',trail:''}:gaps(src,ranges,...innerRange(near.node))
+  const pos=slot<0?before??s:e
+  edits.push({start:pos,end:pos,text:ws+'<tbody>'+g.lead+rows.map(r=>rowOut(r,null,null)).join(g.between)+g.trail+'</tbody>'})
+ }
  // colgroup widths no longer match when the column count changes
- if(gridWidth(ed.rows)!==model.width){
+ if(width!==model.width){
   for(const n of kids(model.table)){
    if(n.tagName!=='colgroup')continue
    const cols=kids(n).filter(c=>c.tagName==='col')
