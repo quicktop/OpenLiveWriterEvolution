@@ -2,6 +2,16 @@
 
 Newest first. Historical features and limitations describe each release at the time.
 
+## 0.4.0-alpha.66
+
+### Fixed
+
+- Inserted table rows stay in the intended section and inherit the correct column styles. Merges across sections are blocked.
+- Source tools discard stale search and conversion results to protect newer edits. Chinese and emoji search is improved, and consistently formatted Windows line endings are preserved on apply.
+- Article Center reloads pictures as you scroll back to them. Offline previews only read the local cache. Late theme responses no longer replace newer styles.
+- After a lost WordPress response, Writer checks categories, tags, slugs and schedules more accurately. Unconfirmed submissions remain pending without an automatic retry.
+- Large libraries search and page faster without a database format change. Picture tools have better dark mode contrast and keyboard navigation. Storage settings show long paths and clearer offline options.
+
 ## 0.4.0-alpha.65
 
 ### Fixed

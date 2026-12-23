@@ -4819,7 +4819,7 @@ checksum = "3ad82d2a33cdc9674dc7465672f271e096168fcdbe0f799d9e6db8c5892679dc"
 
 [[package]]
 name = "writer-rust"
-version = "0.4.0-alpha.65"
+version = "0.4.0-alpha.66"
 dependencies = [
  "base64 0.22.1",
  "cfb",
