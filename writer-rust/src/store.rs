@@ -803,25 +803,26 @@ pub fn index_page(root: &Path, query: &str, offset: u64, limit: u64) -> io::Resu
         (total.max(0) as u64, drafts)
     } else {
         let (match_sql, values) = search::matches(&terms);
-        let ids = tx
-            .prepare(&match_sql)
-            .map_err(sql)?
-            .query_map(params_from_iter(values), |r| r.get::<_, String>(0))
-            .map_err(sql)?
-            .collect::<rusqlite::Result<Vec<_>>>()
-            .map_err(sql)?;
+        // Count every match in the same snapshot, but only copy IDs on this page.
+        let mut matches = tx.prepare(&match_sql).map_err(sql)?;
+        let mut rows = matches.query(params_from_iter(values)).map_err(sql)?;
+        let mut total = 0u64;
+        let mut ids = Vec::with_capacity(limit as usize);
+        while let Some(row) = rows.next().map_err(sql)? {
+            if total >= offset && ids.len() < limit as usize {
+                ids.push(row.get::<_, String>(0).map_err(sql)?);
+            }
+            total += 1;
+        }
         let mut one = tx
             .prepare("SELECT id,title,updated,revision FROM drafts WHERE id=?1")
             .map_err(sql)?;
-        let start = usize::try_from(offset).unwrap_or(usize::MAX);
         let drafts = ids
             .iter()
-            .skip(start)
-            .take(limit as usize)
             .map(|id| one.query_row([id], summary))
             .collect::<rusqlite::Result<Vec<_>>>()
             .map_err(sql)?;
-        (ids.len() as u64, drafts)
+        (total, drafts)
     };
     Ok(DraftIndex { drafts, skipped, total })
 }
