@@ -310,6 +310,7 @@ fn tampered_portable_files_are_refused() {
         history,
         entries: sources.iter().map(|s| s.entry.clone()).collect(),
         portable: Some(Portable { settings: 0, accounts: 1, names: vec!["x".into()] }),
+        incomplete: None,
     };
     let path = tmp.path().join("crafted.olwmig");
     let mut f = File::create(&path).unwrap();

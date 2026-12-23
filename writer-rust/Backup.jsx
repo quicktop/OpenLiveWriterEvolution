@@ -3,7 +3,8 @@ import {invoke} from '@tauri-apps/api/core'
 import {Modal} from './Picture'
 import {formatBytes,formatTime,passwordProblem,hoursValid,nextRun,archiveProblem,absoluteProblem,errorText,checkSummary,problemText,summarize,SCHEDULE_CHOICES,
  KEEP_CHOICES,keepValid,keepLabel,previewSummary,spaceProblem,capacityLines,restoreStep,
- packageProblem,exportStep,exportLines,migrationSummary,reenterText} from './backup.js'
+ packageProblem,exportStep,exportLines,migrationSummary,reenterText,
+ failureText,completenessText,createdMessage,scheduleWarning,purgeRisk} from './backup.js'
 import {collectSettings} from './portable-settings.js'
 import {Recovery} from './Recovery.jsx'
 import './backup.css'
@@ -21,6 +22,10 @@ import './backup.css'
  * is `StorageStatus.jsx` (mounted by the parent).
  */
 const STEPS=[['choose','選擇備份','Choose'],['inspect','預覽內容','Preview'],['verify','完整驗證','Verify'],['confirm','確認還原','Confirm'],['done','完成','Done']]
+/** What an archive lacks, one line each. */
+function Missing({t,problems}){
+ return problems?.length>0?<ul className="olw-backup-missing">{problems.map(p=><li key={p}>{problemText(t,p)}</li>)}</ul>:null
+}
 export function Backup({t,close,draft,refresh,maintenance,recover}){
  const [view,setView]=useState(null),[busy,setBusy]=useState(''),[msg,setMsg]=useState(null)
  const [encrypt,setEncrypt]=useState(false),[pw,setPw]=useState(''),[pw2,setPw2]=useState(''),[dest,setDest]=useState('')
@@ -38,9 +43,9 @@ export function Backup({t,close,draft,refresh,maintenance,recover}){
  }
  useEffect(()=>{load()},[])
 
- const run=async(kind,fn)=>{
+ const run=async(kind,fn,describe=errorText)=>{
   setBusy(kind);setMsg(null)
-  try{await fn()}catch(e){setMsg({error:errorText(t,e)})}finally{setBusy('')}
+  try{await fn()}catch(e){setMsg({error:describe(t,e)})}finally{setBusy('')}
  }
  const target=selected||external.trim()
  const targetInfo=view?.backups.find(b=>b.name===selected)
@@ -56,9 +61,9 @@ export function Backup({t,close,draft,refresh,maintenance,recover}){
  const create=()=>run('create',async()=>{
   const info=await invoke('backup_create',{password:encrypt?pw:null,dest:dest.trim()||null})
   setPw('');setPw2('')
-  setMsg({ok:t(`已建立並驗證備份：${info.name}`,`Backup created and verified: ${info.name}`)})
+  setMsg(createdMessage(t,info))
   await load();refresh?.()
- })
+ },failureText)
  const inspect=()=>run('inspect',async()=>{
   setInspected(null)
   const p=await invoke('backup_inspect',{path:target,password:openPw||null})
@@ -114,7 +119,7 @@ export function Backup({t,close,draft,refresh,maintenance,recover}){
  return <Modal close={close} locked={disabled}><div className="olw-backup" aria-busy={disabled}>
   <h2>{t('備份與還原','Backup and restore')}</h2>
   {draft&&<p className="olw-backup-note">{t('備份包含已儲存的文章、歷史版本、附件與發佈狀態；目前文章尚未儲存的修改不會包含在內。帳號密碼永遠不會被備份。','Backups contain saved articles, history, attachments and publish state; unsaved changes in the open article are not included. Account passwords are never backed up.')}</p>}
-  {msg&&<p role={msg.error?'alert':'status'} className={msg.error?'olw-backup-error':'success'}>{msg.error||msg.ok}</p>}
+  {msg&&<div role={msg.ok?'status':'alert'} className={msg.error?'olw-backup-error':msg.warn?'olw-backup-warning':'success'}>{msg.error||msg.warn||msg.ok}<Missing t={t} problems={msg.problems}/></div>}
   {recovery&&<Recovery t={t}/>}
 
   <section aria-labelledby="olw-backup-create">
@@ -143,7 +148,7 @@ export function Backup({t,close,draft,refresh,maintenance,recover}){
      onClick={()=>{select(selected===b.name?'':b.name);reset()}}
      onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.currentTarget.click()}}}>
      <span className="olw-backup-name">{b.name}</span>
-     <span>{formatTime(b.modified)} · {formatBytes(b.size)}{b.encrypted?' · 🔒':''}{b.scheduled?' · '+t('自動','auto'):''}</span>
+     <span>{formatTime(b.modified)} · {formatBytes(b.size)}{b.encrypted?' · 🔒':''}{b.scheduled?' · '+t('自動','auto'):''} · <span className={b.completeness==='partial'?'olw-backup-partial':undefined}>{completenessText(t,b.completeness)}</span></span>
     </li>)}
    </ul>}
    {!selected&&<label>{t('或指定其他備份檔（完整路徑）','Or another backup file (full path)')}<input value={external} disabled={disabled} placeholder="D:\\Backups\\writer-backup.olwbak" onChange={e=>{setExternal(e.target.value);reset()}}/></label>}
@@ -154,6 +159,7 @@ export function Backup({t,close,draft,refresh,maintenance,recover}){
      <button disabled={disabled} onClick={verify}>{busy==='verify'?t('驗證中…','Verifying…'):t('驗證','Verify')}</button>
     </div>
     {inspected&&<p className="olw-backup-note" role="status">{previewSummary(t,inspected)}{inspected.encrypted?' · 🔒':''}</p>}
+    {inspected?.completeness==='partial'&&<div className="olw-backup-warning" role="status">{t('這是部分備份，還原後會缺少以下內容：','This is a partial backup; a restore will lack:')}<Missing t={t} problems={inspected.problems}/></div>}
     {restoreSpace&&<p className="olw-backup-error">{errorText(t,restoreSpace)}</p>}
     <label className="olw-backup-check"><input type="checkbox" checked={agree} disabled={disabled} onChange={e=>setAgree(e.target.checked)}/>{t('我了解還原會建立新的資料夾，目前的文章不會被覆寫或刪除。','I understand restoring creates a new folder; current articles are not overwritten or deleted.')}</label>
     <div className="row"><button className="publish" disabled={disabled||!agree} onClick={restore}>{busy==='restore'?t('還原中…','Restoring…'):t('還原到新資料夾','Restore to a new folder')}</button></div>
@@ -173,7 +179,7 @@ export function Backup({t,close,draft,refresh,maintenance,recover}){
   </section>
 
   {check&&<section className="olw-backup-check-result" aria-live="polite">
-   <p className={check.ok?'success':'olw-backup-error'}>{checkSummary(t,check)}{check.bytes?` · ${formatBytes(check.bytes)}`:''}</p>
+   <p className={!check.ok?'olw-backup-error':check.completeness==='partial'?'olw-backup-warning':'success'}>{checkSummary(t,check)}{check.bytes?` · ${formatBytes(check.bytes)}`:''}</p>
    {check.problems?.length>0&&<ul>{check.problems.map(p=><li key={p}>{problemText(t,p)}</li>)}</ul>}
   </section>}
 
@@ -192,7 +198,8 @@ export function Backup({t,close,draft,refresh,maintenance,recover}){
      {[...new Set([...KEEP_CHOICES,keep])].filter(keepValid).sort((a,b)=>a-b).map(k=><option key={k} value={k}>{keepLabel(t,k)}</option>)}
     </select>
    </label>
-   {keep>0&&<p className="olw-backup-note">{t('手動備份永遠不會被輪替；被輪替的備份只會移到 Retired 資料夾，不會刪除。','Manual backups are never rotated; rotated backups only move to the Retired folder and are not deleted.')}</p>}
+   {keep>0&&<p className="olw-backup-note">{t('手動備份永遠不會被輪替；被輪替的備份只會移到 Retired 資料夾，不會刪除。部分備份另外計算份數，不會取代完整備份。','Manual backups are never rotated; rotated backups only move to the Retired folder and are not deleted. Partial backups are counted separately and never replace complete ones.')}</p>}
+   {scheduleWarning(t,view)&&<p role="alert" className={view.failed?'olw-backup-error':'olw-backup-warning'}>{scheduleWarning(t,view)}</p>}
    {view?.schedule?.enabled&&<p className="olw-backup-note">{t('上次：','Last: ')}{formatTime(view.schedule.last)||t('尚未執行','never')} · {t('下次：','Next: ')}{formatTime(nextRun(view.schedule))}</p>}
   </section>
 
@@ -201,13 +208,14 @@ export function Backup({t,close,draft,refresh,maintenance,recover}){
    <p className="olw-backup-note">{t('這些自動備份仍可驗證與還原（在上方輸入完整路徑），或移回備份資料夾。','These scheduled backups can still be verified and restored (enter the full path above) or moved back to the backup folder.')}</p>
    {retired.count>0&&<ul className="olw-backup-items olw-backup-retired">{retired.items.map(b=><li key={b.name}>
     <span className="olw-backup-name">{b.name}</span>
-    <span>{formatTime(b.modified)} · {formatBytes(b.size)}</span>
+    <span>{formatTime(b.modified)} · {formatBytes(b.size)} · {completenessText(t,b.completeness)}</span>
     <span className="row"><button disabled={disabled} onClick={()=>{select('');setExternal(b.path);reset()}}>{t('用於還原','Use for restore')}</button><button disabled={disabled} onClick={()=>unretire(b.name)}>{t('移回','Move back')}</button></span>
    </li>)}</ul>}
    <div className="row">
     {view?.schedule?.keep>0&&<button disabled={disabled} onClick={rotateNow}>{t('立即輪替','Rotate now')}</button>}
    </div>
    {retired.count>0&&<>
+    {purgeRisk(view)&&<p className="olw-backup-warning">{t('備份資料夾中沒有確認完整的備份。刪除前請先建立一份完整備份，或把需要的移回。','The backup folder holds no confirmed complete backup. Create a complete one, or move back what you need, before deleting.')}</p>}
     <label className="olw-backup-check"><input type="checkbox" checked={purgeOk} disabled={disabled} onChange={e=>setPurgeOk(e.target.checked)}/>{t(`我確定要永久刪除這 ${retired.count} 份已輪替的備份（無法復原）。`,`I want to permanently delete these ${retired.count} retired backups (cannot be undone).`)}</label>
     <div className="row"><button className="danger" disabled={disabled||!purgeOk} onClick={purge}>{t('永久刪除已輪替備份','Delete retired backups')}</button></div>
    </>}
@@ -271,7 +279,7 @@ function MigrationWizard({t,busy,run,setMsg,folder,refresh}){
  const create=()=>run('migration-create',async()=>{
   const r=await invoke('migration_create',{password:encrypt?pw:null,dest:dest.trim()||null,settings:withSettings?collectSettings():null,accounts:withAccounts,consent:true})
   setPw('');setPw2('');setConsent(false);setCreated(r)
-  setMsg({ok:t(`已建立並驗證移轉檔：${r.info.name}`,`Migration file created and verified: ${r.info.name}`)})
+  setMsg(createdMessage(t,r.info,true))
  })
 
  const problem=packageProblem(target)
@@ -331,7 +339,7 @@ function MigrationWizard({t,busy,run,setMsg,folder,refresh}){
     {packages.map(b=><li key={b.name} role="option" aria-selected={target===b.name} tabIndex={0} className={target===b.name?'selected':''}
      onClick={()=>{setTarget(target===b.name?'':b.name);reset()}}
      onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.currentTarget.click()}}}>
-     <span className="olw-backup-name">{b.name}</span><span>{formatTime(b.modified)} · {formatBytes(b.size)}{b.encrypted?' · 🔒':''}</span>
+     <span className="olw-backup-name">{b.name}</span><span>{formatTime(b.modified)} · {formatBytes(b.size)}{b.encrypted?' · 🔒':''} · {completenessText(t,b.completeness)}</span>
     </li>)}
    </ul>}
    <label>{t('移轉檔（名稱或完整路徑）','Migration file (name or full path)')}<input value={target} disabled={disabled} placeholder="E:\writer-migration.olwmig" onChange={e=>{setTarget(e.target.value);reset()}}/></label>
@@ -343,8 +351,9 @@ function MigrationWizard({t,busy,run,setMsg,folder,refresh}){
      <button disabled={disabled||!inspected} onClick={verify}>{busy==='migration-verify'?t('驗證中…','Verifying…'):t('完整驗證','Verify all')}</button>
     </div>
     {inspected&&<p className="olw-backup-note" role="status">{migrationSummary(t,inspected)}{inspected.encrypted?' · 🔒':''}</p>}
+    {inspected?.completeness==='partial'&&<div className="olw-backup-warning" role="status">{t('這是部分移轉檔，還原後會缺少以下內容：','This is a partial migration file; a restore will lack:')}<Missing t={t} problems={inspected.problems}/></div>}
     {inspected&&portable.accounts>0&&<p className="olw-backup-note">{t('帳號設定檔：','Account profiles: ')}{(portable.names||[]).join(t('、',', '))}</p>}
-    {check&&<p className={check.ok?'success':'olw-backup-error'}>{checkSummary(t,check)}</p>}
+    {check&&<p className={!check.ok?'olw-backup-error':check.completeness==='partial'?'olw-backup-warning':'success'}>{checkSummary(t,check)}</p>}
     {check?.problems?.length>0&&<ul className="olw-migrate-lines">{check.problems.map(p=><li key={p}>{problemText(t,p)}</li>)}</ul>}
     {verified&&<>
      {portable.settings>0&&<label className="olw-backup-check"><input type="checkbox" checked={useSettings} disabled={disabled} onChange={e=>setUseSettings(e.target.checked)}/>{t('還原可攜設定到新資料夾的 settings.json','Restore portable settings into settings.json of the new folder')}</label>}

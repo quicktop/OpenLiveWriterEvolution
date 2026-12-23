@@ -144,7 +144,9 @@ fn backup_plain_round_trip_restores_into_new_folder() {
     let check = verify(Path::new(&info.path), None).unwrap();
     assert!(check.ok, "{check:?}");
     assert_eq!((check.drafts, check.history, check.attachments, check.remotes), (2, 3, 1, 1));
-    assert!(check.problems.is_empty());
+    // The damaged attachment of the fixture is reported, not silently dropped.
+    assert_eq!(check.problems, [format!("attachment-mismatch:{}.jpg", "0".repeat(64))]);
+    assert_eq!(check.completeness, Some(Completeness::Partial));
 
     let r = restore(&root, &resolve(&root, &info.name).unwrap(), None).unwrap();
     let restored = PathBuf::from(&r.folder);

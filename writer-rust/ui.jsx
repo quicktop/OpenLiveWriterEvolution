@@ -596,7 +596,7 @@ function App({initial}){
  latest.current={insert,guard,save,ask,actions,busy,focus}
  useEffect(()=>{
    if(!detached)void runAutomaticReleaseCheck(invoke)
-   if(!detached)invoke('backup_run_scheduled').catch(()=>error(t('排程備份失敗','Scheduled backup failed')))
+   if(!detached)invoke('backup_run_scheduled').then(info=>{if(info?.completeness==='partial')error(t('自動備份只有部分內容，請開啟「備份與還原」查看缺少的項目。','The scheduled backup is only partial. Open Backup and restore to see what is missing.'))}).catch(()=>error(t('排程備份失敗','Scheduled backup failed')))
    const win=getCurrentWindow()
    const listener=win.onCloseRequested(e=>{e.preventDefault();latest.current.guard(()=>win.destroy())})
    function keydown(e){

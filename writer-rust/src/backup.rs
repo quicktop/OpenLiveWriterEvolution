@@ -258,6 +258,10 @@ pub struct Manifest {
     /// (and not serialised) in ordinary backups, so their bytes are unchanged.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub portable: Option<migrate::Portable>,
+    /// Problem codes of content that could not be archived (empty = complete).
+    /// Absent in archives of older builds, which ignore this field.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub incomplete: Option<Vec<String>>,
 }
 
 /// One archive in the backup folder.
@@ -269,6 +273,9 @@ pub struct Info {
     pub modified: u64,
     pub encrypted: bool,
     pub scheduled: bool,
+    pub completeness: Completeness,
+    /// What a just created archive had to leave out; empty in listings.
+    pub problems: Vec<String>,
 }
 
 /// Result of verifying an archive or checking the live library.
@@ -286,6 +293,9 @@ pub struct Check {
     pub bytes: u64,
     /// Problem codes (for example `integrity`, `attachment-mismatch:<name>`).
     pub problems: Vec<String>,
+    /// Archives only: whether anything was left out. `ok` stays true for an
+    /// intact partial archive, which can still be restored.
+    pub completeness: Option<Completeness>,
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -320,6 +330,8 @@ pub struct Overview {
     pub due: bool,
     /// Rotated scheduled backups in `Backups/Retired`, still restorable.
     pub retired: Vec<Info>,
+    /// Last scheduled run of this session, when it failed.
+    pub failed: Option<Failure>,
 }
 
 /// Manifest-only view of an archive (`backup_inspect`); nothing is extracted.
@@ -336,6 +348,9 @@ pub struct Preview {
     /// Bytes a restore extracts.
     pub bytes: u64,
     pub size: u64,
+    pub completeness: Completeness,
+    /// Content recorded as left out.
+    pub problems: Vec<String>,
 }
 
 /// One earlier restore under `<data>/Restored`.
@@ -788,8 +803,20 @@ struct Source {
     path: PathBuf,
 }
 
-/// Current attachments and remote state files; mismatching or unsafe files
-/// are skipped and listed in `skipped`.
+/// `Some(true)` for a plain file, `Some(false)` for a link or special file,
+/// `None` when it is gone.
+fn regular(path: &Path) -> Result<Option<bool>> {
+    match plain(path) {
+        Ok(m) => Ok(Some(m.is_file())),
+        Err("missing") => Ok(None),
+        Err("path") => Ok(Some(false)),
+        Err(e) => Err(e),
+    }
+}
+
+/// Current attachments and remote state files. Attachments that are damaged,
+/// unreadable, oversized or unsafe are left out and listed in `skipped`, so one
+/// bad picture never blocks the backup of everything else.
 fn collect(root: &Path, skipped: &mut Vec<String>) -> Result<Vec<Source>> {
     let mut out = Vec::new();
     let dir = crate::storage::images(root);
@@ -805,31 +832,46 @@ fn collect(root: &Path, skipped: &mut Vec<String>) -> Result<Vec<Source>> {
             let Some(file) = item.file_name().to_str().map(str::to_owned) else { continue };
             let name = format!("attachments/{file}");
             let path = item.path();
-            if kind_of(&name) != Some(Kind::Attachment) || !plain(&path).is_ok_and(|m| m.is_file()) {
+            if kind_of(&name) != Some(Kind::Attachment) {
                 continue;
             }
-            let (size, sha256) = hash_file(&path, MAX_ATTACHMENT)?;
-            if !file.starts_with(&sha256) {
-                skipped.push(format!("attachment-mismatch:{file}"));
-                continue;
+            let hashed = match regular(&path) {
+                Ok(Some(true)) => hash_file(&path, MAX_ATTACHMENT),
+                Ok(Some(false)) => Err("path"),
+                Ok(None) => Err("missing"),
+                Err(e) => Err(e),
+            };
+            match hashed {
+                Ok((size, sha256)) if file.starts_with(&sha256) => {
+                    out.push(Source { entry: Entry { name, size, sha256 }, path });
+                }
+                Ok(_) => skipped.push(format!("attachment-mismatch:{file}")),
+                // Removed meanwhile: `status::missing` reports it if it is used.
+                Err("missing") => (),
+                Err("too-large") => skipped.push(format!("attachment-too-large:{file}")),
+                Err("path") => skipped.push(format!("attachment-unsafe:{file}")),
+                Err(_) => skipped.push(format!("attachment-unreadable:{file}")),
             }
-            out.push(Source { entry: Entry { name, size, sha256 }, path });
         }
     }
+    let mut states = Vec::new();
     for item in fs::read_dir(root).map_err(code)? {
         let item = item.map_err(code)?;
         let Some(name) = item.file_name().to_str().map(str::to_owned) else { continue };
-        let path = item.path();
-        if kind_of(&name) != Some(Kind::Remote) || !plain(&path).is_ok_and(|m| m.is_file()) {
-            continue;
+        if kind_of(&name) == Some(Kind::Remote) {
+            states.push((name, item.path()));
         }
-        let (size, sha256) = hash_file(&path, MAX_REMOTE)?;
-        out.push(Source { entry: Entry { name, size, sha256 }, path });
     }
-    let policy = root.join(POLICY);
-    if plain(&policy).is_ok_and(|m| m.is_file()) {
-        let (size, sha256) = hash_file(&policy, MAX_REMOTE)?;
-        out.push(Source { entry: Entry { name: POLICY.into(), size, sha256 }, path: policy });
+    states.push((POLICY.into(), root.join(POLICY)));
+    for (name, path) in states {
+        match regular(&path)? {
+            Some(true) => {
+                let (size, sha256) = hash_file(&path, MAX_REMOTE)?;
+                out.push(Source { entry: Entry { name, size, sha256 }, path });
+            }
+            Some(false) => skipped.push(format!("state-unsafe:{name}")),
+            None => (),
+        }
     }
     out.sort_by(|a, b| a.entry.name.cmp(&b.entry.name));
     Ok(out)
@@ -995,6 +1037,7 @@ fn create_locked(root: &Path, password: Option<&str>, dest: Option<&Path>, sched
     if sources.len() > MAX_ENTRIES {
         return Err("too-large");
     }
+    let problems = status::assess(&sources[0].path, &sources, skipped)?;
     let manifest = Manifest {
         format: FORMAT,
         created: now(),
@@ -1003,6 +1046,7 @@ fn create_locked(root: &Path, password: Option<&str>, dest: Option<&Path>, sched
         history,
         entries: sources.iter().map(|s| s.entry.clone()).collect(),
         portable: None,
+        incomplete: Some(problems.clone()),
     };
     let mut tmp = tempfile::NamedTempFile::new_in(work.path()).map_err(code)?;
     write_archive(tmp.as_file_mut(), password, &manifest, &sources)?;
@@ -1013,14 +1057,15 @@ fn create_locked(root: &Path, password: Option<&str>, dest: Option<&Path>, sched
     }
     let suffix = Uuid::new_v4().simple().to_string();
     let name = format!(
-        "writer-backup-{}{}-{}.{EXTENSION}",
+        "writer-backup-{}{}-{}-{}.{EXTENSION}",
         stamp(manifest.created),
         if scheduled { "-auto" } else { "" },
+        Completeness::tag(&problems),
         &suffix[..6]
     );
     let path = target.join(&name);
     tmp.persist_noclobber(&path).map_err(|e| code(e.error))?;
-    info_of(&path)
+    Ok(Info { problems, ..info_of(&path)? })
 }
 
 /// Copies an archive from the backup folder to another folder, never overwriting.
@@ -1095,6 +1140,8 @@ fn info_of(path: &Path) -> Result<Info> {
     let name = path.file_name().and_then(|n| n.to_str()).ok_or("path")?.to_owned();
     Ok(Info {
         scheduled: name.contains("-auto-"),
+        completeness: Completeness::of_name(&name),
+        problems: Vec::new(),
         encrypted: header_of(path)?,
         size: m.len(),
         modified: m
@@ -1245,6 +1292,7 @@ fn extract_as(
     }
     if let Ok(c) = Connection::open_with_flags(dest.join(DATABASE), OpenFlags::SQLITE_OPEN_READ_ONLY) {
         check.problems.extend(crate::store::health::problems(&c));
+        status::report(&c, &m, &mut check);
     }
     Ok((check, m))
 }
@@ -1261,6 +1309,8 @@ pub fn preview(path: &Path, password: Option<&str>) -> Result<Preview> {
         tally(&mut check, &e.name);
     }
     Ok(Preview {
+        completeness: Completeness::of(&m),
+        problems: m.incomplete.unwrap_or_default(),
         encrypted,
         created: m.created,
         app: m.app,
@@ -1333,6 +1383,15 @@ pub fn integrity(root: &Path) -> Result<Check> {
         }
     }
     let sources = collect(root, &mut problems)?;
+    if ok {
+        if let Ok(c) = crate::store::health::read_only(root) {
+            let have = sources.iter().map(|s| s.entry.name.as_str()).collect();
+            let gone = status::missing(&c, &have, &problems);
+            problems.extend(gone);
+            let mut seen = HashSet::new();
+            problems.retain(|p| seen.insert(p.clone()));
+        }
+    }
     let mut check = Check { ok: ok && problems.is_empty(), drafts, history, problems, ..Check::default() };
     for s in &sources {
         check.bytes += s.entry.size;
@@ -1414,7 +1473,8 @@ fn retired_folder(root: &Path) -> Result<PathBuf> {
 }
 
 /// Moves scheduled (`-auto-`) archives beyond the newest `keep` into
-/// `Retired/`. Manual backups, unreadable files and anything when rotation is
+/// `Retired/`. Partial archives are counted separately and never displace
+/// complete ones, see [`status::surplus`]. Manual backups, unreadable files and anything when rotation is
 /// off stay untouched; nothing is deleted or overwritten. Returns the names
 /// moved.
 pub fn rotate(root: &Path) -> Result<Vec<String>> {
@@ -1429,13 +1489,14 @@ fn rotate_locked(root: &Path) -> Result<Vec<String>> {
     }
     // `list` is newest first and only holds archives with a valid header.
     let auto: Vec<Info> = list(root)?.into_iter().filter(|i| i.scheduled).collect();
-    if auto.len() <= keep as usize {
+    let surplus = status::surplus(auto, keep as usize);
+    if surplus.is_empty() {
         return Ok(Vec::new());
     }
     let dir = retired_folder(root)?;
     ensure_dir(&dir)?;
     let mut moved = Vec::new();
-    for info in &auto[keep as usize..] {
+    for info in &surplus {
         let to = dir.join(&info.name);
         if to.exists() {
             continue;
@@ -1564,7 +1625,10 @@ pub fn run_scheduled(root: &Path, at: u64) -> Result<Option<Info>> {
     if !due(&s, at) {
         return Ok(None);
     }
-    let info = create_locked(root, None, None, true)?;
+    // A failure changes nothing: the run stays due and nothing is rotated.
+    let info = create_locked(root, None, None, true)
+        .inspect_err(|e| status::record(root, Some(Failure { at, code: (*e).into() })))?;
+    status::record(root, None);
     s.last = at;
     store_schedule(root, &s)?;
     // Best effort: the new, verified backup is already in place.
@@ -1580,6 +1644,7 @@ pub fn overview(root: &Path) -> Result<Overview> {
         due: due(&s, now()),
         schedule: s,
         retired: list_in(&retired_folder(root)?)?,
+        failed: status::failure(root),
     })
 }
 
@@ -1722,6 +1787,11 @@ pub async fn backup_run_scheduled(dir: tauri::State<'_, crate::Directory>) -> Re
     blocking(move || run_scheduled(&root, now())).await
 }
 
+/// Complete / partial verdicts and the rotation rule built on them.
+#[path = "backup/status.rs"]
+pub mod status;
+use status::{Completeness, Failure};
+
 /// Opt-in migration packages (drafts, images, portable settings, sanitised
 /// account profiles) for moving to another computer.
 #[path = "backup/migrate.rs"]
@@ -1738,3 +1808,7 @@ mod backup_tests;
 #[cfg(test)]
 #[path = "backup_rotation_tests.rs"]
 mod backup_rotation_tests;
+
+#[cfg(test)]
+#[path = "backup/status_tests.rs"]
+mod status_tests;

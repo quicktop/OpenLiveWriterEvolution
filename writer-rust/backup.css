@@ -4,6 +4,9 @@
 .olw-backup section{display:grid;gap:8px;border-top:1px solid #e3eae8;padding-top:10px}
 .olw-backup-note{color:#557371;margin:0}
 .olw-backup-error{color:#a3261b;margin:0}
+.olw-backup-warning{margin:0;border-left:3px solid #c98a1a;background:#fff7e6;color:#5c3d00;padding:8px 10px;border-radius:4px}
+.olw-backup-missing{margin:4px 0 0;padding-left:18px;font-size:12px;max-height:160px;overflow:auto;overflow-wrap:anywhere}
+.olw-backup-partial{color:#8a5600;font-weight:600}
 .olw-backup-folder{font:12px Consolas,monospace;color:#557371;margin:0}
 .olw-backup .olw-backup-check{display:flex;align-items:center;gap:8px;background:none}
 .olw-backup .olw-backup-check input{width:auto}
@@ -48,6 +51,8 @@
  .olw-backup button.danger{color:#ff8f84;border-color:#7a3a33}
  .olw-backup h3 small,.olw-backup-note,.olw-backup-folder{color:#9fb8b5}
  .olw-backup-error{color:#ff8f84}
+ .olw-backup-warning{background:#3a2e14;border-color:#e0a83a;color:#f3dfb5}
+ .olw-backup-partial{color:#f0bd62}
  .olw-backup-items{border-color:#355250}
  .olw-backup-items li{border-color:#2a4341}
  .olw-backup-items li:hover,.olw-backup-items li:focus-visible{background:#1f3937}

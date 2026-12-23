@@ -133,6 +133,9 @@ pub struct PackagePreview {
     pub bytes: u64,
     pub size: u64,
     pub portable: Portable,
+    pub completeness: Completeness,
+    /// Content recorded as left out.
+    pub problems: Vec<String>,
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -306,6 +309,7 @@ pub fn create(root: &Path, password: Option<&str>, dest: Option<&Path>, opts: &O
     let mut skipped = Vec::new();
     let mut sources = vec![Source { entry: Entry { name: DATABASE.into(), size, sha256 }, path: db_copy }];
     sources.extend(collect(root, &mut skipped)?);
+    let problems = status::assess(&sources[0].path, &sources, skipped)?;
     let mut portable = Portable::default();
     let mut dropped = 0;
     if let Some(input) = &opts.settings {
@@ -339,6 +343,7 @@ pub fn create(root: &Path, password: Option<&str>, dest: Option<&Path>, opts: &O
         history,
         entries: sources.iter().map(|s| s.entry.clone()).collect(),
         portable: Some(portable.clone()),
+        incomplete: Some(problems.clone()),
     };
     let mut tmp = tempfile::NamedTempFile::new_in(work.path()).map_err(code)?;
     write_archive_as(MAGIC, tmp.as_file_mut(), password, &manifest, &sources)?;
@@ -347,10 +352,15 @@ pub fn create(root: &Path, password: Option<&str>, dest: Option<&Path>, opts: &O
         return Err("integrity");
     }
     let suffix = Uuid::new_v4().simple().to_string();
-    let name = format!("writer-migration-{}-{}.{EXTENSION}", stamp(manifest.created), &suffix[..6]);
+    let name = format!(
+        "writer-migration-{}-{}-{}.{EXTENSION}",
+        stamp(manifest.created),
+        Completeness::tag(&problems),
+        &suffix[..6]
+    );
     let path = target.join(&name);
     tmp.persist_noclobber(&path).map_err(|e| code(e.error))?;
-    Ok(Created { info: package_info(&path)?, portable, dropped })
+    Ok(Created { info: Info { problems, ..package_info(&path)? }, portable, dropped })
 }
 
 // ---- reading -------------------------------------------------------------------------------
@@ -391,6 +401,8 @@ fn package_info(path: &Path) -> Result<Info> {
     let name = path.file_name().and_then(|n| n.to_str()).ok_or("path")?.to_owned();
     Ok(Info {
         scheduled: false,
+        completeness: Completeness::of_name(&name),
+        problems: Vec::new(),
         encrypted: header_as(MAGIC, path)?,
         size: m.len(),
         modified: m
@@ -430,6 +442,8 @@ pub fn preview(path: &Path, password: Option<&str>) -> Result<PackagePreview> {
         tally(&mut check, &e.name);
     }
     Ok(PackagePreview {
+        completeness: Completeness::of(&m),
+        problems: m.incomplete.unwrap_or_default(),
         encrypted,
         created: m.created,
         app: m.app,

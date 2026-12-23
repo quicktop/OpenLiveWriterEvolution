@@ -119,19 +119,62 @@ export function errorText(t,e){
  return m?t(m[0],m[1]):t(`發生錯誤：${code||'未知'}`,`Error: ${code||'unknown'}`)
 }
 
+/** A failed backup: the reason, and that nothing existing was changed. */
+export function failureText(t,e){
+ return t('備份失敗，沒有建立新的備份；現有備份未變動。原因：','Backup failed; no new backup was created and existing backups are unchanged. Reason: ')+errorText(t,e)
+}
+
+/** Label for a completeness verdict; anything unrecorded is never called complete. */
+export function completenessText(t,c){
+ if(c==='complete')return t('完整','complete')
+ if(c==='partial')return t('部分（有內容未備份）','partial (some content missing)')
+ return t('未記錄是否完整','completeness not recorded')
+}
+
+/** Message for a new archive: {ok} when complete, {warn} when something was left out. */
+export function createdMessage(t,info,migration){
+ if(info.completeness==='partial')return {warn:migration
+  ?t(`只建立了部分移轉檔：${info.name}。以下內容沒有包含在內，請修復後重新建立。`,`Only a partial migration file was created: ${info.name}. The content below is not in it; fix it and create the file again.`)
+  :t(`只建立了部分備份：${info.name}。以下內容沒有備份到；它不會取代先前的完整備份。`,`Only a partial backup was created: ${info.name}. The content below was not backed up; it does not replace earlier complete backups.`),problems:info.problems||[]}
+ return {ok:migration?t(`已建立並驗證移轉檔：${info.name}`,`Migration file created and verified: ${info.name}`)
+  :t(`已建立並驗證完整備份：${info.name}`,`Complete backup created and verified: ${info.name}`)}
+}
+
+/** Warning when the last scheduled run failed or left something out ('' when neither). */
+export function scheduleWarning(t,view){
+ const f=view?.failed
+ if(f)return t(`最近一次自動備份失敗（${formatTime(f.at)}），現有備份未變動；下次啟動 Writer 時會再試。原因：`,`The last scheduled backup failed (${formatTime(f.at)}); existing backups are unchanged and Writer tries again at the next start. Reason: `)+errorText(t,f.code)
+ const last=summarize(view?.backups).items.find(b=>b.scheduled)
+ return last?.completeness==='partial'?t('最近一次自動備份只有部分內容。請選取它並按「預覽內容」查看缺少的項目；它不會取代先前的完整備份。','The latest scheduled backup is only partial. Select it and choose "Preview contents" to see what is missing; it does not replace earlier complete backups.'):''
+}
+
+/** Whether deleting retired backups could remove the only complete one. */
+export function purgeRisk(view){
+ return !!view?.retired?.length&&!(view.backups||[]).some(b=>b.completeness==='complete')
+}
+
 /** One line describing a Check result from Rust. */
 export function checkSummary(t,c){
  if(!c)return ''
  const counts=t(`${c.drafts} 篇文章、${c.history} 個歷史版本、${c.attachments} 個附件、${c.remotes} 個發佈狀態`,
   `${c.drafts} articles, ${c.history} history versions, ${c.attachments} attachments, ${c.remotes} publish states`)
   +(c.settings?t(`、${c.settings} 個設定檔`,`, ${c.settings} settings files`):'')
+ if(c.ok&&c.completeness==='partial')return t('檔案驗證通過，但這是部分備份，有內容未包含：','The file is intact, but this is a partial backup with content missing: ')+counts
  return (c.ok?t('檢查通過：','Check passed: '):t('發現問題：','Problems found: '))+counts
+  +(c.ok&&c.completeness==='unknown'?t('。此檔由舊版建立，未記錄建立時是否略過附件。','. Made by an older version that did not record skipped attachments.'):'')
 }
 
 /** Localised list for Check.problems. */
 export function problemText(t,p){
  const s=String(p)
- if(s.startsWith('attachment-mismatch:'))return t(`附件內容與檔名不符（已略過，未修改）：${s.slice(20)}`,`Attachment content does not match its name (skipped, unchanged): ${s.slice(20)}`)
+ if(s.startsWith('attachment-mismatch:'))return t(`附件已損毀，內容與檔名不符（已略過，未修改）：${s.slice(20)}`,`Damaged attachment, content does not match its name (skipped, unchanged): ${s.slice(20)}`)
+ const name=s.slice(s.indexOf(':')+1)
+ if(s.startsWith('attachment-missing:'))return t(`文章引用的附件不存在（備份不會包含）：${name}`,`An attachment used by an article does not exist (not in backups): ${name}`)
+ if(s.startsWith('attachment-unreadable:'))return t(`附件無法讀取，可能被其他程式鎖定或沒有權限（備份不會包含）：${name}`,`Attachment could not be read; it may be locked or access may be denied (not in backups): ${name}`)
+ if(s.startsWith('attachment-too-large:'))return t(`附件超過 12 MB 上限（備份不會包含）：${name}`,`Attachment is over the 12 MB limit (not in backups): ${name}`)
+ if(s.startsWith('attachment-unsafe:'))return t(`附件是連結或特殊檔案，未跟隨讀取（備份不會包含）：${name}`,`Attachment is a link or special file and was not followed (not in backups): ${name}`)
+ if(s.startsWith('state-unsafe:'))return t(`發佈狀態或設定檔是連結或特殊檔案（備份不會包含）：${name}`,`A publish state or settings file is a link or special file (not in backups): ${name}`)
+ if(s.startsWith('skipped-more:'))return t(`另有 ${name} 個項目未包含。`,`${name} more items are not included.`)
  if(s==='count-mismatch')return t('文章數量與備份記錄不符。','Article counts differ from the backup record.')
  if(s==='integrity')return t('資料庫完整性檢查未通過。','The database integrity check failed.')
  if(s.startsWith('missing-blob:'))return t(`文章引用的圖片資料遺失（無法自動修復）：${s.slice(13,25)}…`,`A picture used by an article is missing (cannot be repaired automatically): ${s.slice(13,25)}…`)
@@ -155,6 +198,7 @@ export function previewSummary(t,p){
  if(!p)return ''
  return t(`建立於 ${formatTime(p.created)}：${p.drafts} 篇文章、${p.history} 個歷史版本、${p.attachments} 個附件、${p.remotes} 個發佈狀態、${p.settings||0} 個設定檔；還原需 ${formatBytes(p.bytes)}`,
   `Created ${formatTime(p.created)}: ${p.drafts} articles, ${p.history} history versions, ${p.attachments} attachments, ${p.remotes} publish states, ${p.settings||0} settings files; restoring needs ${formatBytes(p.bytes)}`)
+  +(p.completeness?t('；完整性：','; completeness: ')+completenessText(t,p.completeness):'')
 }
 
 /** '' when `bytes` (plus a 16 MB margin) fits in `free`; 'space' otherwise; unknown free space never blocks. */
