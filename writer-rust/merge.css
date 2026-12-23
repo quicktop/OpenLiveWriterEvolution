@@ -15,3 +15,6 @@
 @media (max-width: 700px) {
  .merge-columns, .merge-sides { grid-template-columns: 1fr; }
 }
+.merge-hunk [role="note"] { margin: .25rem 0; font-size: .85em; }
+.merge-confirm { display: flex; align-items: baseline; gap: .4rem; margin-block: .75rem; }
+.merge-leave { margin-block: .75rem; }

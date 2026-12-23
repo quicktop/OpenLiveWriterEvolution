@@ -265,6 +265,9 @@ test('merge saves the reviewed revision and opens the full returned draft',async
  await click(button(box,'Load remote version'))
  assert.deepEqual([...box.querySelectorAll('textarea')].map(el=>el.value),['<p>Local</p>','<p>Remote</p>'])
  await click(button(box,'Use remote title'))
+ // Keeping the local text over a different site version has to be confirmed.
+ assert.equal(button(box,'Save merged draft').disabled,true)
+ await click(box.querySelector('.merge-confirm input'))
  await click(button(box,'Save merged draft'))
  assert.deepEqual(calls,[
   ['merge_remote',{...connection,id:'local',revision:4,edit:null}],

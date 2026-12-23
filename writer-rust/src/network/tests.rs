@@ -812,6 +812,62 @@ fn merge_requires_the_reviewed_version_and_only_saves_locally() {
 }
 
 #[test]
+fn merge_refuses_a_draft_saved_after_the_dialog_opened() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let srv = TcpListener::bind("127.0.0.1:0").unwrap();
+    let j = job(root, &srv);
+    let c = resolve(root, None, j.settings).unwrap();
+    let id = j.id;
+    let linked = State { site: validate(&c).unwrap().to_string(), post: 42, version: "old baseline".into(), ..Default::default() };
+    write_state(&root.join(format!("{id}.remote")), &linked).unwrap();
+    // Exactly one request: a stale save must stop before contacting the site.
+    let t = thread::spawn(move || {
+        let (s, r, _) = request(&srv);
+        assert!(r.starts_with("GET /wp-json/wp/v2/posts/42?"));
+        respond(s, post());
+    });
+    let view = merge_with(root, &c, &id, j.revision, None).unwrap();
+    t.join().unwrap();
+    let mut newer = store::load(root, &id).unwrap();
+    newer.html = "<p>Typed in another window</p>".into();
+    store::save(root, newer).unwrap();
+    let edit = MergeEdit { expect: view["expect"].as_str().unwrap().into(), title: "Merged".into(), html: "<p>Merged</p>".into() };
+    assert_eq!(merge_with(root, &c, &id, j.revision, Some(edit)).unwrap_err(), "stale");
+    assert_eq!(store::load(root, &id).unwrap().html, "<p>Typed in another window</p>");
+    assert_eq!(state(root, &id).unwrap().version, "old baseline");
+}
+
+#[test]
+fn merge_view_names_the_uploaded_url_of_local_pictures() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let srv = TcpListener::bind("127.0.0.1:0").unwrap();
+    let j = job(root, &srv);
+    let c = resolve(root, None, j.settings).unwrap();
+    let site = validate(&c).unwrap();
+    let src = crate::attachments::write(root, &j.parts[1]).unwrap();
+    let missing = format!("attachments/{}.png", "0".repeat(64));
+    let mut draft = store::load(root, &j.id).unwrap();
+    draft.html = format!("<p>attachments/ 圖</p><img src=\"{src}\"><img src=\"{missing}\">attachments/");
+    let draft = store::save(root, draft).unwrap();
+    let (_, _, bytes) = part_image(root, &src).unwrap();
+    let linked = State {
+        site: site.to_string(), post: 42,
+        images: HashMap::from([(sync::image_key(&site, &c, &bytes), "https://cdn.example/a.png".into())]),
+        ..Default::default()
+    };
+    write_state(&root.join(format!("{}.remote", j.id)), &linked).unwrap();
+    let t = thread::spawn(move || {
+        let (s, _, _) = request(&srv);
+        respond(s, post());
+    });
+    let view = merge_with(root, &c, &j.id, draft.revision, None).unwrap();
+    assert_eq!(view["images"], json!({ src: "https://cdn.example/a.png" }));
+    t.join().unwrap();
+}
+
+#[test]
 fn featured_crop_is_not_appended_to_article() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();

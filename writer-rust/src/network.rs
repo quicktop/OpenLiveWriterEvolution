@@ -470,6 +470,22 @@ pub struct MergeEdit {
     html: String,
 }
 
+/// `{attachment path: uploaded URL}` for the draft's pictures, so the comparison does
+/// not report a published picture as a conflict. The file name is its content hash.
+fn uploaded_attachments(html: &str, site: &Url, c: &Settings, s: &State) -> serde_json::Map<String, Value> {
+    let mut out = serde_json::Map::new();
+    for (at, prefix) in html.match_indices("attachments/") {
+        let rest = &html.as_bytes()[at + prefix.len()..];
+        let Some(hash) = rest.get(..64).filter(|h| h.iter().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))) else { continue };
+        let Some(ext) = [".png", ".jpg", ".webp", ".gif", ".avif"].iter().find(|e| rest[64..].starts_with(e.as_bytes())) else { continue };
+        let hash = String::from_utf8_lossy(hash);
+        if let Some(url) = s.images.get(&sync::image_key_of(site, c, &hash)) {
+            out.insert(format!("{prefix}{hash}{ext}"), json!(url));
+        }
+    }
+    out
+}
+
 fn merge_with(root: &Path, c: &Settings, id: &str, revision: u64, edit: Option<MergeEdit>) -> Result<Value> {
     if !uuid::Uuid::parse_str(id).is_ok_and(|u| u.to_string() == id) {
         return Err("disk");
@@ -503,7 +519,8 @@ fn merge_with(root: &Path, c: &Settings, id: &str, revision: u64, edit: Option<M
     }
     let token = version(&item)?;
     let Some(edit) = edit else {
-        return Ok(json!({"expect":token,"title":item["title"]["raw"],"html":item["content"]["raw"]}));
+        return Ok(json!({"expect":token,"title":item["title"]["raw"],"html":item["content"]["raw"],
+            "images":uploaded_attachments(&draft.html, &site, c, &s)}));
     };
     if token != edit.expect {
         return Err("conflict");

@@ -616,6 +616,10 @@ pub(crate) fn import_linked(root: &Path, site: &Url, kind: &str, base: &str, ite
 
 /// Same key as `network::publish` uses for uploaded images.
 pub(super) fn image_key(site: &Url, c: &Settings, bytes: &[u8]) -> String {
+    image_key_of(site, c, &digest(bytes))
+}
+/// [`image_key`] from the SHA-256 of the image bytes.
+pub(super) fn image_key_of(site: &Url, c: &Settings, hash: &str) -> String {
     digest(
         json!([
             site.as_str(),
@@ -625,7 +629,7 @@ pub(super) fn image_key(site: &Url, c: &Settings, bytes: &[u8]) -> String {
             c.login,
             c.folder,
             c.public,
-            digest(bytes)
+            hash
         ])
         .to_string()
         .as_bytes(),
