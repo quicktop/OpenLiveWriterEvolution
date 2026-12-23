@@ -2,7 +2,7 @@ import {parseFragment, serialize} from 'parse5'
 import Turndown from 'turndown'
 import {htmlToMarkdown} from './source-tools.js'
 
-const attachment = /^\s*(?:\.?\/)?(attachments\/[a-f0-9]{64}\.(?:png|jpg|webp|gif|avif))\s*$/
+const attachment = /^\s*(?:\.?\/)?(attachments\/[a-f0-9]{64}\.(?:png|jpg|webp|gif|avif))([?#]\S*)?\s*$/
 const raster = /^data:image\/(?:png|jpeg|webp|gif|avif);base64,[a-z0-9+/]+=*$/i
 export const PRINT_TAGS = ['h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'p', 'div', 'span',
  'br', 'hr', 'b', 'i', 'strong', 'em', 's', 'u', 'mark', 'small', 'sup', 'sub',
@@ -51,8 +51,9 @@ export async function prepareArticle(html, readAttachment, print = false) {
  let bytes = 0
  // Returns the relative (or, when printing, embedded) form of a local attachment URL.
  async function local(value, label) {
-  const path = attachment.exec(value)?.[1]
-  if (!path) return value
+  const match = attachment.exec(value)
+  if (!match) return value
+  const [, path, suffix = ''] = match
   if (!files.has(path) && !missing.has(path)) {
    let data
    try { data = await readAttachment(path) } catch {}
@@ -64,7 +65,7 @@ export async function prepareArticle(html, readAttachment, print = false) {
    if (bytes > 96 * 1024 * 1024) throw Error('size')
    files.set(path, data)
   }
-  return print ? files.get(path) ?? path : path
+  return print ? files.get(path) ?? path : path + suffix
  }
  // An image that only has a responsive list would vanish from Markdown and print output.
  function fallbackSource(node) {
@@ -75,9 +76,11 @@ export async function prepareArticle(html, readAttachment, print = false) {
   const best = srcsetCandidates(get('srcset')?.value || get('data-srcset')?.value || '')
    .filter(({url}) => !print || attachment.test(url) || raster.test(url))
    .sort((a, b) => b.size - a.size)[0]
-  if (!best) return
-  if (src) src.value = best.url
-  else node.attrs.push({name:'src', value:best.url})
+  const lazy = get('data-src')?.value
+  const fallback = best?.url || (attachment.test(lazy) && lazy)
+  if (!fallback) return
+  if (src) src.value = fallback
+  else node.attrs.push({name:'src', value:fallback})
  }
  async function walk(node) {
   if (node.tagName === 'img') fallbackSource(node)

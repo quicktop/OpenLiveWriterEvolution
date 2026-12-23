@@ -26,6 +26,18 @@ test('export resolves deduplicated local images and keeps relative links in the 
 
 const other = `attachments/${'e'.repeat(64)}.jpg`
 
+test('local lazy images keep URL suffixes without reading the same attachment twice', async () => {
+ const source = `<a href="/${path}#original"><img data-src="./${path}?v=2"></a>`
+ const reads = []
+ const {html} = await prepareArticle(source, key => { reads.push(key); return png })
+ assert.deepEqual(reads, [path])
+ assert.equal(html, `<a href="${path}#original"><img data-src="${path}?v=2" src="${path}?v=2"></a>`)
+ const print = await prepareArticle(source, () => png, true)
+ assert.ok(print.html.includes(`src="${png}"`))
+ const remote = await prepareArticle('<img data-src="https://example.org/photo.png">', () => png)
+ assert.equal(remote.html, '<img data-src="https://example.org/photo.png">')
+})
+
 test('export packages every responsive and poster attachment with relative paths', async () => {
  const read = []
  const {html, files} = await prepareArticle(
