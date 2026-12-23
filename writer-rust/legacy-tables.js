@@ -1,6 +1,7 @@
 import {Extension,getSchema,generateJSON,getHTMLFromFragment} from '@tiptap/core'
 import {Plugin} from '@tiptap/pm/state'
-import {TableMap,isInTable,selectedRect,tableNodeTypes} from '@tiptap/pm/tables'
+import {Decoration,DecorationSet} from '@tiptap/pm/view'
+import {CellSelection,TableMap,isInTable,mergeCells,selectedRect,splitCell,tableNodeTypes} from '@tiptap/pm/tables'
 import {parseFragment} from 'parse5'
 
 // Legacy table adapter for fidelity.js.
@@ -10,8 +11,14 @@ import {parseFragment} from 'parse5'
 // caption, colgroup, thead/tbody/tfoot, every untouched attribute, inline style, whitespace and
 // cell byte stays as it was; only edited cells, changed styles/alignment/spans and structural
 // changes (rows/columns added, removed, merged, split, header toggled) are rewritten.
-// Tables that cannot be edited without loss (nested tables, comments, unknown cell markup,
-// ragged grids, rowspans crossing sections, unclosed markup ...) return null: keep them raw.
+// Tables that cannot be edited without loss (comments, unknown cell markup, ragged grids, rowspans
+// crossing sections, unclosed markup ...) return null: keep them raw. explainTable() tells why.
+//
+// Nested tables: a table that is a direct child of a cell gets a model of its own (its source is its
+// slice of the outer source) and is restored through it, so its attributes, sections and whitespace
+// survive like those of the outer table. The text around it is compared and rewritten per piece.
+// Every inner table must itself be regular, and an outer table with inner ones is accepted only when
+// a render of the untouched editor content restores the source byte for byte.
 //
 // Hidden identities: rows and cells carry data-olw-legacy ids so restore() can match edited rows
 // and cells to the source after rows/columns are inserted or deleted. Add legacyTableExtensions to
@@ -57,11 +64,11 @@ function destination(tags,a,b,anchor){
  return b!=null?b-1:0
 }
 
+// Outer tables before the tables in their cells.
 const eachLegacyTable=(doc,fn)=>doc.descendants((node,pos)=>{
  if(node.type.spec.tableRole==='table'){
   const m=TABLE_ID.exec(node.attrs.olwLegacy||'')
   if(m)fn(node,pos,m[1],m[2])
-  return false
  }
  return !node.isTextblock
 })
@@ -124,18 +131,143 @@ function crossesSections(doc){
  return crosses
 }
 
-/** Keeps the hidden row/cell identities on Table, TableRow, TableCell and TableHeader, and the section of new rows. */
+/** True when the selected cells lie in more than one thead/tbody/tfoot, so they cannot be merged. */
+export function mergeCrossesSections(state){
+ if(!(state.selection instanceof CellSelection))return false
+ const {table,top,bottom}=selectedRect(state)
+ const prefix=TABLE_ID.exec(table.attrs.olwLegacy||'')?.[1]
+ if(!prefix)return false
+ const slots=new Set()
+ for(let i=top;i<bottom;i++){
+  const slot=slotOf(table.child(i).attrs.olwLegacy,prefix)
+  if(slot!=null)slots.add(slot)
+ }
+ return slots.size>1
+}
+
+// filterTransaction only drops the finished merge; can() never dispatches, so every button, menu item
+// and dry run asks the command itself. Runs after the Table extension (priority 100) to replace its commands.
+const TableMerge=Extension.create({
+ name:'olwTableMerge',
+ priority:50,
+ addCommands:()=>({
+  mergeCells:()=>({state,dispatch})=>!mergeCrossesSections(state)&&mergeCells(state,dispatch),
+  mergeOrSplit:()=>({state,dispatch})=>!mergeCrossesSections(state)&&(mergeCells(state,dispatch)||splitCell(state,dispatch))
+ })
+})
+
+// ---- messages in the editor ----------------------------------------------------------------------
+function tr(zh,en){
+ let lang='zh'
+ try{lang=globalThis.localStorage?.getItem('lang')||lang}catch{}
+ return lang.startsWith('zh')?zh:en
+}
+const REASONS={
+ wrapper:['表格外層還有其他內容','there is other content around the table'],
+ comment:['表格內有 HTML 註解','the table contains an HTML comment'],
+ unclosed:['有未關閉的標籤','a tag is not closed'],
+ structure:['表格結構不完整或夾雜其他元素','the table structure is incomplete or mixed with other elements'],
+ span:['colspan 或 rowspan 的值無效','a colspan or rowspan value is invalid'],
+ section:['rowspan 超出所在的表頭、內文或表尾','a rowspan leaves its header, body or footer'],
+ grid:['各列欄數不一致','the rows do not have the same number of columns'],
+ markup:['儲存格內有編輯器無法完整保留的標記','a cell contains markup the editor cannot keep exactly'],
+ nesting:['內層表格不是直接放在儲存格內','an inner table is not placed directly in a cell'],
+ depth:['巢狀層數過多','the tables are nested too deeply'],
+ roundtrip:['無法逐位元組還原原始碼','the source cannot be restored byte for byte']
+}
+export function tableReasonText(reason,t=tr){
+ if(!reason)return ''
+ const [zh,en]=REASONS[reason.code]||REASONS.structure
+ return t(`無法直接編輯此表格：${reason.inner?'內層表格的問題：':''}${zh}。原始碼已保留；雙擊，或選取後按 Shift+F10，可編輯 HTML。`,
+  `This table cannot be edited directly: ${reason.inner?'inner table: ':''}${en}. Its source is kept; double-click it, or select it and press Shift+F10, to edit the HTML.`)
+}
+
+// Says on a protected table block why it is protected.
+function protectedTables(extensions){
+ const reasons=new WeakMap()
+ const decorate=doc=>{
+  const found=[]
+  doc.descendants((node,pos)=>{
+   if(node.type.name==='olwRaw'){
+    if(!reasons.has(node))reasons.set(node,/<table[\s>]/i.test(node.attrs.source)?explainTable(node.attrs.source,{extensions}):null)
+    const text=tableReasonText(reasons.get(node))
+    if(text)found.push(Decoration.node(pos,pos+node.nodeSize,{title:text,'data-olw-table-reason':text}))
+   }
+   return !node.isTextblock&&node.type.spec.tableRole!=='table'
+  })
+  return found.length?DecorationSet.create(doc,found):DecorationSet.empty
+ }
+ return new Plugin({
+  state:{init:(_,state)=>decorate(state.doc),apply:(tr,set)=>tr.docChanged?decorate(tr.doc):set},
+  props:{decorations(state){return this.getState(state)}}
+ })
+}
+
+// Says why "merge cells" is unavailable while the selected cells span sections.
+function mergeHint(){
+ return new Plugin({view(view){
+  const doc=view.dom.ownerDocument,win=doc.defaultView
+  const box=doc.createElement('div')
+  box.className='olw-table-hint'
+  box.setAttribute('role','status')
+  doc.body.append(box)
+  const place=()=>{
+   const show=view.editable&&mergeCrossesSections(view.state)
+   const text=show?tr('選取範圍跨越表頭、內文或表尾，無法合併。請只選取同一區段的儲存格。','The selection spans the header, body or footer, so the cells cannot be merged. Select cells in one section.'):''
+   if(box.textContent!==text)box.textContent=text
+   box.classList.toggle('is-visible',show)
+   if(!show)return
+   const cell=view.nodeDOM(view.state.selection.$headCell.pos)?.getBoundingClientRect?.()
+   if(!cell)return
+   const gap=8,below=cell.bottom+gap
+   const top=below+box.offsetHeight+gap<=win.innerHeight?below:cell.top-gap-box.offsetHeight
+   box.style.left=Math.max(gap,Math.min(cell.left,win.innerWidth-box.offsetWidth-gap))+'px'
+   box.style.top=Math.max(gap,Math.min(top,win.innerHeight-box.offsetHeight-gap))+'px'
+  }
+  win.addEventListener('scroll',place,true)
+  win.addEventListener('resize',place)
+  place()
+  return {update:place,destroy(){
+   win.removeEventListener('scroll',place,true)
+   win.removeEventListener('resize',place)
+   box.remove()
+  }}
+ }})
+}
+
+/** Position of the outermost table around (or at) pos. */
+function outerTable(doc,pos){
+ const $pos=doc.resolve(pos)
+ for(let d=1;d<=$pos.depth;d++)if($pos.node(d).type.spec.tableRole==='table')return $pos.before(d)
+ return pos
+}
+
+/**
+ * Keeps the hidden row/cell identities on Table, TableRow, TableCell and TableHeader and the section of
+ * new rows, refuses merges across sections, and explains both refused merges and protected tables.
+ */
 export const legacyTableExtensions=[Extension.create({
  name:'olwLegacyTable',
- addProseMirrorPlugins:()=>[new Plugin({
-  filterTransaction:tr=>!tr.docChanged||!crossesSections(tr.doc),
-  appendTransaction:(trs,oldState,state)=>trs.some(tr=>tr.docChanged)?stampRows(oldState,state):null
- })],
+ // "Edit HTML" on an inner table opens the outer one: only top-level blocks have their exact source, and
+ // an edit that is no longer regular can only be protected there. Registered before the host's listener,
+ // which gets the same payload object.
+ onBeforeCreate(){
+  this.editor.on('olwEditHtml',target=>{
+   const {doc}=this.editor.state
+   if(Number.isInteger(target?.pos)&&target.pos>=0&&target.pos<doc.content.size)target.pos=outerTable(doc,target.pos)
+  })
+ },
+ addProseMirrorPlugins(){
+  return [new Plugin({
+   filterTransaction:tr=>!tr.docChanged||!crossesSections(tr.doc),
+   appendTransaction:(trs,oldState,state)=>trs.some(tr=>tr.docChanged)?stampRows(oldState,state):null
+  }),mergeHint(),protectedTables(this.editor.options.extensions)]
+ },
  addGlobalAttributes:()=>[{
   types:['table','tableRow','tableCell','tableHeader'],
   attributes:{olwLegacy:{default:null,parseHTML:e=>e.getAttribute(ATTR),renderHTML:a=>a.olwLegacy?{[ATTR]:a.olwLegacy}:{}}}
  }]
-})]
+}),TableMerge]
 
 /** Removes data-olw-legacy attributes (only inside tags). */
 export const stripLegacyMarkers=html=>String(html??'').replace(/<[a-z][^<>]*>/gi,tag=>tag.replace(/\s+data-olw-legacy\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi,''))
@@ -261,20 +393,20 @@ const CELL_BLOCKS={p:PRES,h1:PRES,h2:PRES,h3:PRES,h4:PRES,h5:PRES,h6:PRES,ul:PRE
 const CELL_INLINE={strong:[],b:[],em:[],i:[],u:[],s:[],strike:[],del:[],code:[],br:[],sub:[],sup:[],a:['href','title','target','rel'],span:['style']}
 const SPAN_PROPS=new Set(['color','font-family','font-size','line-height'])
 
-// Markup checks that hold for every editor configuration.
-function structureOk(cell){
- const walk=nodes=>{
+// Markup checks that hold for every editor configuration; tables in the cell are checked on their own.
+function checkStructure(cell){
+ const walk=(nodes,top)=>{
   for(const n of nodes){
    if(n.nodeName==='#text')continue
-   if(!n.tagName)return false // comments, doctype
+   if(!n.tagName)refuse('comment') // or doctype
    const l=loc(n)
-   if(!l||!l.startTag||(!VOID.has(n.tagName)&&!l.endTag))return false // implied or unclosed markup
-   if(['table','tr','td','th','thead','tbody','tfoot','caption','colgroup','col','template','script','style','svg','math','iframe','object','embed','form','input','textarea','select','button'].includes(n.tagName))return false
-   if(!walk(kids(n)))return false
+   if(!l||(!VOID.has(n.tagName)&&!l.endTag))refuse('unclosed') // implied or unclosed markup
+   if(n.tagName==='table'){if(top)continue;refuse('nesting')}
+   if(['tr','td','th','thead','tbody','tfoot','caption','colgroup','col','template','script','style','svg','math','iframe','object','embed','form','input','textarea','select','button'].includes(n.tagName))refuse('markup')
+   walk(kids(n),false)
   }
-  return true
  }
- return walk(kids(cell))
+ walk(kids(cell),true)
 }
 // Conservative whitelist used when no editor extensions are given.
 function whitelistOk(cell){
@@ -308,65 +440,96 @@ function exactOk(html,extensions){
  return canonCell(getHTMLFromFragment(doc.content,schema))===canonCell(html)
 }
 
-// ---- prepare ------------------------------------------------------------------------------------
-function analyse(source,extensions){
- if(typeof source!=='string'||!/<table[\s>]/i.test(source))return null
- const top=parseFragment(source,{sourceCodeLocationInfo:true}).childNodes
- const els=top.filter(n=>!isWs(n))
- if(els.length!==1||!els[0].tagName||!loc(els[0]))return null
- let tables=0
- const count=nodes=>{for(const n of nodes){if(n.tagName==='table')tables++;if(n.tagName)count(kids(n))}}
- count(els)
- if(tables!==1)return null
+// Splits HTML at its top-level tables: parts has one entry more than tables.
+function pieces(html){
+ const parts=[],tables=[]
+ let at=0
+ for(const n of parseFragment(html||'',{sourceCodeLocationInfo:true}).childNodes){
+  if(n.tagName!=='table'||!loc(n))continue
+  const {startOffset,endOffset}=loc(n)
+  parts.push(html.slice(at,startOffset))
+  tables.push({html:html.slice(startOffset,endOffset),id:attrOf(n,ATTR)})
+  at=endOffset
+ }
+ parts.push((html||'').slice(at))
+ return {parts,tables}
+}
+// Unlike in a cell, no content and an empty paragraph next to a table are different things.
+const canonPart=html=>canonNodes(parseFragment(html).childNodes,false).length?canonCell(html):''
+const isInlineHtml=html=>!parseFragment(html).childNodes.some(n=>n.tagName&&BLOCK.has(n.tagName))
 
- let el=els[0],depth=0
+// ---- prepare ------------------------------------------------------------------------------------
+const MAX_DEPTH=8
+class Unsupported extends Error{constructor(code,inner=false){super(code);this.code=code;this.inner=inner}}
+const refuse=code=>{throw new Unsupported(code)}
+const countTables=nodes=>nodes.reduce((sum,n)=>sum+(n.tagName==='table')+(n.tagName?countTables(kids(n)):0),0)
+
+// Throws Unsupported when the table cannot be edited without loss.
+function analyse(source,extensions,depth=0){
+ if(typeof source!=='string'||!/<table[\s>]/i.test(source))refuse('structure')
+ if(depth>=MAX_DEPTH)refuse('depth')
+ const els=parseFragment(source,{sourceCodeLocationInfo:true}).childNodes.filter(n=>!isWs(n))
+ if(els.length!==1||!els[0].tagName||!loc(els[0]))refuse('wrapper')
+
+ let el=els[0],wrappers=0
  while(el.tagName==='figure'||el.tagName==='div'){
-  if(++depth>3||!loc(el).endTag)return null
+  if(++wrappers>3)refuse('wrapper')
+  if(!loc(el).endTag)refuse('unclosed')
   const inner=kids(el).filter(n=>!isWs(n))
   const main=inner.filter(n=>n.tagName!=='figcaption')
-  if(main.length!==1||!main[0].tagName||!loc(main[0]))return null
-  if(inner.some(n=>!n.tagName||(n.tagName==='figcaption'&&(el.tagName!=='figure'||!loc(n)?.endTag))))return null
+  if(main.length!==1||!main[0].tagName||!loc(main[0]))refuse('wrapper')
+  if(inner.some(n=>n.tagName==='figcaption'&&(el.tagName!=='figure'||!loc(n)?.endTag)))refuse('wrapper')
   el=main[0]
  }
- if(el.tagName!=='table'||!loc(el).endTag)return null
+ if(el.tagName!=='table')refuse('wrapper')
+ if(!loc(el).endTag)refuse('unclosed')
 
+ const stray=n=>refuse(n.nodeName==='#comment'?'comment':'structure')
  const sections=[],rows=[],cells=[]
+ let nested=0
  for(const n of kids(el)){
   if(isWs(n))continue
-  if(!n.tagName)return null // stray text or comments
-  if(n.tagName==='caption'){if(!loc(n)?.endTag)return null;continue}
+  if(!n.tagName)stray(n)
+  if(n.tagName==='caption'){if(!loc(n)?.endTag)refuse('unclosed');continue}
   if(n.tagName==='colgroup'){
    // a bare <col> (Excel) gets an implied colgroup without source location
-   if(kids(n).some(c=>!isWs(c)&&(c.tagName!=='col'||!loc(c))))return null
-   if(!loc(n)&&!kids(n).some(c=>c.tagName==='col'))return null
+   for(const c of kids(n))if(!isWs(c)&&(c.tagName!=='col'||!loc(c)))stray(c)
+   if(!loc(n)&&!kids(n).some(c=>c.tagName==='col'))refuse('structure')
    continue
   }
-  if(!SECTION.has(n.tagName))return null
+  if(!SECTION.has(n.tagName))stray(n)
   const implied=!loc(n)
   const sec={node:n,implied,rows:[],index:sections.length,tag:n.tagName}
   for(const r of kids(n)){
    if(isWs(r))continue
-   if(r.tagName!=='tr'||!loc(r)?.startTag)return null
+   if(r.tagName!=='tr'||!loc(r)?.startTag)stray(r)
    const row={id:null,node:r,section:sec,cells:[],style:attrOf(r,'style')??null}
    for(const c of kids(r)){
     if(isWs(c))continue
-    if((c.tagName!=='td'&&c.tagName!=='th')||!loc(c)?.startTag)return null
+    if((c.tagName!=='td'&&c.tagName!=='th')||!loc(c)?.startTag)stray(c)
     const colspan=span(attrOf(c,'colspan')),rowspan=span(attrOf(c,'rowspan'))
-    if(colspan==null||rowspan==null)return null
-    if(!structureOk(c))return null
-    const [s,e]=innerRange(c),inner=source.slice(s,e)
-    if(extensions?!exactOk(inner,extensions):!whitelistOk(c))return null
+    if(colspan==null||rowspan==null)refuse('span')
+    checkStructure(c)
+    const [s,e]=innerRange(c),inner=source.slice(s,e),{parts,tables}=pieces(inner)
+    // without the editor's schema nothing proves that a table survives inside a cell
+    if(tables.length&&!extensions)refuse('nesting')
+    if(extensions?!exactOk(parts.join('<hr>'),extensions):!whitelistOk(c))refuse('markup')
     const cell={id:null,node:c,tag:c.tagName,colspan,rowspan,style:attrOf(c,'style')??null,align:attrOf(c,'align')??null,
-     inner:[s,e],canon:canonCell(inner),inline:!kids(c).some(k=>k.tagName&&BLOCK.has(k.tagName)),row}
+     inner:[s,e],parts,tables:tables.map(t=>{
+      try{return analyse(t.html,extensions,depth+1)}
+      catch(err){throw err instanceof Unsupported?new Unsupported(err.code,true):err}
+     }),canon:canonCell(inner),inline:!kids(c).some(k=>k.tagName&&BLOCK.has(k.tagName)),row}
+    nested+=cell.tables.reduce((sum,t)=>sum+1+t.nested,0)
     row.cells.push(cell);cells.push(cell)
    }
-   if(!row.cells.length)return null
+   if(!row.cells.length)refuse('grid')
    sec.rows.push(row);rows.push(row)
   }
-  if(implied&&!sec.rows.length)return null
+  if(implied&&!sec.rows.length)refuse('structure')
   sections.push(sec)
  }
- if(!rows.length)return null
+ if(!rows.length)refuse('structure')
+ if(countTables(els)!==1+nested)refuse('nesting') // e.g. in a caption
 
  // the grid must be rectangular and no rowspan may leave its section (Tiptap has one grid)
  let width=null
@@ -377,24 +540,57 @@ function analyse(source,extensions){
    let col=0
    for(const c of row.cells){
     while(filled[r]?.[col])col++
-    if(r+c.rowspan>sec.rows.length){width=-1;return}
+    if(r+c.rowspan>sec.rows.length)refuse('section')
     for(let dr=0;dr<c.rowspan;dr++)for(let dc=0;dc<c.colspan;dc++){
      const line=filled[r+dr]||(filled[r+dr]=[])
-     if(line[col+dc]){width=-1;return}
+     if(line[col+dc])refuse('grid')
      line[col+dc]=c
     }
     col+=c.colspan
    }
   })
-  if(width===-1)return null
   for(const line of filled){
    const w=line.length
-   for(let i=0;i<w;i++)if(!line[i])return null
-   if(width!=null&&w!==width)return null
+   for(let i=0;i<w;i++)if(!line[i])refuse('grid')
+   if(width!=null&&w!==width)refuse('grid')
    width=w
   }
  }
- return {source,table:el,sections,rows,cells,width}
+ return {source,table:el,sections,rows,cells,width,nested}
+}
+
+// Numbers the rows and cells of a model and its inner tables. family: prefix -> inner table model.
+function identify(model,schema,family){
+ const prefix=model.prefix='L'+(++seq).toString(36)+Math.random().toString(36).slice(2,6)
+ model.family=family
+ model.advanced=!!schema?.nodes.table.spec.attrs?.dir
+ model.formatting=!!schema?.nodes.tableCell.spec.attrs?.style
+ model.tags=model.sections.map(s=>LETTER[s.tag]).join('')
+ model.rows.forEach((r,i)=>{r.id=`${prefix}-r${i}.${2*r.section.index}`})
+ model.cells.forEach((c,i)=>{
+  c.id=`${prefix}-c${i}`
+  for(const t of c.tables){identify(t,schema,family);family.set(t.prefix,t)}
+ })
+}
+// The table as the editor gets it.
+function present(model){
+ const carry=(node,keys)=>keys.map(k=>at(k,attrOf(node,k))).join('')
+ return `<table${at(ATTR,model.prefix+'.'+model.tags)}${carry(model.table,model.advanced?['id','class','dir']:[])}${at('style',attrOf(model.table,'style'))}><tbody>`+
+  model.rows.map(r=>`<tr${at(ATTR,r.id)}${at('style',r.style)}>`+r.cells.map(c=>
+   `<${c.tag}${at(ATTR,c.id)}${carry(c.node,['dir','colwidth'])}${c.colspan>1?at('colspan',c.colspan):''}${c.rowspan>1?at('rowspan',c.rowspan):''}${at('style',c.style)}${at('align',c.align)}>`+
+   // the parser keeps a space next to a table that the page does not show; rewrite() puts the source's back
+   c.parts.map((part,i)=>(c.tables.length?part.replace(/^[ \t\n\r\f]+|[ \t\n\r\f]+$/g,''):part)+(c.tables[i]?present(c.tables[i]):'')).join('')+`</${c.tag}>`
+  ).join('')+'</tr>').join('')+'</tbody></table>'
+}
+function build(source,extensions){
+ const model=analyse(source,extensions),schema=extensions&&getSchema(extensions)
+ identify(model,schema,new Map())
+ const html=present(model)
+ if(model.nested){
+  const doc=schema.nodeFromJSON(generateJSON(html,extensions))
+  if(restoreTable(model,getHTMLFromFragment(doc.content,schema))!==source)refuse('roundtrip')
+ }
+ return {html,restore:edited=>restoreTable(model,edited)}
 }
 
 /**
@@ -403,23 +599,17 @@ function analyse(source,extensions){
  * without them a conservative whitelist of cell markup is accepted.
  */
 export function prepareTable(source,options={}){
- let model
- try{model=analyse(source,options?.extensions)}catch{model=null}
- if(!model)return null
- const prefix='L'+(++seq).toString(36)+Math.random().toString(36).slice(2,6)
- model.prefix=prefix
- const schema=options.extensions&&getSchema(options.extensions)
- model.advanced=!!schema?.nodes.table.spec.attrs?.dir
- model.formatting=!!schema?.nodes.tableCell.spec.attrs?.style
- const carry=(node,keys)=>keys.map(k=>at(k,attrOf(node,k))).join('')
- model.tags=model.sections.map(s=>LETTER[s.tag]).join('')
- model.rows.forEach((r,i)=>{r.id=`${prefix}-r${i}.${2*r.section.index}`})
- model.cells.forEach((c,i)=>{c.id=`${prefix}-c${i}`})
- const html=`<table${at(ATTR,prefix+'.'+model.tags)}${carry(model.table,model.advanced?['id','class','dir']:[])}${at('style',attrOf(model.table,'style'))}><tbody>`+
-  model.rows.map(r=>`<tr${at(ATTR,r.id)}${at('style',r.style)}>`+r.cells.map(c=>
-   `<${c.tag}${at(ATTR,c.id)}${carry(c.node,['dir','colwidth'])}${c.colspan>1?at('colspan',c.colspan):''}${c.rowspan>1?at('rowspan',c.rowspan):''}${at('style',c.style)}${at('align',c.align)}>${source.slice(...c.inner)}</${c.tag}>`
-  ).join('')+'</tr>').join('')+'</tbody></table>'
- return {html,restore:edited=>restoreTable(model,edited)}
+ try{return build(source,options?.extensions)}catch{return null}
+}
+
+/**
+ * Why prepareTable() refuses a source: {code, inner} (inner: the problem is in a nested table), or null
+ * when it does not. A Gutenberg block's delimiters may be part of the source.
+ */
+export function explainTable(source,options={}){
+ const block=/^\s*<!--\s*wp:[^>]*?-->([\s\S]*)<!--\s*\/wp:\S+\s*-->\s*$/i.exec(source||'')
+ try{build(block?block[1]:source,options?.extensions);return null}
+ catch(err){return err instanceof Unsupported?{code:err.code,inner:err.inner}:{code:'structure',inner:false}}
 }
 
 // ---- restore ------------------------------------------------------------------------------------
@@ -581,24 +771,53 @@ function restoreTable(model,edited){
   if(touched)changes.style=style
   return changes
  }
- function newInner(c,o){
-  let html=stripLegacyMarkers(tidyList(c.inner))
-  if(o?o.inline:mostlyInline){
+ // Editor HTML without hidden ids. Inner tables that came from this source get their own source back,
+ // wherever they are now (merged or moved to another cell, duplicated, put in a quote).
+ function clean(html){
+  const found=[]
+  const walk=nodes=>{for(const n of nodes){
+   const inner=n.tagName==='table'&&model.family.get(TABLE_ID.exec(attrOf(n,ATTR)||'')?.[1])
+   if(inner&&loc(n))found.push({start:loc(n).startOffset,end:loc(n).endOffset,inner})
+   else if(n.tagName)walk(kids(n))
+  }}
+  if(model.family.size&&html.includes(ATTR))walk(parseFragment(html,{sourceCodeLocationInfo:true}).childNodes)
+  let out='',from=0
+  for(const {start,end,inner} of found){
+   out+=stripLegacyMarkers(tidyList(html.slice(from,start)))+restoreTable(inner,html.slice(start,end))
+   from=end
+  }
+  return out+stripLegacyMarkers(tidyList(html.slice(from)))
+ }
+ function rewrite(edited,inline,old=''){
+  let html=clean(edited)
+  if(inline){
    const m=/^<p>((?:(?!<\/?p[\s>]).)*)<\/p>$/s.exec(html)
-   if(m)html=m[1]
+   if(m&&!/<table[\s>]/i.test(m[1]))html=m[1]
   }
-  if(o){
-   const old=src.slice(...o.inner)
-   if(old.trim())html=old.match(/^\s*/)[0]+html+old.match(/\s*$/)[0]
-  }
-  return html
+  return WS.test(old)?html:old.match(/^[ \t\n\r\f]*/)[0]+html+old.match(/[ \t\n\r\f]*$/)[0]
+ }
+ const newInner=(c,o)=>rewrite(c.inner,o?o.inline:mostlyInline,o?src.slice(...o.inner):'')
+ function innerOut(c,o){
+  if(!o.tables.length)return canonCell(c.inner)===o.canon?src.slice(...o.inner):newInner(c,o)
+  const ed=pieces(c.inner)
+  const same=ed.tables.length===o.tables.length&&ed.tables.every((t,i)=>TABLE_ID.exec(t.id||'')?.[1]===o.tables[i].prefix)
+  // with tables added, removed or moved, text that still reads the same keeps its bytes
+  const left=o.parts.map(html=>({html,canon:canonPart(html)}))
+  return ed.parts.map((part,i)=>{
+   const canon=canonPart(part)
+   const at=same?i:left.findIndex(p=>p&&p.canon&&p.canon===canon)
+   const old=left[at]
+   if(at>=0)left[at]=null
+   const text=old?.canon===canon?old.html:rewrite(part,!!old?.canon&&isInlineHtml(old.html),old?.html)
+   return text+(ed.tables[i]?clean(ed.tables[i].html):'')
+  }).join('')
  }
  function cellOut(c,template){
   const o=c.orig
   if(o){
    const st=loc(o.node).startTag
    const start=patchTag(startText(o.node),st.startOffset,o.node,cellChanges(c,o,o.style,o.align,o.style,false),c.tag!==o.tag?c.tag:null)
-   const inner=canonCell(c.inner)===o.canon?src.slice(...o.inner):newInner(c,o)
+   const inner=innerOut(c,o)
    const end=loc(o.node).endTag?(c.tag!==o.tag?`</${c.tag}>`:endText(o.node)):''
    return start+inner+end
   }

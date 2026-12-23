@@ -110,7 +110,7 @@ const isolated={
  inlineOffice:'<p>x <span style="color:red;mso-fareast-font-family:A">y</span></p>',
  misnested:'<p><b>x</p>\n<p>y</b> z</p>',
  innerComment:'<p>x<!-- note -->y</p>',
- nestedTable:'<table><tr><td>a<table><tr><td>b</td></tr></table></td></tr></table>',
+ nestedTable:'<table><tr><td>a<table><tr><td>b<!-- n --></td></tr></table></td></tr></table>',
  cellComment:'<table><tr><td>a<!-- c --></td><td data-q=1>b</td></tr></table>',
  dynamic:'<!-- wp:latest-posts {"postsToShow":3} /-->',
  nestedBlocks:'<!-- wp:group {"layout":{"type":"flex"}} -->\n<div class="wp-block-group"><!-- wp:paragraph -->\n<p>x</p>\n<!-- /wp:paragraph --></div>\n<!-- /wp:group -->',

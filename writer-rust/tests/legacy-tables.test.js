@@ -208,7 +208,8 @@ test('whitelist mode (no extensions passed) accepts simple tables and refuses un
 
 test('unsafe or lossy tables are refused',()=>{
  const refuse=[
-  '<table><tr><td><table><tr><td>x</td></tr></table></td></tr></table>',
+  '<table><tr><td><table><tr><td>x</td></tr><tr></tr></table></td></tr></table>',
+  '<table><tr><td><blockquote><table><tr><td>x</td></tr></table></blockquote></td></tr></table>',
   '<table><tr><td>a<!-- note --></td></tr></table>',
   '<table><tr><td><p class=MsoNormal>a<o:p></o:p></p></td></tr></table>',
   '<table><tr><td>a</td><td>b</td></tr><tr><td>c</td></tr></table>',

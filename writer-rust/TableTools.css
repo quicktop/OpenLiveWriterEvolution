@@ -126,3 +126,15 @@
  .tt-pair{flex-wrap:wrap}
  .tt-pair > button{flex:1 1 100%}
 }
+
+/* why cells of different sections cannot be merged; why a table block stays protected */
+.olw-table-hint{
+ position:fixed;z-index:60;max-width:min(340px,calc(100vw - 16px));box-sizing:border-box;padding:6px 10px;
+ border:1px solid #c98a1b;border-radius:6px;background:#fff8e6;color:#5c3d00;font:13px/1.45 'Segoe UI',sans-serif;
+ pointer-events:none;opacity:0
+}
+.olw-table-hint.is-visible{opacity:1}
+:root[data-theme=dark] .olw-table-hint{background:#3a2f16;color:#ffe3a6;border-color:#b98a35}
+.olw-raw[data-olw-table-reason]::after{
+ content:attr(data-olw-table-reason);font:12px/1.5 'Segoe UI',sans-serif;white-space:normal;overflow-wrap:anywhere
+}

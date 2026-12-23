@@ -235,9 +235,9 @@ test('重開後再插入一次，語意相同',t=>{
  reopens(t,b.save())
 })
 
-test('巢狀、註解與跨區段 rowspan 的複雜表格維持原文隔離',t=>{
+test('不規則巢狀、註解與跨區段 rowspan 的複雜表格維持原文隔離',t=>{
  for(const src of [
-  '<table><thead><tr><th>H</th></tr></thead><tbody><tr><td><table><tbody><tr><td>n</td></tr></tbody></table></td></tr></tbody></table>',
+  '<table><thead><tr><th>H</th></tr></thead><tbody><tr><td><table><tbody><tr><td>n</td><td>m</td></tr><tr><td>o</td></tr></tbody></table></td></tr></tbody></table>',
   '<table><tbody><!-- g --><tr><td>1</td></tr></tbody></table>',
   '<table><thead><tr><td rowspan="2">a</td></tr></thead><tbody><tr><td>b</td></tr></tbody></table>'
  ]){
