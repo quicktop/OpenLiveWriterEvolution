@@ -1,0 +1,9 @@
+/* Settings > Data location only. 僅限「資料儲存位置」頁。 */
+.storage-pane .storage-path b{flex:0 1 115px}
+.storage-pane .storage-path span{flex:1 1 min(14rem,100%);overflow-wrap:anywhere;user-select:text}
+.storage-pane .storage-row input{text-overflow:ellipsis}
+.storage-pane .storage-row input[readonly]{border-style:dashed}
+.storage-targets{margin:8px 0;font-size:13px}
+.storage-targets dt{font-weight:600}
+.storage-targets dd{margin:0 0 6px;overflow-wrap:anywhere;user-select:text}
+.storage-pane .storage-confirm button{border:1px solid var(--dialog-control-border)}

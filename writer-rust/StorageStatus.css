@@ -1,0 +1,15 @@
+/* The app theme (data-theme) decides, not the OS scheme used by backup.css.
+   依應用程式主題顯示，不受系統深淺色影響。 */
+.olw-storage-status{color:#203c3b}
+.olw-storage-status button{border:1px solid #758d89;color:#203c3b;white-space:normal}
+.olw-storage-status .row{padding-inline:8px}
+.olw-storage-status>p[role]:not([class]){background:#eef7f4}
+:root[data-theme=light] .olw-storage-status p{background:#eef7f4;color:#203c3b}
+:root[data-theme=light] .olw-storage-status .olw-storage-error{background:#fdeeec;color:#5c140d;border-color:#a3261b}
+:root[data-theme=light] .olw-storage-status .olw-storage-warning{background:#fff7e6;color:#5c3d00;border-color:#c98a1a}
+:root[data-theme=dark] .olw-storage-status{color:#e1ecf2}
+:root[data-theme=dark] .olw-storage-status button{border-color:#728e98;color:#e1ecf2}
+:root[data-theme=dark] .olw-storage-status button:hover:enabled{background:#29515b}
+:root[data-theme=dark] .olw-storage-status p{background:#1f3937;color:#e4f4f0}
+:root[data-theme=dark] .olw-storage-status .olw-storage-error{background:#3a1d1a;color:#ffd9d4;border-color:#ff8f84}
+:root[data-theme=dark] .olw-storage-status .olw-storage-warning{background:#3a2e14;color:#f3dfb5;border-color:#e0a83a}
