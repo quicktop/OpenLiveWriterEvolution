@@ -24,6 +24,8 @@ function savedColumns(){
 const cacheKey=(a,kind,cached,limit)=>JSON.stringify([a?.id,a?.settings?.site,a?.settings?.user,kind,cached,limit])
 const previewText=html=>html.split(/<\/(?:p|h[1-6]|li|blockquote|pre|div)>|<br\s*\/?>/i).map(textOf).filter(Boolean).join('\n\n')
 const SHOWN=600, SIZE=12
+// Smallest usable column widths for the compact (narrow or short window) table.
+const compactWidth={title:130,status:104,updated:126,id:86}
 function stamp(value){
  const d=new Date(value)
  if(!value||!Number.isFinite(+d))return ''
@@ -229,6 +231,8 @@ export function ArticleCenter({t,close,open,current,flush,Preview,downloadImages
  const shownColumns=Object.keys(columns).filter(key=>columnView[key].visible&&(!local||!['id','slug'].includes(key)))
  const tracks=shownColumns.map(key=>key==='title'?`minmax(${columnView[key].width}px,1fr)`:`${columnView[key].width}px`).join(' ')
  const minWidth=shownColumns.reduce((sum,key)=>sum+columnView[key].width,28+(shownColumns.length-1)*8)
+ const compactTracks=shownColumns.map(key=>key==='updated'?`${compactWidth[key]}px`:`minmax(${compactWidth[key]||72}px,${key==='title'?4:1}fr)`).join(' ')
+ const compactMin=shownColumns.reduce((sum,key)=>sum+(compactWidth[key]||72),12+(shownColumns.length-1)*4)
  function sortBy(key){
   resetView();setSort({key,dir:sort.key===key?-sort.dir:key==='updated'?-1:1})
  }
@@ -247,6 +251,7 @@ export function ArticleCenter({t,close,open,current,flush,Preview,downloadImages
  }
  function pop(e,id){
   e.preventDefault();choose(id)
+  opener.current=e.currentTarget
   const dlg=e.currentTarget.closest('.article-center'),rect=dlg.getBoundingClientRect()
   context({left:Math.max(0,Math.min(rect.width-225,e.clientX-rect.left)),top:Math.max(0,Math.min(rect.height-235,e.clientY-rect.top))})
  }
@@ -255,6 +260,7 @@ export function ArticleCenter({t,close,open,current,flush,Preview,downloadImages
  // ---- Comparison and actions ----
  const detail=useRef(null)
  const [comparing,compareNow]=useState(false),[choice,decide]=useState(null),[menu,context]=useState(null)
+ const menuRef=useRef(null),opener=useRef(null)
  useEffect(()=>{if(detail.current)detail.current.scrollTop=0},[postId,localId,choice,comparing])
  const comparingPost=choice?{...post,title:choice.siteTitle,html:choice.siteHtml}:post
  const result=useMemo(()=>comparing?compare(choice?.draft||draft,comparingPost):null,[comparing,draft,post,choice])
@@ -262,10 +268,63 @@ export function ArticleCenter({t,close,open,current,flush,Preview,downloadImages
 
  useEffect(()=>{
    if(!menu)return
-   const dismiss=e=>{if(e.type==='keydown'){if(e.key!=='Escape')return;e.preventDefault()}else if(e.target.closest('.ac-menu'))return;context(null)}
+   menuRef.current?.querySelector('button:not(:disabled)')?.focus({preventScroll:true})
+   const dismiss=e=>{if(e.type==='keydown'){if(e.key!=='Escape')return;e.preventDefault();opener.current?.focus({preventScroll:true})}else if(e.target.closest('.ac-menu'))return;context(null)}
    document.addEventListener('pointerdown',dismiss);document.addEventListener('keydown',dismiss)
    return ()=>{document.removeEventListener('pointerdown',dismiss);document.removeEventListener('keydown',dismiss)}
  },[menu])
+ function menuKey(e){
+  // Tab leaves the menu from the row that opened it.
+  if(e.key==='Tab'){opener.current?.focus({preventScroll:true});context(null);return}
+  const items=[...e.currentTarget.querySelectorAll('button:not(:disabled)')],at=items.indexOf(e.target)
+  const next={ArrowDown:at+1,ArrowUp:at-1,Home:0,End:items.length-1}[e.key]
+  if(next===undefined)return
+  e.preventDefault()
+  items[(next+items.length)%items.length]?.focus({preventScroll:true})
+ }
+ function rowKey(e,index){
+  if(e.altKey||e.ctrlKey||e.metaKey||e.shiftKey)return
+  const next={ArrowDown:index+1,ArrowUp:index-1,Home:0,End:visible.length-1}[e.key]
+  if(next===undefined)return
+  e.preventDefault()
+  const to=Math.max(0,Math.min(visible.length-1,next))
+  if(to===index)return
+  choose(visible[to].id)
+  listRef.current?.querySelectorAll('.ac-list button.ac-line')[to]?.focus()
+ }
+
+ // ---- Column and sync popups: Escape or leaving them closes only the popup ----
+ const columnsRef=useRef(null),syncRef=useRef(null)
+ // Fixed positioning keeps the column list inside the dialog however far the pane has scrolled.
+ function placeColumns(){
+  const box=columnsRef.current
+  if(!box?.open)return
+  const panel=box.querySelector('fieldset'),frame=box.closest('dialog').getBoundingClientRect(),anchor=box.querySelector('summary').getBoundingClientRect()
+  Object.assign(panel.style,{position:'fixed',insetInlineEnd:'auto',maxHeight:frame.height-16+'px'})
+  panel.style.top=Math.max(frame.top+8,Math.min(anchor.bottom+2,frame.bottom-8-panel.offsetHeight))+'px'
+  panel.style.left=Math.max(frame.left+8,Math.min(anchor.right-panel.offsetWidth,frame.right-8-panel.offsetWidth))+'px'
+ }
+ useEffect(()=>{
+  const dismiss=e=>{
+   const columns=columnsRef.current,sync=syncRef.current
+   if(e.type==='keydown'){
+    if(e.key!=='Escape'||e.defaultPrevented)return
+    const opener=columns?.open?columns.querySelector('summary'):optionsOpen?sync?.querySelector('[aria-expanded]'):null
+    if(!opener)return
+    e.preventDefault()
+    if(columns?.open)columns.open=false
+    else showOptions(false)
+    opener.focus()
+    return
+   }
+   if(columns?.open&&!columns.contains(e.target))columns.open=false
+   if(optionsOpen&&!sync?.contains(e.target))showOptions(false)
+  }
+  document.addEventListener('pointerdown',dismiss);document.addEventListener('keydown',dismiss)
+  window.addEventListener('resize',placeColumns)
+  return ()=>{document.removeEventListener('pointerdown',dismiss);document.removeEventListener('keydown',dismiss);window.removeEventListener('resize',placeColumns)}
+ },[optionsOpen])
+ const leaving=(e,close)=>{if(e.relatedTarget&&!e.currentTarget.contains(e.relatedTarget))close()}
  const link=isPost?linkState(status,site,postId):"none"
  const [busy,setBusy]=useState(''),[msg,setMsg]=useState(null),[sure,setSure]=useState(false)
  function say(kind,text){setMsg(kind?{kind,text}:null)}
@@ -449,7 +508,7 @@ export function ArticleCenter({t,close,open,current,flush,Preview,downloadImages
  return <><Modal hasClose close={()=>menu?context(null):close()} locked={!!busy}>
  <div className="article-center">
  <h2><Files/>{t('文章中心','Article center')}<button className="ac-x" aria-label={closeLabel} disabled={!!busy} onClick={close}><X/></button></h2>
- {menu&&selected&&<div className="ac-menu ac-actions" style={menu} role="group">{commands}
+ {menu&&selected&&<div ref={menuRef} className="ac-menu ac-actions" style={menu} role="group" onKeyDown={menuKey}>{commands}
   {!local&&<button disabled={locked||cached||!post?.modified||post.status==='trash'} onClick={startQuick}><SquarePen/>{t('快速編輯','Quick edit')}</button>}
   {trashAction}
  </div>}
@@ -461,7 +520,7 @@ export function ArticleCenter({t,close,open,current,flush,Preview,downloadImages
   {accounts?.map(a=><button key={a.id} data-account={a.id} title={a.name} aria-pressed={accountId===a.id} disabled={!!busy||syncing} onClick={()=>pickAccount(a.id)}><Globe/><span>{a.name}</span></button>)}
   {accounts&&!accounts.length&&<p>{remoteError?errorText(t,remoteError):t('請先新增網站帳號。','Add a site account first.')}</p>}
  </div>
- <div className="ac-main" data-expanded={expandedFilters}>
+ <div className="ac-main" data-expanded={expandedFilters} onScroll={placeColumns}>
   <div className="ac-top">
    <h3>{local?localLabel:account.name}</h3>
    {!local&&<button className="ac-filter-toggle" aria-expanded={expandedFilters} onClick={()=>setExpandedFilters(v=>!v)}>{expandedFilters?t('收合篩選','Hide filters'):t('搜尋與篩選','Search & filter')}</button>}
@@ -473,10 +532,10 @@ export function ArticleCenter({t,close,open,current,flush,Preview,downloadImages
     {counts.map(n=><option key={n} value={n}>{t(`最近更新 ${n} 筆`,`Last ${n} modified`)}</option>)}
    </select>
    <button className="ac-offline" aria-pressed={cached} disabled={locked} onClick={()=>changeCache(!cached)}><HardDrive/>{t('離線快取','Offline cache')}</button>
-   <div className="ac-sync">
+   <div ref={syncRef} className="ac-sync" onBlur={e=>leaving(e,()=>showOptions(false))}>
     <button disabled={locked} title={t('下載文章至離線快取','Download posts to the offline cache')} onClick={()=>{showOptions(false);sync()}}><RefreshCw className={syncing?'spin':''}/>{syncing?t('載入中…','Loading…'):cached?t('重新讀取快取','Reload cache'):full?t('完整同步','Full sync'):t('同步','Sync')}</button>
     {isPost&&!cached&&!serverList&&<button disabled={locked} aria-label={t('同步選項','Sync options')} aria-expanded={optionsOpen} onClick={()=>showOptions(!optionsOpen)}><ChevronDown/></button>}
-    {optionsOpen&&<div><label><input type="checkbox" checked={full} onChange={e=>{setFull(e.target.checked);setSynced(cache.get(cacheKey(account,kind,false,e.target.checked?0:limit))||null);setConfirmFull(false);pageTo(0);showOptions(false)}}/>{t('完整同步','Full sync')}</label></div>}
+    {optionsOpen&&<div><label><input type="checkbox" checked={full} onChange={e=>{setFull(e.target.checked);setSynced(cache.get(cacheKey(account,kind,false,e.target.checked?0:limit))||null);setConfirmFull(false);pageTo(0);showOptions(false);syncRef.current?.querySelector('[aria-expanded]')?.focus()}}/>{t('完整同步','Full sync')}</label></div>}
    </div></>}
   </div>
    {confirmFull&&<div role="group" aria-label={t('確認完整同步','Confirm full sync')}>
@@ -526,7 +585,7 @@ export function ArticleCenter({t,close,open,current,flush,Preview,downloadImages
    <p className="ac-meta">{local?t('本機草稿 · 依目前頁面排序','Local drafts · sorted within the current page')
     :serverList?(inTrash?t('WordPress 回收桶','WordPress Trash'):t('WordPress 搜尋結果','WordPress search results'))+(serverList.query?' · '+serverList.query:'')
     :cached?t('離線快取','Offline cache'):synced?t('上次同步 ','Last sync ')+stamp(synced.at).slice(-5):t('尚未同步','Not synced')}</p>
-   <details className="ac-columns"><summary>{t('欄位','Columns')}</summary>
+   <details ref={columnsRef} className="ac-columns" onToggle={placeColumns} onBlur={e=>leaving(e,()=>{columnsRef.current.open=false})}><summary>{t('欄位','Columns')}</summary>
     <fieldset disabled={locked}>
      {Object.entries(columns).filter(([key])=>!local||!['id','slug'].includes(key)).map(([key,col])=><div key={key}>
       <label><input type="checkbox" checked={columnView[key].visible} disabled={key==='title'} onChange={e=>changeColumn(key,{visible:e.target.checked})}/>{t(...col.label)}</label>
@@ -536,16 +595,17 @@ export function ArticleCenter({t,close,open,current,flush,Preview,downloadImages
     </fieldset>
    </details>
   </div>
-  <div ref={listRef} className="ac-table" onScroll={()=>context(null)} style={{'--ac-compact':shownColumns.map(k=>k==='title'?'minmax(130px,1fr)':k==='updated'?'126px':'minmax(65px,12%)').join(' '),'--ac-tracks':tracks,'--ac-min-width':minWidth+'px'}}>
-   <div className="ac-line ac-head">{shownColumns.map(key=><button type="button" key={key} disabled={locked} aria-label={t(
+  <div ref={listRef} className="ac-table" onScroll={()=>context(null)} style={{'--ac-compact':compactTracks,'--ac-compact-min':compactMin+'px','--ac-tracks':tracks,'--ac-min-width':minWidth+'px'}}>
+   <div className="ac-line ac-head">{shownColumns.map(key=><button type="button" key={key} disabled={locked} title={t(...columns[key].label)} aria-label={t(
     `依${columns[key].label[0]}排序${sort.key===key?(sort.dir>0?'（目前升冪）':'（目前降冪）'):''}`,
     `Sort by ${columns[key].label[1]}${sort.key===key?(sort.dir>0?' (currently ascending)':' (currently descending)'):''}`)} onClick={()=>sortBy(key)}>
     <span>{t(...columns[key].label)}</span>{sort.key===key&&(sort.dir>0?<ArrowUp/>:<ArrowDown/>)}
    </button>)}</div>
    <ul className={local?'ac-list':'ac-list ac-continuous'} role="listbox" aria-label={local?localLabel:isPost?t('網站文章','Site posts'):t('網站頁面','Site pages')}>
-   {visible.map(r=><li key={r.id}><button className="ac-line" role="option" aria-selected={r===selected} disabled={locked}
+   {visible.map((r,index)=><li key={r.id} role="presentation"><button className="ac-line" role="option" aria-selected={r===selected} disabled={locked}
+    tabIndex={r===(selected||visible[0])?0:-1}
     onClick={()=>choose(r.id)} onDoubleClick={()=>activate(r)}
-    onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();activate(r)}
+    onKeyDown={e=>{rowKey(e,index);if(e.key==='Enter'){e.preventDefault();activate(r)}
      if(e.key==='ContextMenu'||(e.shiftKey&&e.key==='F10')){const box=e.currentTarget.getBoundingClientRect();pop({preventDefault:()=>e.preventDefault(),currentTarget:e.currentTarget,clientX:box.left,clientY:box.bottom},r.id)}}}
     onContextMenu={e=>pop(e,r.id)}>
     {shownColumns.map(key=>key==='title'?<span key={key} className="ac-title"><FileText/><b title={r.title}>{r.title||untitled}</b>

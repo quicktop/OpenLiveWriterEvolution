@@ -135,3 +135,13 @@ article>footer .image-notice-show{padding:0 4px;white-space:nowrap;color:inherit
 .ac-table{overscroll-behavior:contain;scrollbar-gutter:stable}
 .ac-dates label{white-space:nowrap;max-width:100%;min-width:0}
 .ac-dates input[type=date]{width:10.5em;min-width:0;flex:0 1 auto}
+/* Filter captions are plain text, not boxed form fields. */
+.article-center :is(.ac-server-search,.ac-dates) label{margin:0;padding:0;border:0;background:none;min-height:0}
+/* Every command stays visible; narrow windows wrap instead of cutting the row off. */
+.article-center .ac-panes .ac-main>.ac-actions{flex-wrap:wrap;overflow:visible}
+.article-center .ac-line .ac-status{padding-inline:4px;white-space:nowrap}
+.article-center .ac-list button.ac-line:focus-visible{outline:2px solid var(--ink);outline-offset:-2px}
+/* Matches the compact breakpoint in workspace-layout.css: scroll sideways instead of spilling out of rows. */
+@media(max-width:1100px),(max-height:740px){
+ .article-center .ac-panes .ac-table :is(.ac-line,.ac-list){min-width:var(--ac-compact-min)}
+}
