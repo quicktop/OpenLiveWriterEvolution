@@ -2,6 +2,16 @@
 
 Newest first. Historical features and limitations describe each release at the time.
 
+## 0.4.0-alpha.68
+
+### Improved
+
+- An earlier save no longer blocks autosave in a newly opened draft. Writer tries to save again if you type while leaving a draft.
+- Copying nested tables within a post preserves more formatting. Split view realigns after images load. Export includes more lazy-loaded and responsive images and identifies missing attachments.
+- Writer pauses retries after an unconfirmed WordPress image upload. Use Stage images to verify it. A new post rejected with HTTP 401 can be sent to another site.
+- Rotation verifies backups before moving older copies. The recovery wizard distinguishes pending, complete, partial and unknown results and lists missing attachments.
+- Improved handling of missing, replaced and unwritable drives for portable and custom libraries. Close Writer before moving a portable installation and copy the whole folder, including portable-library.json once created.
+
 ## 0.4.0-alpha.67
 
 ### Improved
