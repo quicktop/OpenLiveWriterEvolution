@@ -2,7 +2,7 @@ import React,{useEffect,useMemo,useRef,useState} from 'react'
 import {invoke} from '@tauri-apps/api/core'
 import {Search,RefreshCw,Link2,FileText,HardDrive,Cloud,GitCompare,Files,X,Globe,Eye,SquarePen,Copy,ExternalLink,ArrowDown,ArrowUp,ChevronLeft,ChevronRight,ChevronDown} from 'lucide-react'
 import {Modal} from './Picture'
-import {useArticleImages,webImages,resolveImage,LIMITS} from './ArticleImages.jsx'
+import {useArticleImages,useCachedImages} from './ArticleImages.jsx'
 import {searchArgs,serverSearchArgs,localRows,remoteRows,facets,filterRemote,textOf,when,compare,hunks,linkState,canReconcile,statusLabel,errorText,code,syncNotes,mergePage,editValues,quickChanges,columns,columnPrefs,COLUMN_PREFS,defaultSort,sortRows} from './article-center.js'
 import './ArticleCenter.css'
 
@@ -34,29 +34,12 @@ function stamp(value){
 }
 function Body({t,item,Preview,accountId}){
  const web=useArticleImages(item.html,item.html,t,accountId?null:item.id,accountId)
- return <>{web.notice}<div className="ac-preview">{Preview?<Preview html={item.html} images={web.images}/>:previewText(item.html)}</div></>
+ return <>{web.notice}<div className="ac-preview">{Preview?<Preview html={item.html} images={web.images} web={web}/>:previewText(item.html)}</div></>
 }
+// The offline cache view only ever reads the local disk cache, also when scrolling.
 function CachedBody({item,Preview,accountId,version}){
- const [images,setImages]=useState(null)
- useEffect(()=>{
-  if(!Preview)return
-  let live=true,size=0,index=0
-  const urls=webImages(item.html).slice(0,LIMITS.lazy),found=new Map()
-  async function worker(){
-   while(live&&index<urls.length&&size<LIMITS.memory){
-    const url=urls[index++]
-    try{
-     const {src}=await resolveImage(url,{accountId,mode:'offline'})
-     if(live&&size+src.length<=LIMITS.memory){found.set(url,src);size+=src.length}
-    }catch{/* An uncached image leaves its original source in the article. */}
-   }
-  }
-  Promise.all(Array.from({length:Math.min(urls.length,LIMITS.workers)},worker)).then(()=>{
-   if(live)setImages(found)
-  })
-  return ()=>{live=false}
- },[item.html,Preview,accountId,version])
- return <div className="ac-preview">{Preview?<Preview html={item.html} images={images}/>:previewText(item.html)}</div>
+ const web=useCachedImages(Preview?item.html:'',accountId,version)
+ return <div className="ac-preview">{Preview?<Preview html={item.html} images={web.images} web={web}/>:previewText(item.html)}</div>
 }
 const ACCOUNT_KEY='articleCenterAccount'
 const remembered=()=>{try{return localStorage.getItem(ACCOUNT_KEY)||''}catch{return ''}}
@@ -656,8 +639,8 @@ export function ArticleCenter({t,close,open,current,flush,Preview,downloadImages
    </div></div>}
    {choice&&comparing&&<b>{t('本機','Local')} · {choice.draft.title} · r{choice.draft.revision}</b>}
    {previewing&&!comparing&&active&&(post&&cached
-    ?<CachedBody key={post.id} item={post} Preview={Preview} accountId={accountId} version={imageVersion}/>
-    :<Body t={t} accountId={accountId||null} Preview={Preview} item={choice?comparingPost:active}/>)}
+    ?<CachedBody key={JSON.stringify([accountId,kind,post.id])} item={post} Preview={Preview} accountId={accountId} version={imageVersion}/>
+    :<Body key={JSON.stringify([accountId,kind,active.id])} t={t} accountId={accountId||null} Preview={Preview} item={choice?comparingPost:active}/>)}
    {previewing&&!comparing&&post&&downloadImages&&<div className="ac-actions">
     {!imagePrompt?<button disabled={!!busy} onClick={()=>showImagePrompt(true)}>{t('下載圖片供離線使用','Download images for offline use')}</button>:<>
      <p className="ac-meta">{t('下載會連線至圖片主機，可能包含外部網站。','Downloading contacts image hosts, which may include external sites.')}</p>

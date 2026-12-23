@@ -103,15 +103,17 @@ const resolveHtml=html=>resolveImages(html,readImage)
 const storeImage=src=>isAttachment(src)?src:invoke('save_attachment',{src})
 function Preview({html,css,images,t,web,reading=false}){
  const [body,set]=useState('')
- // The reading preview updates its pictures in place, so loading never reloads the frame.
+ // With `web` (reading preview, Article Center) pictures are updated in place, so loading never
+ // reloads the frame. That needs allow-same-origin; scripts stay off and the CSP is unchanged.
+ const live=reading||!!web,inline=live?null:images
  const bindImages=usePreviewImages(web)
  useEffect(()=>{
-  let live=true
+  let current=true
   const source=reading?annotateReadingPositions(normalize(html)):html
-  resolveHtml(source).catch(()=>source).then(v=>{if(live)set(preview(reading?previewLinks(v):forDisplay(v,images),clean))})
-  return ()=>{live=false}
- },[html,images,reading])
- return <iframe title="Preview" onLoad={reading?e=>{bindPreviewLinks(e.currentTarget.contentDocument,t);bindImages(e.currentTarget)}:undefined} data-olw-reading-preview={reading?'true':undefined} sandbox={reading?'allow-same-origin':''} srcDoc={css?themed(body,css):body}/>
+  resolveHtml(source).catch(()=>source).then(v=>{if(current)set(preview(reading?previewLinks(v):forDisplay(v,inline),clean))})
+  return ()=>{current=false}
+ },[html,inline,reading])
+ return <iframe title="Preview" onLoad={live?e=>{if(reading)bindPreviewLinks(e.currentTarget.contentDocument,t);bindImages(e.currentTarget)}:undefined} data-olw-reading-preview={reading?'true':undefined} sandbox={live?'allow-same-origin':''} srcDoc={css?themed(body,css):body}/>
 }
 async function fromClipboard(file){
  if(file.size>12*1024*1024)throw Error('too-large')

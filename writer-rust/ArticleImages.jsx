@@ -385,6 +385,70 @@ export function useArticleImages(html,session,t,draftId,accountId,hideNotice){
  </div>}
 }
 
+/**
+ * Pictures of a post in the offline cache view: only read from the local disk cache, never the
+ * network. The first LIMITS.lazy are read up front, the rest and released ones when `touch`
+ * reports them visible. A picture that is not cached is asked for once; a new `version` (after a
+ * download) allows another try. 離線檢視：只讀本機快取，捲動時補載。
+ */
+export function useCachedImages(html,accountId,version=0){
+ const urls=useMemo(()=>webImages(html),[html])
+ const key=JSON.stringify([accountId||null,urls])
+ const [state,set]=useState({}),store=useRef({})
+ useEffect(()=>{
+  let live=true,running=0,changes=0
+  const known=new Set(urls),first=urls.slice(0,LIMITS.lazy),pending=new Set()
+  const s=store.current.key===key?store.current:{key,images:new Map(),released:new Set(),size:0,visible:new Set()}
+  store.current=s
+  // failed: not readable; blocked: visible, but no room next to the other visible pictures.
+  const failed=new Set(),blocked=new Set()
+  const commit=()=>set({key,images:new Map(s.images),released:new Set(s.released)})
+  const wanted=url=>!s.images.has(url)&&!failed.has(url)&&!blocked.has(url)&&!pending.has(url)
+  function next(){
+   for(const url of s.visible)if(wanted(url))return url
+   while(first.length){const url=first.shift();if(wanted(url)&&!s.released.has(url))return url}
+  }
+  function put(url,src){
+   const seen=s.visible.has(url),size=s.size+sizeOf(src)
+   // Everything here is on disk. Only a visible picture may push out others.
+   const plan=seen?releasePlan(s.images,size,LIMITS.memory,{keep:url,backed:known,pinned:s.visible}):{release:[],size,fits:size<=LIMITS.memory}
+   if(!plan.fits){s.released.add(url);if(seen)blocked.add(url);else first.length=0;return}
+   for(const k of plan.release){s.images.delete(k);s.released.add(k)}
+   s.images.set(url,src);s.released.delete(url);s.size=plan.size
+  }
+  async function worker(){
+   for(let url;live&&(url=next());){
+    pending.add(url)
+    try{
+     const {src}=await resolveImage(url,{accountId,mode:'offline'})
+     if(live)put(url,src)
+    }catch{if(live){failed.add(url);s.released.delete(url)}}
+    pending.delete(url)
+    if(live&&++changes%4===0)commit()
+   }
+  }
+  function pump(){
+   while(live&&running<LIMITS.workers&&running<urls.length){
+    running++
+    worker().finally(()=>{running--;if(live&&!running)commit()})
+    if(!pending.size)break
+   }
+  }
+  s.touch=list=>{
+   const seen=(list||[]).filter(url=>known.has(url))
+   if(seen.length!==s.visible.size||seen.some(url=>!s.visible.has(url)))blocked.clear()
+   s.visible=new Set(seen)
+   for(const url of seen)if(s.images.has(url)){const src=s.images.get(url);s.images.delete(url);s.images.set(url,src)}
+   if([...s.visible].some(wanted))pump()
+  }
+  pump()
+  return ()=>{live=false}
+ },[key,version])
+ const touch=useCallback(list=>store.current.touch?.(list),[])
+ const {images,released}=state.key===key?state:{}
+ return {images,released,touch}
+}
+
 const MARKED='img[data-olw-src]'
 /**
  * Report which article pictures are near the viewport (for `touch`). Pictures are found by
