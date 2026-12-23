@@ -1,6 +1,6 @@
 import {Node as TiptapNode,Extension,getSchema,generateJSON,getHTMLFromFragment} from '@tiptap/react'
 import {tidyLayoutHtml} from './layout-blocks.js'
-import {stripLegacyMarkers} from './legacy-tables.js'
+import {restoreInnerTables} from './legacy-tables.js'
 import {patchText,TAG} from './source-text.js'
 import {parseFragment} from 'parse5'
 
@@ -507,6 +507,8 @@ export function insertProtectedHtml(editor,html){
 export function serialize(session,doc){
  const schema=doc.type.schema, seen=new Set()
  let out='', first=true, afterRun=false, origin=null
+ // An inner table keeps the source of the block it came from, wherever it is now.
+ const findInner=prefix=>{for(const {table} of session.entries.values()){const inner=table?.inner?.get(prefix);if(inner)return inner}}
  const empty=doc.childCount===1&&doc.firstChild.type.name==='paragraph'&&!doc.firstChild.content.size&&!doc.firstChild.attrs.olwKey
  if(empty)return session.entries.size?'':session.html
  const last=doc.lastChild
@@ -536,8 +538,8 @@ export function serialize(session,doc){
   // an existing classic (freeform) block stays classic when edited
   const wrapped=!!entry?.wrap||(session.gutenberg&&(!entry||!!entry.bare))
   let html=regenerate(node,schema,origin,!!entry,wrapped&&FLOW.has(node.type.name))
-  if(entry?.table&&node.type.name==='table')html=entry.table.restore(html)
-  else if(html.includes("data-olw-legacy"))html=stripLegacyMarkers(html)
+  if(entry?.table&&node.type.name==='table')html=entry.table.restore(html,findInner)
+  else if(html.includes("data-olw-legacy"))html=restoreInnerTables(html,findInner)
   if(html.includes('data-olw-raw'))html=restoreProtectedBlocks(node,html)
   if(entry?.bare&&/^<p>(?:(?!<\/?p[\s>]).)*<\/p>$/s.test(html))html=html.slice(3,-4)
   else if(wrapped)html=gutenbergWrap(node,html,origin,!!entry)
