@@ -7,7 +7,7 @@ import {isAttachment,splitImages} from './parts'
 import {FeaturedCrop} from './FeaturedCrop'
 import {SeoPanel} from './SeoPanel'
 import {Merge} from './Merge'
-import {accountBinding,postAccount,rememberPostAccount,buildOptions,fromPost,action,categoryTree,progressText,publishPreferencesKey,readPublishPreferences,
+import {accountBinding,postAccount,rememberPostAccount,buildOptions,fromPost,categoryTree,progressText,publishPreferencesKey,readPublishPreferences,
  writePublishPreferences,clearPublishPreferences,mergeRemoteForm,imageQueueStatus,publishAfterPreflight} from './publish-options'
 import {publicationLink,changedFields,validEstimate,publishErrorCode,httpHelp} from './publish-review.js'
 import './publish.css'
@@ -43,6 +43,7 @@ const messages={
  terms:['無法建立新的分類或標籤（可能權限不足），請改選網站上既有的項目。','Cannot create new categories or tags (insufficient rights?). Choose existing ones.'],
  password:['密碼保護需要文章密碼（最多 255 字）。','Password protection needs a post password (up to 255 characters).'],
  preserve_date:['無法取得 WordPress 原發布時間，已停止送出。請先到網站確認日期，或取消保留並指定時間。','Could not read the original WordPress publication time. Nothing was sent. Check the date on the site or turn off Keep date and set a time.'],
+ status_changed:['發布狀態與確認時不同，沒有寫入任何內容。請重新檢查發布內容。','The resulting status differs from the one you confirmed. Nothing was written. Review again.'],
  date:['排程時間無效。','Invalid schedule date.'],
  options:['進階欄位有無效值：代稱不可含 / ? #，分類與標籤不可空白。','Invalid advanced field: no / ? # in the slug, no blank categories or tags.'],
  seo:['SEO 欄位無效。','Invalid SEO fields.'],
@@ -268,7 +269,8 @@ function PublishDialog({advanced,draft,t,close,block,copy,preflight,open}){
   catch{setLinkNote(t('無法複製網址，請選取網址後手動複製。','Could not copy the URL. Select it and copy it manually.'))}
  }
  const postId=remote?.post||Number(candidate)
- const mode=action(live,form,preserveDate?new Set([...touched].filter(k=>k!=='date')):touched)
+ // The server decides from the current WordPress status and date.
+ const mode=reviewed?.estimate.status
  const verb={draft:t('上傳草稿','Upload draft'),publish:t('公開發布','Publish publicly'),future:t('排程發布','Schedule'),private:t('私密發布','Publish privately')}[mode]
  async function reviewPublish(e){
   e.preventDefault()
@@ -284,8 +286,8 @@ function PublishDialog({advanced,draft,t,close,block,copy,preflight,open}){
    const job={id:draft.id,revision:draft.revision,live,settings,accountId:account||null,parts,options,seo,kind,preserveDate,
     featuredSource,featuredImage:!file&&!cropCopy&&featuredImage!==''?Number(featuredImage):null}
    const estimate=await invoke('publish_estimate',{job})
-   if(!validEstimate(estimate))throw Error('estimate')
-   setReview({plan,job,profile,estimate})
+   if(!validEstimate(estimate)||!Object.hasOwn(statusText,estimate.status))throw Error('estimate')
+   setReview({plan,job:{...job,expectedStatus:estimate.status},profile,estimate})
   }catch(e){error(errorCode(e))}
   finally{sending.current=false;setEstimating(false);block(false);wait(false)}
  }

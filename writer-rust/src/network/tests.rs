@@ -52,6 +52,7 @@ pub(super) fn job(root: &Path, server: &TcpListener) -> Job {
         revision: 1,
         live: true,
         preserve_date: false,
+        expected_status: None,
         kind: None,
         featured_image: None,
         featured_source: None,
@@ -118,6 +119,137 @@ fn preserve_publication_date_uses_checked_remote_time() {
         else if expected == "downgrade" { assert_eq!(result.unwrap_err(), expected); }
         else { assert_eq!(result.unwrap()["requestedDate"], date); }
     }
+}
+
+/// (remote status, remote date, options, keep date, resulting status)
+fn linked_cases() -> Vec<(&'static str, &'static str, Value, bool, &'static str)> {
+    const FUTURE: &str = "2999-01-01T16:15:23";
+    const PAST: &str = "2020-01-01T16:15:23";
+    vec![
+        ("future", FUTURE, Value::Null, true, "future"),
+        ("future", FUTURE, Value::Null, false, "future"),
+        ("draft", FUTURE, Value::Null, false, "future"),
+        ("draft", PAST, Value::Null, false, "publish"),
+        ("future", FUTURE, json!({"date":""}), false, "publish"),
+        ("future", FUTURE, json!({"date":PAST}), false, "publish"),
+        ("private", PAST, Value::Null, false, "private"),
+        ("private", PAST, Value::Null, true, "private"),
+        ("private", PAST, json!({"visibility":"public"}), false, "publish"),
+        ("publish", PAST, Value::Null, false, "publish"),
+    ]
+}
+fn linked_job(root: &Path, srv: &TcpListener, status: &str, date: &str) -> (Job, Value) {
+    let mut j = job(root, srv);
+    j.parts = vec![j.parts.concat()];
+    let mut remote = post();
+    remote["status"] = json!(status);
+    remote["date_gmt"] = json!(date);
+    let state = State { post:42, version:version(&remote).unwrap(), ..Default::default() };
+    write_state(&root.join(format!("{}.remote", j.id)), &state).unwrap();
+    (j, remote)
+}
+#[test]
+fn review_and_write_agree_and_keep_untouched_schedule_and_privacy() {
+    for (status, date, options, keep, expected) in linked_cases() {
+        let dir = tempfile::tempdir().unwrap();
+        let srv = TcpListener::bind("127.0.0.1:0").unwrap();
+        let (mut j, mut remote) = linked_job(dir.path(), &srv, status, date);
+        j.preserve_date = keep;
+        j.options = serde_json::from_value(options.clone()).unwrap();
+        j.expected_status = Some(expected.into());
+        let mut review = job(dir.path(), &srv);
+        review.id = j.id.clone();
+        review.parts = j.parts.clone();
+        review.preserve_date = keep;
+        review.options = serde_json::from_value(options.clone()).unwrap();
+        let t = thread::spawn(move || {
+            for _ in 0..2 {
+                let (s, r, _) = request(&srv);
+                assert!(r.starts_with("GET /wp-json/wp/v2/posts/42?context=edit "));
+                respond(s, remote.clone());
+            }
+            let (s, _, bytes) = request(&srv);
+            let body: Value = serde_json::from_slice(&bytes).unwrap();
+            remote["status"] = body["status"].clone();
+            respond(s, remote);
+            body
+        });
+        let record = dir.path().join(format!("{}.remote", j.id));
+        let before = std::fs::read(&record).unwrap();
+        assert_eq!(estimate::estimate(dir.path(), review).unwrap()["status"], expected, "{status} {date} {options} {keep}");
+        assert_eq!(std::fs::read(&record).unwrap(), before);
+        publish(dir.path(), j).unwrap();
+        let body = t.join().unwrap();
+        assert_eq!(body["status"], expected, "{status} {date} {options} {keep}");
+        // An untouched date is judged but never written back.
+        assert_eq!(body.get("date_gmt").is_some(), keep || options.get("date").is_some());
+    }
+}
+
+#[test]
+fn a_status_other_than_the_confirmed_one_stops_before_any_write() {
+    let dir = tempfile::tempdir().unwrap();
+    let srv = TcpListener::bind("127.0.0.1:0").unwrap();
+    // Confirmed as scheduled, but the kept date is already in the past.
+    let (mut j, remote) = linked_job(dir.path(), &srv, "future", "2020-01-01T16:15:23");
+    let id = j.id.clone();
+    j.preserve_date = true;
+    j.expected_status = Some("future".into());
+    j.options = Some(serde_json::from_value(json!({"tags":["never created"]})).unwrap());
+    let t = thread::spawn(move || {
+        let (s, _, _) = request(&srv);
+        respond(s, remote);
+        srv
+    });
+    assert_eq!(publish(dir.path(), j).unwrap_err(), "status_changed");
+    let srv = t.join().unwrap();
+    srv.set_nonblocking(true).unwrap();
+    assert_eq!(srv.accept().unwrap_err().kind(), io::ErrorKind::WouldBlock);
+    assert_eq!(status(dir.path(), &id).unwrap()["pending"], false);
+}
+#[test]
+fn review_reports_remote_changes_and_lost_schedule_response_can_be_matched() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let srv = TcpListener::bind("127.0.0.1:0").unwrap();
+    let (j, remote) = linked_job(root, &srv, "future", "2999-01-01T16:15:23");
+    let id = j.id.clone();
+    let c = resolve(root, None, j.settings.clone()).unwrap();
+    let again = || {
+        let mut next = job(root, &srv);
+        next.id = id.clone();
+        next.parts = j.parts.clone();
+        next
+    };
+    let (review, retry, late_review) = (again(), again(), again());
+    let t = thread::spawn(move || {
+        let mut changed = remote.clone();
+        changed["title"]["raw"] = json!("changed on the site");
+        let (s, _, _) = request(&srv);
+        respond(s, changed);
+        let (s, _, _) = request(&srv);
+        respond(s, remote.clone());
+        // WordPress stores the update, but the response is lost.
+        let (s, r, b) = request(&srv);
+        assert!(r.starts_with("POST /wp-json/wp/v2/posts/42 "));
+        drop(s);
+        let sent: Value = serde_json::from_slice(&b).unwrap();
+        let mut stored = remote;
+        stored["title"]["raw"] = sent["title"].clone();
+        stored["content"]["raw"] = sent["content"].clone();
+        stored["modified_gmt"] = json!("2026-01-02T00:00:00");
+        // No second POST: the next request is the read-only match.
+        let (s, r, _) = request(&srv);
+        assert!(r.starts_with("GET /wp-json/wp/v2/posts/42?"), "{r}");
+        respond(s, stored);
+    });
+    assert_eq!(estimate::estimate(root, review).unwrap_err(), "conflict");
+    assert_eq!(publish(root, j).unwrap_err(), "pending");
+    assert_eq!(publish(root, retry).unwrap_err(), "pending");
+    assert_eq!(estimate::estimate(root, late_review).unwrap_err(), "pending");
+    let matched = sync::reconcile_pending_with(root, &c, 42, &id).unwrap();
+    assert_eq!((&matched["linked"], &matched["status"]), (&json!(true), &json!("future")));
+    t.join().unwrap();
 }
 
 #[test]
@@ -495,6 +627,7 @@ fn attachment_parts_upload_file_bytes_and_keep_the_draft_relative() {
         revision: draft.revision,
         live: true,
         preserve_date: false,
+        expected_status: None,
         kind: None,
         featured_image: None,
         featured_source: None,

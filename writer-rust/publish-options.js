@@ -174,7 +174,7 @@ export function check(o){
  if(o.date&&!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/.test(o.date))throw Error('date')
  return o
 }
-/** What the server will do: draft, private, future or publish (mirrors `Options::status`). */
+/** Planned action from local settings only (mirrors `Options::status`). Publish.jsx shows the server's answer. */
 export function action(live,form,touched,now=new Date()){
  if(!live)return 'draft'
  if(touched.has('visibility')&&form.visibility==='private')return 'private'

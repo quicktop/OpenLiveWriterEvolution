@@ -94,6 +94,9 @@ pub struct Job {
     live: bool,
     #[serde(default, rename = "preserveDate")]
     preserve_date: bool,
+    /// Status shown in the confirmation; a different outcome stops before any write.
+    #[serde(default, rename = "expectedStatus")]
+    expected_status: Option<String>,
     #[serde(default)]
     kind: Option<String>,
     #[serde(default, rename = "featuredImage")]
@@ -534,6 +537,47 @@ fn check(d: &store::Draft, root: &Path) -> Result<()> {
     }
     Ok(())
 }
+/// GET the linked item and require the revision this draft was based on.
+fn checked_item(wp: &Wp, route: &str, kind: &str, s: &State) -> Result<Value> {
+    let remote = response(
+        wp.request(Method::GET, &format!("{route}?context=edit"))
+            .send()
+            .map_err(|_| "network")?,
+    )?;
+    if !matches_item(&remote, kind, s.post) || version(&remote)? != s.version {
+        return Err("conflict");
+    }
+    Ok(remote)
+}
+/// Resulting status of an update and, with `keep`, the original UTC date.
+/// Shared by the review and the write so the confirmation names what happens.
+/// WordPress keeps an untouched date, so a future one still schedules the post;
+/// an untouched private post stays private.
+fn outcome(o: &advanced::Options, live: bool, keep: bool, remote: &Value, now: &str) -> Result<(&'static str, Option<String>)> {
+    let status = remote["status"].as_str().unwrap_or("");
+    let published = matches!(status, "publish" | "private");
+    if (!live && status != "draft") || (!keep && published && o.status(live, now) == "future") {
+        return Err("downgrade");
+    }
+    let date = remote["date_gmt"].as_str().filter(|d| advanced::valid_date(d));
+    if keep {
+        let date = date.ok_or("preserve_date")?;
+        if live && published && date > now {
+            return Err("downgrade");
+        }
+    }
+    let when = if keep { date } else { o.date.as_deref().or(date.filter(|_| !published)) };
+    let action = if !live {
+        "draft"
+    } else if o.visibility.as_deref().unwrap_or(status) == "private" {
+        "private"
+    } else if when.is_some_and(|d| d > now) {
+        "future"
+    } else {
+        "publish"
+    };
+    Ok((action, date.filter(|_| keep).map(str::to_owned)))
+}
 #[cfg(test)]
 pub fn publish(root: &Path, job: Job) -> Result<Value> {
     publish_with(root, job, &|_| {})
@@ -547,6 +591,7 @@ pub fn publish_with(root: &Path, job: Job, progress: &dyn Fn(Value)) -> Result<V
         revision,
         live,
         preserve_date,
+        expected_status,
         kind,
         featured_image,
         featured_source,
@@ -589,7 +634,6 @@ pub fn publish_with(root: &Path, job: Job, progress: &dyn Fn(Value)) -> Result<V
         return Err("site");
     }
     let now = advanced::now_gmt();
-    let requested_action = options.status(live, &now);
     let wp = Wp::new(&c, &site)?;
     let kind = kind.as_deref().unwrap_or_else(|| content_kind(&s)).to_owned();
     if s.post != 0 && kind != content_kind(&s) {
@@ -607,43 +651,24 @@ pub fn publish_with(root: &Path, job: Job, progress: &dyn Fn(Value)) -> Result<V
     if featured_image.is_some_and(|i| i >= total || c.route != "wp" || options.featured.is_some()) {
         return Err("media");
     }
-    let preflight = || -> Result<Option<String>> {
-        let remote = response(
-            wp.request(Method::GET, &format!("{route}?context=edit"))
-                .send()
-                .map_err(|_| "network")?,
-        )?;
-        if !matches_item(&remote, &kind, s.post) || version(&remote)? != s.version {
-            return Err("conflict");
-        }
-        if (!live && remote["status"] != "draft")
-            || (requested_action == "future" && matches!(remote["status"].as_str(), Some("publish" | "private")))
-        {
-            return Err("downgrade");
-        }
-        if preserve_date {
-            let date = remote["date_gmt"].as_str().filter(|d| advanced::valid_date(d))
-                .ok_or("preserve_date")?;
-            if live && date > now.as_str() && matches!(remote["status"].as_str(), Some("publish" | "private")) {
-                return Err("downgrade");
-            }
-            return Ok(Some(date.to_owned()));
-        }
-        Ok(None)
-    };
     step("check", 0);
-    if s.post == 0 {
+    let action = if s.post == 0 {
         if preserve_date { return Err("preserve_date"); }
         response(
             wp.request(Method::GET, "users/me?context=edit")
                 .send()
                 .map_err(|_| "network")?,
         )?;
+        options.status(live, &now)
     } else {
-        let original = preflight()?;
+        let remote = checked_item(&wp, &route, &kind, &s)?;
+        let (action, original) = outcome(&options, live, preserve_date, &remote, &now)?;
         if preserve_date { options.date = original; }
+        action
+    };
+    if expected_status.is_some_and(|v| v != action) {
+        return Err("status_changed");
     }
-    let action = options.status(live, &now);
     step("terms", 0);
     let (categories, tags) = options.terms(&wp)?;
     let slug = options
@@ -716,8 +741,9 @@ pub fn publish_with(root: &Path, job: Job, progress: &dyn Fn(Value)) -> Result<V
     step("image", total);
     // A featured-only upload also leaves time for the remote post to change.
     if s.post != 0 && total > 0 {
-        let checked = preflight()?;
-        if preserve_date && checked != options.date { return Err("conflict"); }
+        let remote = checked_item(&wp, &route, &kind, &s)?;
+        let (again, original) = outcome(&options, live, preserve_date, &remote, &now)?;
+        if again != action || (preserve_date && original != options.date) { return Err("conflict"); }
     }
     check(&draft, root)?;
     let mut body = json!({"title":draft.title,"content":html,"status":action});

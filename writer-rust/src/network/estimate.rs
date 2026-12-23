@@ -1,8 +1,9 @@
-//! Dry run. No WordPress requests, uploads or changes to the publication state.
+//! Dry run. No uploads or changes to the publication state. A linked draft makes
+//! read-only WordPress requests, because its status and date decide the outcome.
 use super::*;
 use std::collections::HashSet;
 
-fn estimate(root: &Path, job: Job) -> Result<Value> {
+pub(super) fn estimate(root: &Path, job: Job) -> Result<Value> {
     let id = &job.id;
     if !uuid::Uuid::parse_str(id).is_ok_and(|u| u.to_string() == *id) {
         return Err("invalid");
@@ -17,6 +18,9 @@ fn estimate(root: &Path, job: Job) -> Result<Value> {
     if !current.site.is_empty() && current.site != site.as_str() {
         return Err("site");
     }
+    let mut options = job.options.unwrap_or_default();
+    if job.preserve_date { options.date = None; }
+    options.check()?;
     let mut seen = HashSet::new();
     let mut reused = 0;
     let mut bytes = 0u64;
@@ -29,7 +33,20 @@ fn estimate(root: &Path, job: Job) -> Result<Value> {
             bytes += data.len() as u64;
         }
     }
-    Ok(json!({"newCount":seen.len(),"reusedCount":reused,"bytes":bytes}))
+    let now = advanced::now_gmt();
+    let status = if current.pending {
+        return Err("pending");
+    } else if current.post == 0 {
+        if job.preserve_date { return Err("preserve_date"); }
+        options.status(job.live, &now)
+    } else {
+        let kind = content_kind(&current);
+        if job.kind.as_deref().is_some_and(|k| k != kind) { return Err("kind"); }
+        let route = item_route(&content_base(&c, &current, kind)?, current.post);
+        let remote = checked_item(&Wp::new(&c, &site)?, &route, kind, &current)?;
+        outcome(&options, job.live, job.preserve_date, &remote, &now)?.0
+    };
+    Ok(json!({"newCount":seen.len(),"reusedCount":reused,"bytes":bytes,"status":status}))
 }
 
 #[tauri::command]
@@ -49,7 +66,7 @@ mod tests {
         let job = super::super::tests::job(root, &server);
         let path = root.join(format!("{}.remote", job.id));
         let bytes = part_image(root, &job.parts[1]).unwrap().2.len();
-        assert_eq!(estimate(root, job).unwrap(), json!({"newCount":1,"reusedCount":1,"bytes":bytes}));
+        assert_eq!(estimate(root, job).unwrap(), json!({"newCount":1,"reusedCount":1,"bytes":bytes,"status":"publish"}));
         assert!(!path.exists());
         server.set_nonblocking(true).unwrap();
         assert_eq!(server.accept().unwrap_err().kind(), std::io::ErrorKind::WouldBlock);
