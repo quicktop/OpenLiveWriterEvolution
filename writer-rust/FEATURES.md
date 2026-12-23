@@ -2,8 +2,8 @@
 
 [English](FEATURES.en.md) · 繁體中文
 
-適用版本：**0.4.0-alpha.68 · Windows x64 公開測試版（Public Preview）**
-下載：[writer-rust-v0.4.0-alpha.68 發行頁](https://github.com/quicktop/OpenLiveWriterEvolution/releases/tag/writer-rust-v0.4.0-alpha.68)
+適用版本：**0.4.0-alpha.69 · Windows x64 公開測試版（Public Preview）**
+下載：[writer-rust-v0.4.0-alpha.69 發行頁](https://github.com/quicktop/OpenLiveWriterEvolution/releases/tag/writer-rust-v0.4.0-alpha.69)
 
 Writer Rust 是為 WordPress 作者打造的 Windows 桌面寫作工具。你可以離線寫作、視覺編輯或直接改 HTML、處理圖片，確認無誤後再送到自己的網站。它是獨立程式，不使用 C# 版 Open Live Writer 的帳號與設定。
 
@@ -224,7 +224,7 @@ Writer Rust 是為 WordPress 作者打造的 Windows 桌面寫作工具。你可
 - 再次發布會更新同一篇網站文章。「檢查發布內容」需要連線讀取網站版本、排程與可見度。未變更可見度的私密文章維持私密，若送出時發布狀態與確認畫面不同，請重新檢查。
 - 網站版本已變更時，可**比對並合併**：逐段選本機、網站或兩者都保留。
 - 連線中斷、結果不明時，使用「核對發布結果（唯讀）」或直接查看網站，再決定是否重送。
-- 若 WordPress 圖片上傳結果不明，Writer 會暫停重送。請到網站媒體庫找到該圖片，將公開 HTTPS 網址貼到「預先上傳圖片」驗證。若清單沒有精選圖片的裁切副本，請從媒體庫重新選圖。
+- 若 WordPress 圖片上傳結果不明，Writer 會暫停重送。請到網站媒體庫找到該圖片，將公開 HTTPS 網址（超過 2560px 的圖片可直接用媒體庫顯示的 -scaled 網址）貼到「預先上傳圖片」驗證。若清單沒有精選圖片的裁切副本，請從媒體庫重新選圖。
 - 每篇文章保留最近 50 筆發布與傳輸紀錄。
 
 > [!CAUTION]

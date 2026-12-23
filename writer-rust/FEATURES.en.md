@@ -2,8 +2,8 @@
 
 English · [繁體中文](FEATURES.md)
 
-Version covered: **0.4.0-alpha.68 · Windows x64 Public Preview**
-Download: [writer-rust-v0.4.0-alpha.68 release page](https://github.com/quicktop/OpenLiveWriterEvolution/releases/tag/writer-rust-v0.4.0-alpha.68)
+Version covered: **0.4.0-alpha.69 · Windows x64 Public Preview**
+Download: [writer-rust-v0.4.0-alpha.69 release page](https://github.com/quicktop/OpenLiveWriterEvolution/releases/tag/writer-rust-v0.4.0-alpha.69)
 
 Writer Rust is a Windows desktop writing tool for WordPress authors. You can write offline, edit visually or directly in HTML, work on pictures, and send the post to your site when it is ready. It is a standalone application and does not use the accounts or settings of the C# edition of Open Live Writer.
 
@@ -224,7 +224,7 @@ Pictures can go to the WordPress media library or to your existing web space.
 - Publishing again updates the same post. Reviewing a linked post requires a connection to check its version, schedule and visibility. Private posts stay private unless you change visibility. If the status changes before submission, review the post again.
 - If the site version changed, use **Compare and merge** to keep local, site or both, paragraph by paragraph.
 - If the connection drops and the result is unknown, use **Verify publish outcome (read-only)** or check the site before sending again.
-- If WordPress does not confirm an image upload, Writer pauses retries. Find the image in the site's media library and paste its public HTTPS URL into **Stage images** for verification. If a cropped featured image is missing from the list, select it again from the media library.
+- If WordPress does not confirm an image upload, Writer pauses retries. Find the image in the site's media library and paste its public HTTPS URL (for pictures over 2560px, the -scaled address shown there works) into **Stage images** for verification. If a cropped featured image is missing from the list, select it again from the media library.
 - The last 50 publishing and transfer records are kept per article.
 
 > [!CAUTION]

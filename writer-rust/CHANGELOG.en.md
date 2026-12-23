@@ -2,6 +2,15 @@
 
 Newest first. Historical features and limitations describe each release at the time.
 
+## 0.4.0-alpha.69
+
+### Fixed
+
+- After an unconfirmed upload, pictures wider or taller than 2560px can be verified and recovered with the -scaled address shown in the WordPress media library.
+- Recovered pictures can be used as the featured image. If an earlier version saved no media ID, Writer looks it up when publishing.
+- An HTTP 403 from the host or a firewall is reported as such instead of as a wrong username or password.
+- Requests to WordPress now carry Writer's name and version (User-Agent), so hosts are less likely to block them as an unknown program. No user or site details are included.
+
 ## 0.4.0-alpha.68
 
 ### Improved
