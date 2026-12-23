@@ -574,9 +574,10 @@ export function Picture({t,target,close,apply,Effects=null}){
   }catch(e){error(String(e?.message||e));setBusy(false)}
  }
  async function copy(){
-  setNote('');error('')
+  setBusy(true);setNote('');error('')
   try{const src=await render();await copyImage(src);setNote(t('已複製到剪貼簿','Copied to clipboard'))}
   catch(e){error(String(e?.message||e))}
+  finally{setBusy(false)}
  }
  async function saveAs(event){
   event.preventDefault()
@@ -681,7 +682,9 @@ export function Picture({t,target,close,apply,Effects=null}){
  {fellBack&&<p className="pic-advice" role="status">{t(`此版本無法輸出 AVIF，已改用 ${fellBack.toUpperCase()}；原圖仍保留。`,`AVIF is not available in this build, so ${fellBack.toUpperCase()} was used; the original is kept.`)}</p>}
  {currentPreview&&<PictureCompare t={t} before={target.src} after={currentPreview} original={original}/>}
  {currentPreview&&s.targetKB>0&&dataUrlBytes(currentPreview)>s.targetKB*1024&&<p role="status">{t(`最小輸出為 ${formatBytes(dataUrlBytes(currentPreview))}，超過目標大小。`,`Smallest output is ${formatBytes(dataUrlBytes(currentPreview))}, above the target size.`)}</p>}
- <p>{err?(err==='avif-unavailable'?t('此版本無法輸出 AVIF，請改用 WebP 或 JPEG。','AVIF output is not available in this build; use WebP or JPEG.'):err==='effects-unavailable'?t('此版本無法套用特效。','Effects are not available in this build.'):t('無法處理，請縮小尺寸或更換圖片。','Cannot process. Reduce the dimensions or try another image.')+' ('+err+')'):valid?t(`輸出 ${size.width}×${size.height}，不會放大。動畫只保留第一格。`,`Output ${size.width}×${size.height}, never upscaled. Animation keeps the first frame only.`):''}{note&&' '+note}</p>
+ <p>{err?(err==='avif-unavailable'?t('此版本無法輸出 AVIF，請改用 WebP 或 JPEG。','AVIF output is not available in this build; use WebP or JPEG.'):err==='effects-unavailable'?t('此版本無法套用特效。','Effects are not available in this build.'):t('無法處理，請縮小尺寸或更換圖片。','Cannot process. Reduce the dimensions or try another image.')+' ('+err+')'):valid?t(`輸出 ${size.width}×${size.height}，不會放大。動畫只保留第一格。`,`Output ${size.width}×${size.height}, never upscaled. Animation keeps the first frame only.`):
+   !image?t('圖片載入中…','Loading picture…'):
+   s.logo&&logo.src&&!logo.img?t('標誌尚未載入；若持續如此，請更換或移除標誌。','The logo has not loaded; if this persists, change or remove it.'):t('最大輸出寬度須為 1 以上的整數。','Max output width must be a whole number of 1 or more.')}{note&&' '+note}</p>
  {showSaveAs&&<form className="pic-save-as" onSubmit={saveAs} aria-label={t('另存圖片','Save image as')}>
   <label>{t('檔名','Filename')}<input ref={saveInput} value={saveName} onChange={e=>setSaveName(e.target.value)}/></label>
   <label>{t('本機資料夾路徑','Local folder path')}<input value={directory} onChange={e=>setDirectory(e.target.value)}/></label>

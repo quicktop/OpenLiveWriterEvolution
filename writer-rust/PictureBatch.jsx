@@ -105,13 +105,17 @@ export function PictureBatch({t,close,insert,initialMode='each',accountId,accoun
  const [items,setItems]=useState([]),[s,setS]=useState(()=>batchDefaults(localStorage,accountId))
  const [busy,setBusy]=useState(false),[done,setDone]=useState(0),[warn,setWarn]=useState(''),[keep,setKeep]=useState(true)
  const [mode,setMode]=useState(()=>MODES.some(m=>m[0]===initialMode)?initialMode:'each'),[collage,setCollage]=useState(()=>normalizeCollage()),[collageAlt,setCollageAlt]=useState('')
- const file=useRef(null),live=useRef(true),logo=useLogo()
+ const [loading,setLoading]=useState(0)
+ const file=useRef(null),live=useRef(true),working=useRef(false),logo=useLogo()
  useEffect(()=>()=>{live.current=false},[])
  async function add(files){
+  // Nothing joins a run in progress: it would be dropped when the dialog closes. 處理中不接收新圖片。
+  if(working.current)return
   const list=Array.from(files||[]),room=LIMITS.batch-items.length
   const bad=list.filter(f=>acceptFile(f)).length
   const ok=list.filter(f=>!acceptFile(f)).slice(0,Math.max(0,room))
   setWarn(bad||list.length-bad>room?t(`已略過 ${bad+Math.max(0,list.length-bad-room)} 個檔案（僅限 5 MB 以下 PNG、JPEG、GIF、WebP，最多 ${LIMITS.batch} 張）。`,`Skipped ${bad+Math.max(0,list.length-bad-room)} file(s) (PNG, JPEG, GIF or WebP up to 5 MB, max ${LIMITS.batch}).`):'')
+  setLoading(n=>n+1)
   for(const f of ok){
    try{
     const src=await readFile(f),img=await loadImage(src)
@@ -119,16 +123,26 @@ export function PictureBatch({t,close,insert,initialMode='each',accountId,accoun
     setItems(x=>x.length>=LIMITS.batch?x:[...x,{id:++seq,name:f.name,src,img,alt:altFromName(f.name),status:'',error:''}])
    }catch{setWarn(t('部分圖片無法讀取。','Some images could not be read.'))}
   }
+  setLoading(n=>n-1)
  }
  const update=(id,patch)=>setItems(x=>x.map(i=>i.id===id?{...i,...patch}:i))
  async function paste(){
   try{const f=await readClipboardImages();if(f.length)add(f);else setWarn(t('剪貼簿沒有圖片。','No image on the clipboard.'))}
   catch{setWarn(t('無法讀取剪貼簿，請在此視窗按 Ctrl+V。','Clipboard access denied. Press Ctrl+V in this dialog.'))}
  }
+ // Why the action button is disabled, shown next to it. 按鈕停用原因。
+ const widthOk=mode==='watermark'||Number.isInteger(Number(s.width))&&Number(s.width)>=1
+ const blocker=loading?t('圖片讀取中…','Reading pictures…'):
+  !items.length?'':
+  !widthOk?t('最大輸出寬度須為 1 以上的整數。','Max output width must be a whole number of 1 or more.'):
+  s.logo&&logo.src&&!logo.img?t('標誌尚未載入；若持續如此，請更換或移除標誌。','The logo has not loaded; if this persists, change or remove it.'):
+  mode==='watermark'&&!hasWatermark(s,logo.img)?t('請先設定浮水印文字或標誌。','Set watermark text or a logo first.'):
+  mode==='collage'&&items.length<2?t('拼圖至少需要 2 張圖片。','A collage needs at least 2 pictures.'):
+  mode==='collage'&&items.length>LIMITS.collage?t(`拼圖最多 ${LIMITS.collage} 張，請移除多餘圖片。`,`A collage takes at most ${LIMITS.collage} pictures; remove some.`):''
+ const lock=value=>{working.current=value;setBusy(value)}
  async function run(){
   if(mode==='collage')return runCollage()
-  if(mode==='watermark'&&!hasWatermark(s,logo.img)){setWarn(t('請先設定浮水印文字或標誌。','Set watermark text or a logo first.'));return}
-  setBusy(true);setDone(0);setWarn('')
+  lock(true);setDone(0);setWarn('')
   const results=[]
   for(const i of items){
    if(!live.current)return
@@ -142,21 +156,17 @@ export function PictureBatch({t,close,insert,initialMode='each',accountId,accoun
    setDone(n=>n+1)
   }
   if(!live.current)return
-  setBusy(false)
-  if(!results.length){setWarn(t('沒有圖片處理成功。','No image was processed.'));return}
-  setBusy(true)
+  if(!results.length){lock(false);setWarn(t('沒有圖片處理成功。','No image was processed.'));return}
   try{await insert(results.map(r=>r.attrs))}
   catch{setWarn(t('寫入圖片檔失敗，請確認磁碟空間與圖片大小。','Could not save images. Check disk space and file sizes.'));return}
-  finally{setBusy(false)}
+  finally{lock(false)}
   const okIds=new Set(results.map(r=>r.id))
   if(results.length===items.length){close();return}
   setItems(x=>x.filter(i=>!okIds.has(i.id)))
   setWarn(t(`已插入 ${results.length} 張，以下圖片失敗。`,`Inserted ${results.length}; the images below failed.`))
  }
  async function runCollage(){
-  if(items.length<2){setWarn(t('拼圖至少需要 2 張圖片。','A collage needs at least 2 pictures.'));return}
-  if(items.length>LIMITS.collage){setWarn(t(`拼圖最多 ${LIMITS.collage} 張。`,`A collage takes at most ${LIMITS.collage} pictures.`));return}
-  setBusy(true);setDone(0);setWarn('')
+  lock(true);setDone(0);setWarn('')
   let src
   try{
    const r=renderCollage(items.map(i=>i.img),collage,s.width)
@@ -164,13 +174,13 @@ export function PictureBatch({t,close,insert,initialMode='each',accountId,accoun
    const img=await loadImage(r.src)
    src=await processPicture(img,r.src,{...s,crop:100,angle:0,logo:s.logo?logo.img:null,fallback:true})
    if(keep&&src!==r.src)await originalStore().remember(src,r.src,pictureRecipe(s,{},logo.img?logo.src:''))
-  }catch(e){if(live.current){setBusy(false);setWarn(t('無法產生拼圖，請減少圖片或縮小寬度。','Could not create the collage; use fewer pictures or a smaller width.')+' ('+String(e?.message||e)+')')}return}
+  }catch(e){if(live.current){lock(false);setWarn(t('無法產生拼圖，請減少圖片或縮小寬度。','Could not create the collage; use fewer pictures or a smaller width.')+' ('+String(e?.message||e)+')')}return}
   if(!live.current)return
   setDone(items.length)
-  const alt=collageAlt.trim()||items.map(i=>i.alt).filter(Boolean).join('、').slice(0,200)
+  const alt=collageAlt.trim()||items.map(i=>i.alt).filter(Boolean).join(t('、',', ')).slice(0,200)
   try{await insert([publishAttrs({src,alt})])}
-  catch{setWarn(t('寫入圖片檔失敗，請確認磁碟空間與圖片大小。','Could not save images. Check disk space and file sizes.'));setBusy(false);return}
-  setBusy(false);close()
+  catch{setWarn(t('寫入圖片檔失敗，請確認磁碟空間與圖片大小。','Could not save images. Check disk space and file sizes.'));lock(false);return}
+  lock(false);close()
  }
  const putCollage=patch=>setCollage(c=>normalizeCollage({...c,...patch}))
  return <Modal close={close} locked={busy}>
@@ -202,17 +212,18 @@ export function PictureBatch({t,close,insert,initialMode='each',accountId,accoun
     <label>{t('背景色','Background')}<input type="color" value={collage.background} disabled={busy} onChange={e=>putCollage({background:e.target.value})}/></label>
     <label>{t('拼圖替代文字','Collage alt text')}<input value={collageAlt} disabled={busy} placeholder={t('留白則合併各圖說明','Blank joins the picture alt texts')} onChange={e=>setCollageAlt(e.target.value)}/></label>
    </div>
-   {items.length>=2&&<CollagePreview t={t} items={items.slice(0,LIMITS.collage)} collage={collage} settings={s} logo={logo.img}/>}
+   {items.length>=2&&widthOk&&<CollagePreview t={t} items={items.slice(0,LIMITS.collage)} collage={collage} settings={s} logo={logo.img}/>}
   </div>}
-  <div className="batch-watermark-settings">
+  <fieldset className="batch-watermark-settings" disabled={busy}>
    <Settings t={t} value={s} set={setS} logo={logo} allowTarget={mode!=='watermark'} allowMaxLabel={mode==='watermark'?t('（此模式忽略寬度與格式）寬度','(ignored in this mode) Width'):undefined}/>
-   {mode!=='collage'&&(mode==='watermark'||hasWatermark(s,logo.img))&&<BatchWatermarkPreview t={t} items={items} settings={s} mode={mode} logo={logo.img}/>}
-  </div>
+   {mode!=='collage'&&widthOk&&(mode==='watermark'||hasWatermark(s,logo.img))&&<BatchWatermarkPreview t={t} items={items} settings={s} mode={mode} logo={logo.img}/>}
+  </fieldset>
   <AutoPasteSettings t={t} accounts={accounts} accountId={accountId}/>
-  <label className="check"><input type="checkbox" checked={keep} onChange={e=>setKeep(e.target.checked)}/>{t('在本機保留原圖（不會發布）','Keep originals on this PC (never published)')}</label>
-  <p>{warn}{busy&&` ${done}/${items.length}`}</p>
+  <label className="check"><input type="checkbox" checked={keep} disabled={busy} onChange={e=>setKeep(e.target.checked)}/>{t('在本機保留原圖（不會發布）','Keep originals on this PC (never published)')}</label>
+  <p role="status">{warn}{busy&&` ${done}/${items.length}`}</p>
+  {!busy&&blocker&&<p id="batch-blocker" className="batch-blocker" role="status">{blocker}</p>}
   {busy&&<progress max={items.length} value={done}/>}
   <div className="row"><button disabled={busy} onClick={close}>{t('取消','Cancel')}</button>
-  <button className="primary" disabled={busy||!items.length||!!(s.logo&&logo.src&&!logo.img)} onClick={run}>{busy?t('處理中…','Processing…'):mode==='collage'?t(`合併 ${items.length} 張並插入`,`Combine ${items.length} & insert`):t(`處理並插入 ${items.length} 張`,`Process & insert ${items.length}`)}</button></div>
+  <button className="primary" disabled={busy||!items.length||!!blocker} aria-describedby={!busy&&blocker?'batch-blocker':undefined} onClick={run}>{busy?t('處理中…','Processing…'):mode==='collage'?t(`合併 ${items.length} 張並插入`,`Combine ${items.length} & insert`):t(`處理並插入 ${items.length} 張`,`Process & insert ${items.length}`)}</button></div>
   </div></Modal>
 }

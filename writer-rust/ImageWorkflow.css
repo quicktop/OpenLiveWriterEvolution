@@ -1,7 +1,9 @@
-﻿.image-workflow { display:grid; gap:.7rem; width:min(38rem,78vw); max-height:78vh; overflow:auto; }
+﻿.image-workflow { display:grid; gap:.7rem; width:100%; min-width:0; }
 .image-workflow h2 { margin:0; }
 .image-workflow fieldset { display:grid; gap:.65rem; min-width:0; margin:0; }
 .image-workflow label { display:flex; flex-wrap:wrap; gap:.4rem; align-items:center; justify-content:space-between; }
 .image-workflow input:not([type=checkbox]), .image-workflow select { min-width:0; flex:1 1 12rem; }
+.image-workflow label:has(> input[type=checkbox]) { flex-wrap:nowrap; justify-content:flex-start; }
+.image-workflow input[type=checkbox] { flex:none; width:auto; }
 .image-workflow output { display:block; overflow-wrap:anywhere; }
 .image-workflow footer { display:flex; flex-wrap:wrap; gap:.5rem; margin-top:.75rem; }
