@@ -69,15 +69,16 @@ const wrap=(css,media)=>media?`@media ${media.replace(/[{}<;]/g,'')}{${css}}`:cs
 // Collects the site's theme CSS through `get(href)` (null = homepage; otherwise an
 // absolute same-origin URL). At most MAX_SHEETS stylesheet requests, one level of
 // @import, MAX_CSS characters. Throws only when the homepage itself fails.
+// `missed` counts every skipped sheet; `failed` only the requests that errored.
 export async function collectTheme(site,get,{limit=MAX_SHEETS}={}){
  const page=await get(null)
- let requests=0,fetched=0,missed=0
+ let requests=0,fetched=0,missed=0,failed=0
  async function load(href,media,base,depth){
    const url=sameOrigin(href,base,site)
    if(!url||requests>=limit){missed++;return ''}
    requests++
    let css
-   try{css=String(await get(url))}catch{missed++;return ''}
+   try{css=String(await get(url))}catch{missed++;failed++;return ''}
    fetched++
    const parts=[]
    for(const i of imports(css)){if(depth<1)parts.push(await load(i.href,i.media,url,depth+1));else missed++}
@@ -88,7 +89,7 @@ export async function collectTheme(site,get,{limit=MAX_SHEETS}={}){
  for(const s of sheets(page))out.push(s.href!==undefined?await load(s.href,s.media,site,0):wrap(scrub(s.css),s.media))
  let css=out.filter(Boolean).join('\n')
  if(css.length>MAX_CSS){css=css.slice(0,MAX_CSS);missed++}
- return {css,sheets:fetched,missed}
+ return {css,sheets:fetched,missed,failed}
 }
 
 const escape=s=>String(s??'').replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`)

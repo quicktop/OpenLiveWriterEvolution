@@ -115,3 +115,107 @@ test('theme preview: cache on select, explicit fetch, devices, sandboxed and ine
   dom.window.close()
  }
 })
+
+// ---- Regressions: slow responses, account switches, offline fallback ------
+const B='11111111-2222-4333-8444-555555555555'
+const deferred=()=>{let resolve;const promise=new Promise(r=>{resolve=r});return {promise,resolve}}
+const cached=(css,sheets=1)=>({css,sheets,saved:1700000000})
+
+// Mounts the dialog with two synthetic accounts; `handlers` answers each command.
+async function mount(handlers,run){
+ const dom=setup()
+ const {ThemePreview,createElement,act,createRoot}=await load()
+ const calls=[]
+ globalThis.__invoke=async(cmd,args)=>{
+  calls.push([cmd,args])
+  if(cmd==='accounts')return [{id:ID,name:'A',settings:{site:SITE}},{id:B,name:'B',settings:{site:'https://other.test/'}}]
+  return handlers[cmd]?handlers[cmd](args):null
+ }
+ const root=createRoot(document.querySelector('main'))
+ let mounted=true
+ const ui={
+  calls,
+  select:()=>document.querySelector('select'),
+  srcdoc:()=>document.querySelector('iframe').getAttribute('srcdoc'),
+  status:()=>document.querySelector('.theme-preview-status')?.textContent||'',
+  settle:()=>act(flush),
+  choose:async v=>{await act(async()=>{const s=ui.select();s.value=v;s.dispatchEvent(new dom.window.Event('change',{bubbles:true}))});await act(flush)},
+  click:async label=>{await act(async()=>button(label).click());await act(flush)},
+  unmount:async()=>{mounted=false;await act(async()=>root.unmount())},
+ }
+ try{
+  await act(async()=>root.render(createElement(ThemePreview,{t:(_,en)=>en,draft:{title:'T',html:'<p>x</p>'},close:()=>{}})))
+  await act(flush)
+  await run(ui)
+ }finally{
+  if(mounted)await ui.unmount()
+  delete globalThis.__invoke
+  dom.window.close()
+ }
+}
+const page='<link rel="stylesheet" href="/a.css">'
+
+test('a slow cache read never replaces freshly fetched styles',async()=>{
+ const slow=deferred()
+ await mount({theme_cache:()=>slow.promise,theme_resource:a=>a.href?'.fresh{}':page,theme_cache_save:a=>cached(a.css,a.sheets)},async ui=>{
+  await ui.choose(ID)
+  await ui.click('Fetch site styles')
+  slow.resolve(cached('.stale{}'));await ui.settle()
+  if(!ui.calls.some(c=>c[0]==='theme_resource'))await ui.click('Fetch site styles')
+  assert.ok(ui.srcdoc().includes('.fresh{')&&!ui.srcdoc().includes('.stale{'))
+  assert.match(ui.status(),/Site styles fetched/)
+ })
+})
+
+test('late cache reads stay with their own request across account switches',async()=>{
+ const reads=[]
+ await mount({theme_cache:a=>{const d=deferred();reads.push(d);return d.promise}},async ui=>{
+  await ui.choose(ID);await ui.choose(B)
+  reads[1].resolve(cached('.of-b{}'));await ui.settle()
+  reads[0].resolve(cached('.of-a{}'));await ui.settle()
+  assert.ok(ui.srcdoc().includes('.of-b{')&&!ui.srcdoc().includes('.of-a{'))
+  // A → B → A, then clear: the first, late read of A must not bring the cache back.
+  await ui.choose(ID);await ui.choose(B);await ui.choose(ID)
+  reads[4].resolve(cached('.of-a{}'));await ui.settle()
+  await ui.click('Clear cache')
+  reads[2].resolve(cached('.of-a{}'));await ui.settle()
+  assert.ok(!ui.srcdoc().includes('.of-a{'))
+ })
+})
+
+test('a slow cache clear cannot be overtaken by an account switch',async()=>{
+ const slow=deferred()
+ await mount({theme_cache:a=>cached(a.accountId===ID?'.of-a{}':'.of-b{}'),theme_cache_clear:()=>slow.promise},async ui=>{
+  await ui.choose(ID)
+  await ui.click('Clear cache')
+  assert.equal(ui.select().disabled,true)
+  assert.ok(button('Fetch site styles').disabled&&button('Clear cache').disabled)
+  slow.resolve(null);await ui.settle()
+  assert.equal(ui.select().disabled,false)
+  await ui.choose(B)
+  assert.ok(ui.srcdoc().includes('.of-b{'))
+ })
+})
+
+test('failed stylesheet requests keep the richer offline cache',async()=>{
+ await mount({theme_cache:()=>cached('.good{}',2),theme_resource:a=>{if(a.href)throw 'network';return '<style>.inline{}</style>'+page},theme_cache_save:a=>cached(a.css,a.sheets)},async ui=>{
+  await ui.choose(ID)
+  await ui.click('Fetch site styles')
+  assert.ok(!ui.calls.some(c=>c[0]==='theme_cache_save'),'partial result must not overwrite the cache')
+  assert.ok(ui.srcdoc().includes('.good{'))
+  assert.match(ui.status(),/Offline cache/)
+  assert.match(ui.status(),/could not be fetched; kept/)
+ })
+})
+
+test('closing during a slow fetch sends no further requests',async()=>{
+ const slow=deferred()
+ await mount({theme_resource:a=>a.href?'p{}':slow.promise},async ui=>{
+  await ui.choose(ID)
+  await ui.click('Fetch site styles')
+  await ui.unmount()
+  slow.resolve(page+'<link rel="stylesheet" href="/b.css">')
+  await flush();await flush()
+  assert.deepEqual(ui.calls.map(c=>c[0]),['accounts','theme_cache','theme_resource'])
+ })
+})

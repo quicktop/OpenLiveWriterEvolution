@@ -89,3 +89,10 @@ test('original links and display images both enter the upload queue',()=>{
  assert.equal(parts.join(''),html)
  assert.equal(parts[3],path)
 })
+
+import {readFileSync} from 'node:fs'
+test('dialog dark colours follow the app theme, not only the OS',()=>{
+ const css=readFileSync(new URL('../ThemePreview.css',import.meta.url),'utf8')
+ assert.ok(!/prefers-color-scheme/.test(css))
+ for(const c of ['hint','status','stage'])assert.match(css,new RegExp(`:root\\[data-theme=dark\\][^{]*\\.theme-preview-${c}`))
+})

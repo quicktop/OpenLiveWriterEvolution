@@ -18,9 +18,9 @@ const when=(t,s)=>s?new Date(s*1000).toLocaleString(t('zh-TW','en-US')):''
  */
 export function ThemePreview({t,draft,close,resolveHtml}){
  const [accounts,list]=useState([]),[id,select]=useState(''),[theme,setTheme]=useState(null)
- const [custom,setCustom]=useState(''),[device,setDevice]=useState('desktop'),[busy,lock]=useState(false)
+ const [custom,setCustom]=useState(''),[device,setDevice]=useState('desktop'),[busy,lock]=useState(''),[reading,setReading]=useState(false)
  const [message,note]=useState(''),[body,setBody]=useState(''),[width,setWidth]=useState(0)
- const live=useRef(true),stage=useRef(null),pick=useRef('')
+ const live=useRef(true),stage=useRef(null),pick=useRef(0)
  useEffect(()=>{live.current=true;return ()=>{live.current=false}},[])
  useEffect(()=>{invoke('accounts').then(a=>{if(live.current)list((a||[]).filter(x=>x?.settings?.site))}).catch(()=>live.current&&note(t('無法取得帳號。','Accounts unavailable.')))},[])
  useEffect(()=>{
@@ -38,35 +38,49 @@ export function ThemePreview({t,draft,close,resolveHtml}){
  },[])
 
  async function choose(next){
-   select(next);pick.current=next;setTheme(null);note('')
+   // Every selection gets its own number, so a late read of an earlier one (even of
+   // the same account) is dropped. Fetch waits for the read: it cannot be overtaken.
+   const mine=++pick.current
+   select(next);setTheme(null);note('');setReading(!!next)
    if(!next)return
    try{
      const cached=await invoke('theme_cache',{accountId:next})
-     if(live.current&&pick.current===next&&cached)setTheme({...cached,source:'cache'})
+     if(live.current&&pick.current===mine&&cached)setTheme({...cached,source:'cache'})
    }catch{}
+   finally{if(live.current&&pick.current===mine)setReading(false)}
  }
  async function fetchTheme(){
    const account=accounts.find(a=>a.id===id)
    if(!account)return
-   lock(true);note('')
+   lock('fetch');note('')
    try{
-     const got=await collectTheme(account.settings.site,href=>invoke('theme_resource',href?{accountId:id,href}:{accountId:id}))
-     if(!live.current||pick.current!==id)return
+     // A closed dialog must not keep requesting the remaining stylesheets.
+     const got=await collectTheme(account.settings.site,async href=>{
+       if(!live.current)throw 'closed'
+       return invoke('theme_resource',href?{accountId:id,href}:{accountId:id})
+     })
+     if(!live.current)return
+     const offline=theme?.source==='cache'?' '+t('改用離線快取。','Using the offline cache.'):''
+     // A flaky connection must not replace a fuller saved theme with a partial one.
+     if(theme&&got.failed&&got.sheets<theme.sheets){note(t(`有 ${got.failed} 個樣式表未能取得，保留原有樣式；若要改用本次結果，請先清除快取。`,`${got.failed} stylesheet(s) could not be fetched; kept the previous styles. Clear the cache first to use a partial result.`)+offline);return}
      if(!got.css.trim()){note(t('網站首頁沒有可用的樣式表。','No usable stylesheets were found on the homepage.'));return}
      let saved={css:got.css,sheets:got.sheets,saved:Math.floor(Date.now()/1000)}
      try{saved=await invoke('theme_cache_save',{accountId:id,css:got.css,sheets:got.sheets})}catch{note(t('樣式已取得，但無法存入離線快取。','Styles fetched but could not be cached offline.'))}
-     if(!live.current||pick.current!==id)return
+     if(!live.current)return
      setTheme({...saved,source:'live',missed:got.missed})
      if(got.missed)note(t(`有 ${got.missed} 個樣式表未能取得，預覽可能不完整。`,`${got.missed} stylesheet(s) could not be fetched; the preview may be incomplete.`))
    }catch(e){
      if(!live.current)return
      const why=themeError(typeof e==='string'?e:'',t)
      note(theme?.source==='cache'?why+' '+t('改用離線快取。','Using the offline cache.'):why)
-   }finally{if(live.current)lock(false)}
+   }finally{if(live.current)lock('')}
  }
  async function forget(){
+   // Locked so the result cannot land on another account selected meanwhile.
+   lock('clear')
    try{await invoke('theme_cache_clear',{accountId:id});if(live.current){setTheme(null);note(t('已清除此網站的離線快取。','Offline cache cleared for this site.'))}}
-   catch{note(t('無法清除快取。','Could not clear the cache.'))}
+   catch{if(live.current)note(t('無法清除快取。','Could not clear the cache.'))}
+   finally{if(live.current)lock('')}
  }
 
  const size=DEVICES.find(d=>d.id===device)||DEVICES[0]
@@ -75,22 +89,23 @@ export function ThemePreview({t,draft,close,resolveHtml}){
  const status=theme?(theme.source==='cache'
    ?t(`離線快取（${when(t,theme.saved)}，${theme.sheets} 個樣式表）`,`Offline cache (${when(t,theme.saved)}, ${theme.sheets} stylesheet(s))`)
    :t(`已取得網站樣式（${theme.sheets} 個樣式表）`,`Site styles fetched (${theme.sheets} stylesheet(s))`))
+   :reading?t('讀取離線快取中…','Reading the offline cache…')
    :id?t('尚無此網站的樣式，請按「讀取網站樣式」。','No styles for this site yet. Press “Fetch site styles”.'):''
 
- return <Modal close={close} locked={busy}><div className="theme-dialog theme-preview">
+ return <Modal close={close} locked={!!busy}><div className="theme-dialog theme-preview">
   <h2>{t('網站樣式預覽','Theme preview')}</h2>
   <p className="theme-preview-hint">{t('只在按下讀取時以公開、唯讀方式取得網站首頁與同站樣式表；不傳帳密、不跟隨轉址。預覽不執行腳本、不載入外部資源，也不會修改文章。','Fetches the public homepage and same-site stylesheets only when you press Fetch, without credentials or redirects. The preview runs no scripts, loads nothing external and never changes the post.')}</p>
   <div className="theme-preview-bar">
-   <select aria-label={t('網站','Site')} disabled={busy} value={id} onChange={e=>choose(e.target.value)}>
+   <select aria-label={t('網站','Site')} disabled={!!busy} value={id} onChange={e=>choose(e.target.value)}>
     <option value="">{t('選擇網站','Select a site')}</option>
     {accounts.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}
    </select>
-   <button disabled={!id||busy} onClick={fetchTheme}>{busy?t('讀取中…','Fetching…'):t('讀取網站樣式','Fetch site styles')}</button>
-   <button disabled={!id||busy||!theme} onClick={forget}>{t('清除快取','Clear cache')}</button>
+   <button disabled={!id||!!busy||reading} onClick={fetchTheme}>{busy==='fetch'?t('讀取中…','Fetching…'):t('讀取網站樣式','Fetch site styles')}</button>
+   <button disabled={!id||!!busy||!theme} onClick={forget}>{t('清除快取','Clear cache')}</button>
    <div className="theme-preview-devices" role="group" aria-label={t('裝置寬度','Device width')}>
     {DEVICES.map(d=><button key={d.id} aria-pressed={device===d.id} className={device===d.id?'active':''} onClick={()=>setDevice(d.id)} title={`${d.width}px`}>{t(d.zh,d.en)}</button>)}
    </div>
-   <button className="primary" disabled={busy} onClick={close}>{t('關閉','Close')}</button>
+   <button className="primary" disabled={!!busy} onClick={close}>{t('關閉','Close')}</button>
   </div>
   {(status||message)&&<p className="theme-preview-status" role="status">{status}{status&&message?' · ':''}{message}</p>}
   <div className="theme-preview-stage" ref={stage}>
