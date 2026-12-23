@@ -10,7 +10,8 @@ export async function layoutFixtureCss() {
   const files = [
     'PictureBatch.css', 'dpi.css', 'style.css', 'dialog.css', 'accounts.css',
     'Ribbon.css', 'preferences.css', 'ArticleCenter.css', 'publish.css',
-    'autosave.css', 'EditorContext.css', 'PostProperties.css', 'Tabs.css'
+    'autosave.css', 'EditorContext.css', 'PostProperties.css', 'Tabs.css',
+    'EditorExperience.css'
   ]
   const sheets = await Promise.all(files.map(file => readFile(new URL('../../' + file, import.meta.url), 'utf8')))
   return sheets.map(sheet => sheet.replace(/^\uFEFF/, '')).join('\n').replace("@import './dpi.css';", '')
@@ -25,8 +26,28 @@ export function layoutFixtureHtml(css, lang, theme) {
   const option = `<option>${site} · https://${'example-'.repeat(18)}.invalid</option>`
   const browse = zh ? '瀏覽…' : 'Browse…'
   const command = `<button type="button">${long}</button>`
+  // CodeMirror injects these at runtime, ahead of app styles (drift-checked in ui-layout.test.js).
+  const searchBaseCss = `.cm-base .cm-panel.cm-search{padding:2px 6px 4px;position:relative}
+    .cm-base .cm-panel.cm-search [name=close]{position:absolute;top:0;right:4px;background-color:inherit;border:none;font:inherit;padding:0;margin:0}
+    .cm-base .cm-panel.cm-search input,.cm-base .cm-panel.cm-search button,.cm-base .cm-panel.cm-search label{margin:.2em .6em .2em 0}
+    .cm-base .cm-panel.cm-search input[type=checkbox]{margin-right:.2em}
+    .cm-base .cm-panel.cm-search label{font-size:80%;white-space:pre}`
+  // Same phrases as sourceSearchLanguage in editor-experience.js.
+  const [find, replace, next, previous, all, matchCase, regexp, byWord, replaceAll, close] = zh
+    ? ['搜尋', '取代', '下一個', '上一個', '全選', '區分大小寫', '正規表示式', '全字比對', '全部取代', '關閉']
+    : ['Find', 'Replace', 'next', 'previous', 'all', 'match case', 'regexp', 'by word', 'replace all', 'close']
+  const field = (name, label) => `<input class="cm-textfield" name="${name}" placeholder="${label}">`
+  const action = (name, label) => `<button class="cm-button" name="${name}" type="button">${label}</button>`
+  const toggle = (name, label) => `<label><input type="checkbox" name="${name}">${label}</label>`
+  const panel = width => `<div class="cm-editor cm-base search-fixture" style="width:${width};display:none">
+    <div class="cm-panels cm-panels-top"><div class="cm-search cm-panel">
+      ${field('search', find)}${action('next', next)}${action('prev', previous)}${action('select', all)}
+      ${toggle('case', matchCase)}${toggle('re', regexp)}${toggle('word', byWord)}<br>
+      ${field('replace', replace)}${action('replace', replace)}${action('replaceAll', replaceAll)}
+      <button name="close" aria-label="${close}" type="button">×</button>
+    </div></div></div>`
   return `<!doctype html><html lang="${lang}" data-theme="${theme}">
-  <meta charset="utf-8"><style>${css}</style><body style="margin:0">
+  <meta charset="utf-8"><style>${searchBaseCss}\n${css}</style><body style="margin:0">
   <div class="prefs">
     <div class="pref-sidebar">
       <input class="pref-search" type="search" aria-label="${heading}">
@@ -76,6 +97,10 @@ export function layoutFixtureHtml(css, lang, theme) {
   </dialog>
   <dialog id="publish"><div class="publish-dialog"><h2>${heading}</h2>
     <label class="account">${heading}<select>${option}</select></label>
+    <details class="advanced" open><summary>${heading}</summary><div class="cats">
+      <label><input type="checkbox" checked><span>${long}</span></label>
+      <label><input type="checkbox"><span>${site}</span></label>
+    </div></details>
     <div class="row"><button class="primary">${long}</button></div>
   </div></dialog>
   <dialog id="articles"><div class="article-center">
@@ -88,6 +113,7 @@ export function layoutFixtureHtml(css, lang, theme) {
       <button class="primary">${long}</button>${command.repeat(5)}
     </div>
   </div></dialog>
+  ${panel('100%')}${panel('260px')}
   <div class="overlay" hidden style="display:none"><div role="dialog"><h3>${long}</h3>
     <button>${heading}</button><button class="primary">${heading}</button>
   </div></div>
@@ -139,6 +165,41 @@ export function inspectUiLayout(doc) {
     check(ratio >= 4.5, `${label} contrast ${ratio.toFixed(2)}:1`)
   }
   const css = selector => computed(query(selector))
+  const shown = element => element.getClientRects().length > 0
+  const textRects = element => {
+    const boxes = []
+    const walker = doc.createTreeWalker(element, 4) // text nodes
+    for (let node; (node = walker.nextNode());) {
+      if (!node.textContent.trim() || node.parentElement.closest('select')) continue
+      const range = doc.createRange()
+      range.selectNodeContents(node)
+      boxes.push(...range.getClientRects())
+    }
+    return boxes
+  }
+  const overlaps = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 &&
+    Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1
+  // Every visible label keeps its text inside itself; every checkbox stays square, beside its text.
+  const stacked = []
+  const labels = (root, name, beside = failures) => {
+    for (const label of [...root.querySelectorAll('label')].filter(shown)) {
+      const what = `${name} label "${label.textContent.trim().slice(0, 24)}"`
+      const own = rect(label)
+      const texts = textRects(label)
+      check(texts.every(box => box.left >= own.left - 1 && box.right <= own.right + 1), `${what} text overflows`)
+      check(own.left >= rect(root).left - 1 && own.right <= rect(root).right + 1, `${what} overflows its container`)
+      const box = label.querySelector('input[type=checkbox]')
+      if (!box) continue
+      const {width, height} = rect(box)
+      const square = rect(box)
+      check(Math.abs(width - height) <= 1 && width >= 12 && width <= 24, `${what} checkbox is ${width}x${height}`)
+      check(square.left >= own.left - 1 && square.right <= own.right + 1, `${what} checkbox overflows`)
+      check(!texts.some(text => overlaps(text, square)), `${what} text overlaps checkbox`)
+      if (!texts.some(text => text.top < square.bottom && text.bottom > square.top)) {
+        beside.push(`${what} text is not beside its checkbox`)
+      }
+    }
+  }
 
   const narrow = win.innerWidth <= 520
   const prefsPage = query('.pref-page')
@@ -155,6 +216,9 @@ export function inspectUiLayout(doc) {
   verifyContrast(css('.pref-page input[type=number]').color, css('.pref-page input[type=number]').backgroundColor, 'number input')
   verifyContrast(css('.pref-foot .primary').color, css('.pref-foot .primary').backgroundColor, 'settings primary action')
 
+  // Known: long bare-text preference labels wrap under their checkbox (flex-wrap). Reported, not failed.
+  labels(prefsPage, 'preferences', stacked)
+
   const accounts = query('#accounts')
   accounts.showModal()
   inViewport(accounts, 'accounts dialog')
@@ -168,6 +232,7 @@ export function inspectUiLayout(doc) {
   verifyContrast(css('.accounts .success').color, css('.accounts .offer').backgroundColor, 'account success')
   accounts.scrollTop = accounts.scrollHeight
   check(rect(query('[data-close]')).bottom <= rect(accounts).bottom, 'last account action reachable')
+  labels(accounts, 'accounts')
   accounts.close()
 
   const publish = query('#publish')
@@ -175,6 +240,7 @@ export function inspectUiLayout(doc) {
   fits(publish, 'publish dialog')
   const picker = query('.publish-dialog .account select')
   check(rect(picker).right <= rect(picker.parentElement).right, 'publish account selector fits its label')
+  labels(publish, 'publish')
   publish.close()
 
   const articles = query('#articles')
@@ -198,6 +264,31 @@ export function inspectUiLayout(doc) {
   check(actions.scrollHeight > actions.clientHeight, 'long article center actions scroll')
   verifyContrast(css('.ac-menu .primary').color, computed(actions).backgroundColor, 'article menu primary action')
   articles.close()
+
+  for (const editor of doc.querySelectorAll('.search-fixture')) {
+    editor.style.display = ''
+    const panel = editor.querySelector('.cm-search')
+    const name = `search panel (${editor.style.width})`
+    fits(panel, name)
+    labels(panel, name)
+    const controls = [...panel.children].filter(shown).filter(element => element.tagName !== 'BR')
+    const bounds = rect(panel)
+    controls.forEach((control, index) => {
+      const box = rect(control)
+      const what = `${name} ${control.getAttribute('name') || control.textContent.trim()}`
+      check(box.left >= bounds.left - 1 && box.right <= bounds.right + 1, `${what} overflows`)
+      for (const other of controls.slice(index + 1)) {
+        check(!overlaps(box, rect(other)), `${what} overlaps ${other.getAttribute('name') || other.textContent.trim()}`)
+      }
+    })
+    for (const option of panel.querySelectorAll('label')) {
+      check(new Set(textRects(option).map(box => Math.round(box.top))).size === 1,
+        `${name} option "${option.textContent}" wraps`)
+    }
+    check(rect(panel.querySelector('input[name=replace]')).top >= rect(panel.querySelector('input[name=search]')).bottom - 1,
+      `${name} replace row is not below find`)
+    editor.style.display = 'none'
+  }
 
   const overlay = query('.overlay')
   overlay.hidden = false
@@ -227,5 +318,5 @@ export function inspectUiLayout(doc) {
   inViewport(ribbon, 'ribbon context menu')
   fits(ribbon, 'ribbon context menu')
   wraps(ribbon.firstElementChild, 'ribbon command')
-  return {failures, viewport: [win.innerWidth, win.innerHeight], deviceScale: win.devicePixelRatio}
+  return {failures, stacked, viewport: [win.innerWidth, win.innerHeight], deviceScale: win.devicePixelRatio}
 }

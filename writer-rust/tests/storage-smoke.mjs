@@ -1,6 +1,6 @@
 // Exercise real WebView2 profiles across restarts. No user folders, accounts or network.
 import {spawn} from 'node:child_process'
-import {existsSync,rmSync} from 'node:fs'
+import {existsSync} from 'node:fs'
 import {randomUUID} from 'node:crypto'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
@@ -8,6 +8,7 @@ import {setTimeout as wait} from 'node:timers/promises'
 import {once} from 'node:events'
 import assert from 'node:assert/strict'
 import {createServer} from 'node:net'
+import {removeSandbox,waitForRelease,withCleanup} from './fixtures/sandbox.mjs'
 const id=randomUUID(),sandbox=join(tmpdir(),'writer-test-'+id)
 assert.ok(!existsSync(sandbox))
 async function run(check){
@@ -19,7 +20,7 @@ async function run(check){
  delete env.WEBVIEW2_USER_DATA_FOLDER
  const app=spawn(process.argv[2]||'target/x86_64-pc-windows-msvc/release/writer-rust.exe',[],{env,windowsHide:true})
  let ws
- try{
+ await withCleanup(async()=>{
   let page
   for(let i=0;i<100&&!page;i++){
    await wait(200)
@@ -49,18 +50,19 @@ async function run(check){
   const exit=once(app,'exit')
   await evaluate('window.__TAURI_INTERNALS__.invoke("plugin:window|destroy",{label:"main"});true').catch(()=>{})
   for(let i=0;i<30&&app.exitCode===null;i++)await wait(100)
-  if(app.exitCode===null)app.kill()
+  assert.notEqual(app.exitCode,null,'Window destroy did not end the app')
   await exit
- }finally{
+ },async()=>{
   ws?.close()
   if(app.exitCode===null){app.kill();await once(app,'exit')}
-  await wait(750)
- }
+  // The next launch reuses this profile: an old browser process would ignore its new debug port.
+  await waitForRelease(sandbox)
+ })
 }
 const paths={drafts:join(sandbox,'稿件'),images:join(sandbox,'圖片'),backups:join(sandbox,'備份')}
 const png='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='
 let draft,src
-try{
+await withCleanup(async()=>{
  await run(async(invoke,info,ev)=>{
   assert.equal(info.portable,false)
   src=await invoke('save_attachment',{src:png})
@@ -95,6 +97,4 @@ try{
   assert.deepEqual(await invoke('load_draft',{id:draft.id}),draft)
  })
  console.log('Storage restart passed: custom paths, backup, portable WebView, relative images, return to local')
-}finally{
- rmSync(sandbox,{force:true,recursive:true,maxRetries:15,retryDelay:200})
-}
+},()=>removeSandbox(sandbox))

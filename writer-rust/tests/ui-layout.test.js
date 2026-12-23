@@ -50,13 +50,62 @@ test('shared dialog palette meets text and control contrast in both themes', () 
   }
 })
 
+test('search panel fixture matches the CodeMirror panel and its base styles', async () => {
+  const dom = new JSDOM('<!doctype html><body></body>', {pretendToBeVisual: true})
+  const names = ['window', 'document', 'navigator', 'MutationObserver', 'requestAnimationFrame', 'cancelAnimationFrame']
+  const saved = names.map(name => [name, Object.getOwnPropertyDescriptor(globalThis, name)])
+  for (const name of names) {
+    Object.defineProperty(globalThis, name, {configurable: true, writable: true, value: dom.window[name]})
+  }
+  let view
+  try {
+    const {EditorView} = await import('@codemirror/view')
+    const {openSearchPanel, search} = await import('@codemirror/search')
+    view = new EditorView({parent: dom.window.document.body, extensions: [search()]})
+    openSearchPanel(view)
+    const shape = panel => [...panel.querySelectorAll('input,button,label,br')]
+      .map(element => [element.tagName, element.getAttribute('name'), element.className].join(':'))
+    const fixture = new JSDOM(layoutFixtureHtml('', 'en', 'light'))
+    try {
+      assert.deepEqual(shape(fixture.window.document.querySelector('.cm-search')),
+        shape(view.dom.querySelector('.cm-search')))
+      const rules = (document, scope) => [...document.styleSheets].flatMap(sheet => [...sheet.cssRules])
+        .filter(rule => rule.selectorText?.startsWith(scope) && rule.selectorText.includes('.cm-panel.cm-search'))
+        .flatMap(rule => rule.selectorText.split(',').map(selector => {
+          const keys = Array.from({length: rule.style.length}, (_, index) => rule.style[index])
+          const style = Object.fromEntries(keys.map(key => [key, rule.style.getPropertyValue(key)]))
+          return [selector.trim().replace(/^\.[^ ]+ /, ''), style]
+        }))
+      const upstream = rules(view.dom.ownerDocument, '.')
+      assert.ok(upstream.length, 'CodeMirror search styles not found')
+      assert.deepEqual(Object.fromEntries(rules(fixture.window.document, '.cm-base')), Object.fromEntries(upstream))
+    } finally {
+      fixture.window.close()
+    }
+  } finally {
+    view?.destroy()
+    for (const [name, descriptor] of saved) {
+      if (descriptor) Object.defineProperty(globalThis, name, descriptor)
+      else delete globalThis[name]
+    }
+    dom.window.close()
+  }
+})
+
 const edge = process.env.WRITER_UI_LAYOUT_EDGE
 test('Chromium layout fits the zoomed viewports with long zh-Hant and English labels',
-  {skip: !edge && 'Set WRITER_UI_LAYOUT_EDGE to a local Chromium or Edge executable', timeout: 90_000}, async () => {
+  {skip: !edge && 'Set WRITER_UI_LAYOUT_EDGE to a local Chromium or Edge executable', timeout: 90_000}, async t => {
     const temp = await mkdtemp(join(tmpdir(), 'olw-ui-layout-'))
     try {
       const cases = scaledViewports.flatMap(viewport => ['en', 'zh-Hant'].flatMap(lang =>
         ['light', 'dark'].map(theme => ({...viewport, lang, theme, html: layoutFixtureHtml(css, lang, theme)}))))
+      // Negative control: deliberately broken CSS must be reported by each new check.
+      const broken = `.cm-editor .cm-panel.cm-search input[type=checkbox]{width:100%!important}
+        .pref-page label{white-space:nowrap!important;overflow:hidden}
+        .publish-dialog .advanced .cats label input{position:relative;left:30px}`
+      const control = {...scaledViewports[0], lang: 'en', theme: 'light', control: true,
+        html: layoutFixtureHtml(css + broken, 'en', 'light')}
+      cases.push(control)
       const script = `const run = ${inspectUiLayout.toString()};
         Promise.all(${JSON.stringify(cases).replaceAll('<', '\\u003c')}.map(({html, width, height, ...entry}) =>
           new Promise(resolve => {
@@ -84,6 +133,12 @@ test('Chromium layout fits the zoomed viewports with long zh-Hant and English la
       try {
         const results = JSON.parse(output.window.document.querySelector('pre').textContent)
         assert.equal(results.length, cases.length)
+        const caught = results.pop().failures.join('\n')
+        for (const expected of [/search panel .*checkbox is/, /preferences label .*overflows/, /publish label .*overlaps checkbox/]) {
+          assert.match(caught, expected)
+        }
+        const stacked = results.flatMap(result => result.stacked || [])
+        if (stacked.length) t.diagnostic(`${stacked.length} preference checkbox labels wrap under their box`)
         const errors = results.flatMap(({scale, lang, theme, viewport, expected, failures}) => {
           const label = `${lang} ${theme} @ ${scale * 100}%`
           if (String(viewport) !== String(expected)) failures.push(`viewport ${viewport} != ${expected}`)

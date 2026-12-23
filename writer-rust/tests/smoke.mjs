@@ -1,6 +1,6 @@
 // Run only against the executable launched here, with a temporary WebView profile.
 import {spawn} from 'node:child_process'
-import {mkdirSync,writeFileSync,mkdtempSync,rmSync,existsSync,readFileSync} from 'node:fs'
+import {mkdirSync,writeFileSync,mkdtempSync,existsSync,readFileSync} from 'node:fs'
 import {randomUUID} from 'node:crypto'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
@@ -8,6 +8,7 @@ import {setTimeout as wait} from 'node:timers/promises'
 import {once} from 'node:events'
 import assert from 'node:assert/strict'
 import {createServer} from 'node:net'
+import {removeSandbox,withCleanup} from './fixtures/sandbox.mjs'
 const server=createServer().listen(0,'127.0.0.1')
 await once(server,'listening')
 const port=server.address().port
@@ -22,7 +23,7 @@ let ws
 const release=JSON.parse(readFileSync(new URL('../package.json',import.meta.url),'utf8')).version
 const screenshots=process.env.WRITER_DOC_SCREENSHOTS==='1'
 const marker=screenshots?'週末散步筆記':'Writer test '+randomUUID()
-try {
+await withCleanup(async()=>{
  let page
  for(let i=0;i<120&&!page;i++){
   await wait(250)
@@ -867,13 +868,10 @@ try {
  console.log('WordPress, FTPS settings, paste, resize, watermark passed')
  console.log('WebView2 passed: visual, source, preview, encrypted account, history, autosave and reopen')
  }
-} finally {
+},async()=>{
  ws?.close()
  if(app.exitCode===null){app.kill();await once(app,'exit')}
- rmSync(sandbox,{recursive:true,force:true,maxRetries:5})
- for(let i=0;i<30;i++){
-  await wait(1000)
-  try{rmSync(profile,{recursive:true,force:true});break}
-  catch(e){if(i===29)throw e}
- }
-}
+ // Settle both directories so one failure does not leave the other behind.
+ const failed=(await Promise.allSettled([sandbox,profile].map(dir=>removeSandbox(dir)))).filter(x=>x.status==='rejected')
+ if(failed.length)throw new AggregateError(failed.map(x=>x.reason),'Sandbox cleanup failed')
+})

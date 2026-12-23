@@ -4,12 +4,13 @@
 // process it started and removes the sandbox and profile. State goes to `<evidence>/state.json`.
 // Usage: node tests/live-layout/launch.mjs <WriterRust.exe> <evidenceDir>
 import {spawn} from 'node:child_process'
-import {mkdtempSync,mkdirSync,writeFileSync,existsSync,rmSync} from 'node:fs'
+import {mkdtempSync,mkdirSync,writeFileSync,existsSync} from 'node:fs'
 import {randomUUID} from 'node:crypto'
 import {tmpdir} from 'node:os'
 import {join,resolve} from 'node:path'
 import {createServer} from 'node:net'
 import {once} from 'node:events'
+import {removeSandbox} from '../fixtures/sandbox.mjs'
 import {setTimeout as wait} from 'node:timers/promises'
 
 const exe=resolve(process.argv[2])
@@ -36,7 +37,9 @@ try{
  while(app.exitCode===null&&!existsSync(stop)&&Date.now()<deadline)await wait(500)
 }finally{
  if(app.exitCode===null){app.kill();await once(app,'exit')}
- for(let i=0;i<10;i++){try{rmSync(sandbox,{recursive:true,force:true});rmSync(profile,{recursive:true,force:true});break}catch{await wait(500)}}
+ const removed=await Promise.allSettled([sandbox,profile].map(dir=>removeSandbox(dir)))
  writeFileSync(join(evidence,'stopped.json'),JSON.stringify({exit:app.exitCode,at:new Date().toISOString(),sandboxRemoved:!existsSync(sandbox),profileRemoved:!existsSync(profile)}))
  console.log('stopped')
+ const failed=removed.filter(x=>x.status==='rejected')
+ if(failed.length)throw new AggregateError(failed.map(x=>x.reason),'Sandbox cleanup failed')
 }
