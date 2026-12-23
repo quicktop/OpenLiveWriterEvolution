@@ -2,12 +2,21 @@ import {parseFragment, serialize} from 'parse5'
 import Turndown from 'turndown'
 import {htmlToMarkdown} from './source-tools.js'
 
-const attachment = /^\/?(attachments\/[a-f0-9]{64}\.(?:png|jpg|webp|gif|avif))$/
+const attachment = /^\s*(?:\.?\/)?(attachments\/[a-f0-9]{64}\.(?:png|jpg|webp|gif|avif))\s*$/
 const raster = /^data:image\/(?:png|jpeg|webp|gif|avif);base64,[a-z0-9+/]+=*$/i
 export const PRINT_TAGS = ['h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'p', 'div', 'span',
  'br', 'hr', 'b', 'i', 'strong', 'em', 's', 'u', 'mark', 'small', 'sup', 'sub',
  'pre', 'code', 'blockquote', 'ul', 'ol', 'li', 'dl', 'dt', 'dd', 'img',
  'figure', 'figcaption', 'table', 'caption', 'thead', 'tbody', 'tfoot', 'tr', 'td', 'th']
+
+// Names the pictures that stopped an export: alt text when present, else the short file name.
+export function missingList(missing) {
+ const shown = missing.slice(0, 3).map(({path, label}) => {
+  const file = path.slice(12, 20) + '…' + path.slice(path.lastIndexOf('.'))
+  return label ? `${Array.from(label).slice(0, 40).join('')} (${file})` : file
+ })
+ return shown.join(', ') + (missing.length > shown.length ? ', …' : '')
+}
 
 export function escapeHtml(text) {
  return String(text ?? '').replace(/[&<>"']/g, char => ({
@@ -15,36 +24,92 @@ export function escapeHtml(text) {
  })[char])
 }
 
+// URLs may contain commas (data:), so split candidates the way browsers do.
+function srcsetCandidates(value) {
+ const list = []
+ const pattern = /[\s,]*(\S+)/y
+ let match
+ while ((match = pattern.exec(value))) {
+  const url = match[1].replace(/,+$/, '')
+  const start = match.index + match[0].length - match[1].length
+  let size = 1
+  if (url === match[1]) {
+   const comma = value.indexOf(',', pattern.lastIndex)
+   const next = comma < 0 ? value.length : comma
+   size = parseFloat(value.slice(pattern.lastIndex, next)) || 1
+   pattern.lastIndex = next
+  }
+  if (url) list.push({url, start, end:start + url.length, size})
+ }
+ return list
+}
+
 export async function prepareArticle(html, readAttachment, print = false) {
  const tree = parseFragment(String(html ?? ''))
  const files = new Map()
+ const missing = new Map()
  let bytes = 0
+ // Returns the relative (or, when printing, embedded) form of a local attachment URL.
+ async function local(value, label) {
+  const path = attachment.exec(value)?.[1]
+  if (!path) return value
+  if (!files.has(path) && !missing.has(path)) {
+   let data
+   try { data = await readAttachment(path) } catch {}
+   if (!raster.test(data)) {
+    missing.set(path, label)
+    return path
+   }
+   bytes += data.length
+   if (bytes > 96 * 1024 * 1024) throw Error('size')
+   files.set(path, data)
+  }
+  return print ? files.get(path) ?? path : path
+ }
+ // An image that only has a responsive list would vanish from Markdown and print output.
+ function fallbackSource(node) {
+  const get = name => node.attrs.find(attr => attr.name === name)
+  const src = get('src')
+  const value = src?.value.trim()
+  if (value && (!print || attachment.test(value) || raster.test(value))) return
+  const best = srcsetCandidates(get('srcset')?.value || get('data-srcset')?.value || '')
+   .filter(({url}) => !print || attachment.test(url) || raster.test(url))
+   .sort((a, b) => b.size - a.size)[0]
+  if (!best) return
+  if (src) src.value = best.url
+  else node.attrs.push({name:'src', value:best.url})
+ }
  async function walk(node) {
+  if (node.tagName === 'img') fallbackSource(node)
+  const label = node.attrs?.find(attr => attr.name === 'alt')?.value.trim() ?? ''
+  // Printing only materializes image sources; everything else is stripped below.
+  if (print && node.attrs) {
+   node.attrs = node.attrs.filter(({name}) =>
+    name === 'src' ? node.tagName === 'img' : ['alt', 'colspan', 'rowspan', 'start'].includes(name))
+  }
   for (const attr of node.attrs ?? []) {
-   if (attr.name !== 'src' && attr.name !== 'href') continue
-   const path = attachment.exec(attr.value)?.[1]
-   if (path && (!print || node.tagName === 'img' && attr.name === 'src')) {
-    if (!files.has(path)) {
-     const data = await readAttachment(path)
-     if (!raster.test(data)) throw Error('attachment')
-     bytes += data.length
-     if (bytes > 96 * 1024 * 1024) throw Error('size')
-     files.set(path, data)
+   if (['src', 'href', 'poster', 'data-src'].includes(attr.name)) {
+    attr.value = await local(attr.value, label)
+   } else if (attr.name === 'srcset' || attr.name === 'data-srcset') {
+    let result = '', copied = 0
+    for (const {url, start, end} of srcsetCandidates(attr.value)) {
+     result += attr.value.slice(copied, start) + await local(url, label)
+     copied = end
     }
-    attr.value = print ? files.get(path) : path
-   } else if (print && !raster.test(attr.value)) {
-    attr.value = ''
+    attr.value = result + attr.value.slice(copied)
    }
   }
   if (print && node.attrs) {
-   node.attrs = node.attrs.filter(({name, value}) =>
-    name === 'src' ? node.tagName === 'img' && raster.test(value)
-     : ['alt', 'colspan', 'rowspan', 'start'].includes(name))
+   node.attrs = node.attrs.filter(({name, value}) => name !== 'src' || raster.test(value))
   }
   for (const child of node.childNodes ?? []) await walk(child)
   if (node.content) await walk(node.content)
  }
  await walk(tree)
+ if (missing.size) {
+  throw Object.assign(Error('attachment'),
+   {missing:Array.from(missing, ([path, label]) => ({path, label}))})
+ }
  return {html:serialize(tree), files}
 }
 

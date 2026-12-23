@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {JSDOM} from 'jsdom'
 import createDOMPurify from 'dompurify'
-import {articleArchive, exportName, formatArticle, prepareArticle} from '../export-post.js'
+import {articleArchive, exportName, formatArticle, missingList, prepareArticle} from '../export-post.js'
 import {cachedRelatedPosts, handleSnippetShortcut, loadSnippets, rankRelated, relatedLinkHtml,
  rememberRelatedPosts, saveSnippets, sitePostUrl, snippetHtml} from '../related.js'
 
@@ -21,7 +21,39 @@ test('export resolves deduplicated local images and keeps relative links in the 
  assert.match(formatArticle('md', 'A title', html, 'en'), /^# A title\n\n!\[\]\(attachments\//)
  assert.match(formatArticle('html', '<title>', html, 'zh-Hant'), /<h1>&lt;title&gt;<\/h1>/)
  assert.equal(exportName('CON.html'), '_CON.html')
- await assert.rejects(prepareArticle(`<img src="${path}">`, async () => { throw Error('missing') }), /missing/)
+ await assert.rejects(prepareArticle(`<img src="${path}">`, async () => { throw Error('missing') }), /attachment/)
+})
+
+const other = `attachments/${'e'.repeat(64)}.jpg`
+
+test('export packages every responsive and poster attachment with relative paths', async () => {
+ const read = []
+ const {html, files} = await prepareArticle(
+  `<picture><source srcset="/${other} 2x, ./${path} 1x"><img src="/${path}" data-src="/${other}"></picture>` +
+  `<img srcset="https://x.test/a,b.png 1x,/${other} 2x"><video poster="/${path}"></video>`,
+  src => { read.push(src); return png })
+ assert.deepEqual([...files.keys()].sort(), [path, other])
+ assert.equal(read.length, 2)
+ assert.equal(html,
+  `<picture><source srcset="${other} 2x, ${path} 1x"><img src="${path}" data-src="${other}"></picture>` +
+  `<img srcset="https://x.test/a,b.png 1x,${other} 2x" src="${other}"><video poster="${path}"></video>`)
+})
+
+test('images with only a responsive list survive Markdown and print export', async () => {
+ const source = `<a href="/${path}"><img alt="封面 圖" srcset="${path} 1x, /${other} 2x"></a>`
+ const md = await prepareArticle(source, () => png)
+ assert.equal(formatArticle('md', '', md.html, 'en'), `[![封面 圖](${other})](${path})\n`)
+ const print = await prepareArticle(source + `<img src="https://x.test/r.png" srcset="data:image/png;base64,iVBORw0KGgo= 2x">`, () => png, true)
+ assert.equal(print.html, `<a><img alt="封面 圖" src="${png}"></a><img src="${png}">`)
+ assert.deepEqual([...print.files.keys()], [other])
+})
+
+test('a failed export names every missing picture once', async () => {
+ const error = await prepareArticle(
+  `<img src="${path}" alt="封面"><img src="/${path}"><img srcset="${other} 1x">`,
+  async () => { throw 'disk' }).then(() => assert.fail(), error => error)
+ assert.deepEqual(error.missing, [{path, label:'封面'}, {path:other, label:''}])
+ assert.equal(missingList(error.missing), '封面 (dddddddd….png), eeeeeeee….jpg')
 })
 
 test('print preparation only materializes local and inline raster image sources', async () => {

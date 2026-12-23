@@ -2,7 +2,7 @@ import {DialogClose} from './DialogClose.jsx'
 import React, {useEffect, useRef, useState} from 'react'
 import {invoke} from '@tauri-apps/api/core'
 import DOMPurify from 'dompurify'
-import {articleArchive, exportName, formatArticle, prepareArticle, PRINT_TAGS} from './export-post.js'
+import {articleArchive, exportName, formatArticle, missingList, prepareArticle, PRINT_TAGS} from './export-post.js'
 import './export-post.css'
 
 function download(name, blob) {
@@ -78,7 +78,10 @@ export function ExportPost({t, draft, close}) {
   } catch (error) {
    setMessage(error?.message === 'size'
     ? t('附件總大小超過匯出上限。', 'The attachments exceed the export size limit.')
-    : t('無法匯出文章。請確認本機附件仍可讀取後再試一次。', 'Export failed. Verify that local attachments are available and try again.'))
+    : error?.missing
+     ? t(`無法匯出文章：${error.missing.length} 個本機圖片附件遺失或無法讀取（${missingList(error.missing)}）。請重新插入或移除這些圖片後再試一次。`,
+      `Export failed: ${error.missing.length} local image attachment(s) are missing or unreadable (${missingList(error.missing)}). Reinsert or remove them and try again.`)
+     : t('無法匯出文章。請確認本機附件仍可讀取後再試一次。', 'Export failed. Verify that local attachments are available and try again.'))
   } finally {
    running.current = false
    setBusy(false)
