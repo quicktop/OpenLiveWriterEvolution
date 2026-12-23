@@ -52,7 +52,7 @@ import {Settings,Columns2} from 'lucide-react'
 import {Preferences} from './Preferences.jsx'
 import {PictureEffects} from './PictureEffects.jsx'
 import {preferences,imagePreferences,exportStem,clipboardOptions,exportClipboardCopy} from './preferences.js'
-import {cachePrefs,resolveImage,downloadArticleImages,useArticleImages,forDisplay,showWebImages,observeImages} from './ArticleImages.jsx'
+import {cachePrefs,resolveImage,downloadArticleImages,useArticleImages,usePreviewImages,forDisplay,showWebImages,observeImages} from './ArticleImages.jsx'
 import {ArticleCenter} from './ArticleCenter.jsx'
 import {SplitEditor} from './SplitEditor.jsx'
 import {resolveImages,isAttachment,splitImages} from './parts'
@@ -101,15 +101,17 @@ const clean=(s,config)=>DOMPurify.sanitize(s,config)
 const readImage=src=>invoke('read_attachment',{src})
 const resolveHtml=html=>resolveImages(html,readImage)
 const storeImage=src=>isAttachment(src)?src:invoke('save_attachment',{src})
-function Preview({html,css,images,t,reading=false}){
+function Preview({html,css,images,t,web,reading=false}){
  const [body,set]=useState('')
+ // The reading preview updates its pictures in place, so loading never reloads the frame.
+ const bindImages=usePreviewImages(web)
  useEffect(()=>{
   let live=true
   const source=reading?annotateReadingPositions(normalize(html)):html
-  resolveHtml(source).catch(()=>source).then(v=>{if(live)set(preview(reading?previewLinks(forDisplay(v,images)):forDisplay(v,images),clean))})
+  resolveHtml(source).catch(()=>source).then(v=>{if(live)set(preview(reading?previewLinks(v):forDisplay(v,images),clean))})
   return ()=>{live=false}
  },[html,images,reading])
- return <iframe title="Preview" onLoad={reading?e=>bindPreviewLinks(e.currentTarget.contentDocument,t):undefined} data-olw-reading-preview={reading?'true':undefined} sandbox={reading?'allow-same-origin':''} srcDoc={css?themed(body,css):body}/>
+ return <iframe title="Preview" onLoad={reading?e=>{bindPreviewLinks(e.currentTarget.contentDocument,t);bindImages(e.currentTarget)}:undefined} data-olw-reading-preview={reading?'true':undefined} sandbox={reading?'allow-same-origin':''} srcDoc={css?themed(body,css):body}/>
 }
 async function fromClipboard(file){
  if(file.size>12*1024*1024)throw Error('too-large')
@@ -645,7 +647,7 @@ function App({initial}){
  <input className="title" aria-label={t('文章標題','Post title')} value={draft.title} placeholder={t('輸入文章標題','Post title')} onChange={e=>setDraft({...draft,title:e.target.value})}/>
  {!focus&&!publishing&&<PostProperties key={draft.id} id={draft.id} t={t} more={canPublish?()=>showPublish('advanced'):null} accounts={()=>showAccounts(true)} reload={accounts}/>}
  {mode!==1&&!imagesHidden&&web.notice}
- {mode===0?<Visual articleBatch={()=>show('articleBatch')} web={web} bind={bind} key={key} value={draft.html} t={t} change={change} toSource={()=>switchMode(1)}/>:mode===1?<Source t={t} readable={readable} key={key+String(readable)+':'+pref.wrap} value={draft.html} change={change} wrap={pref.wrap} onError={()=>error(t('圖片寫入失敗','Could not save image'))}/>:mode===2?<Preview key={key} t={t} reading images={web.images} html={draft.html}/>:<SplitEditor imageRevision={web.images} readable={readable} pasteExtension={imagePaste(()=>error(t('圖片寫入失敗','Could not save image')))} key={key+String(readable)} t={t} value={draft.html} change={change} resolveHtml={async html=>forDisplay(await resolveHtml(html),web.images)}/>}
+ {mode===0?<Visual articleBatch={()=>show('articleBatch')} web={web} bind={bind} key={key} value={draft.html} t={t} change={change} toSource={()=>switchMode(1)}/>:mode===1?<Source t={t} readable={readable} key={key+String(readable)+':'+pref.wrap} value={draft.html} change={change} wrap={pref.wrap} onError={()=>error(t('圖片寫入失敗','Could not save image'))}/>:mode===2?<Preview key={key} t={t} reading web={web} html={draft.html}/>:<SplitEditor web={web} readable={readable} pasteExtension={imagePaste(()=>error(t('圖片寫入失敗','Could not save image')))} key={key+String(readable)} t={t} value={draft.html} change={change} resolveHtml={resolveHtml}/>}
  <EditorExperience t={t} mode={mode} editor={visual?.editor} html={draft.html}/>
  <footer><AutosaveStatus auto={auto} t={t}/><span>
   {mode!==1&&imagesHidden&&web.notice&&<>

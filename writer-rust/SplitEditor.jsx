@@ -7,6 +7,7 @@ import {html as htmlLanguage} from '@codemirror/lang-html'
 import DOMPurify from 'dompurify'
 import {sourceLayout} from './source-layout'
 import {annotateReadingPositions} from './reading-position'
+import {usePreviewImages} from './ArticleImages.jsx'
 import {renderPreview,createPreviewQueue,previewShell,writePreview,previewAnchors,scrollPoints,lineToPreview,previewToLine,highlightLine,lineOf,clampRatio,say} from './split-editor'
 import './SplitEditor.css'
 
@@ -20,12 +21,13 @@ const now=()=>performance.now()
 // Source (CodeMirror) on the left, live preview on the right, scrolled together.
 // change(html) only ever receives the source text as typed; resolveHtml(html) is optional
 // and its result (e.g. attachments/<sha256>.png hydrated to data URLs) is used for display only.
-export function SplitEditor({imageRevision,readable=true,t,value,change,resolveHtml,pasteExtension}){
+export function SplitEditor({web,readable=true,t,value,change,resolveHtml,pasteExtension}){
  const host=useRef(null), frame=useRef(null), grid=useRef(null)
  const [ratio,setRatio]=useState(()=>clampRatio(store.get('olw.split.ratio')??.5))
  const [sync,setSync]=useState(()=>store.get('olw.split.sync')!=='0')
  const [failed,setFailed]=useState(false), [pending,setPending]=useState(true)
  const [shell]=useState(()=>previewShell(t))
+ const bindImages=usePreviewImages(web)
  const live=useRef({change,resolveHtml,sync})
  live.current={change,resolveHtml,sync}
  const s=useRef(null)
@@ -142,12 +144,6 @@ export function SplitEditor({imageRevision,readable=true,t,value,change,resolveH
   setPending(true);st.schedule(layout.doc)
  },[value])
 
- const previousImages=useRef(imageRevision)
- useEffect(()=>{
-  const st=s.current
-  if(previousImages.current!==imageRevision&&st.view)st.schedule(st.view.state.doc.toString())
-  previousImages.current=imageRevision
- },[imageRevision])
  useEffect(()=>{store.set('olw.split.sync',sync?'1':'0');if(sync)s.current.fromEditor?.()},[sync])
 
  function drag(e){
@@ -181,7 +177,7 @@ export function SplitEditor({imageRevision,readable=true,t,value,change,resolveH
    {/* allow-same-origin (never allow-scripts) lets the editor read layout for scroll sync;
        nothing in the frame can run, and the CSP blocks every network request. */}
    <iframe ref={frame} className="split-preview" title={say(t,'preview')} sandbox="allow-same-origin" srcDoc={shell}
-    onLoad={()=>{s.current.attach?.();s.current.paint?.()}}/>
+    onLoad={()=>{s.current.attach?.();s.current.paint?.();bindImages(frame.current)}}/>
    <p className="split-note">{say(t,'note')}</p>
   </section>
  </div>

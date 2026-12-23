@@ -33,6 +33,8 @@ const missing=e=>/command\s+\S+\s+not found|unknown command|not allowed by/i.tes
 
 /** Lazy loading bounds: automatic local cache reads, display memory and worker counts. */
 export const LIMITS=Object.freeze({batch:40,lazy:120,memory:64*1024*1024,workers:3,sources:1000})
+/** Wait after the `online` event: name lookup often needs a moment longer. */
+export const ONLINE_DELAY=1000
 
 /**
  * Resolve one HTTPS picture. `mode`: 'offline' (disk cache only, never the network),
@@ -147,59 +149,108 @@ const isOriginalJob=m=>m in ORIGINAL_JOBS
 
 export function useArticleImages(html,session,t,draftId,accountId,hideNotice){
  const urls=useMemo(()=>webImages(html),[html])
- const [state,set]=useState({}),seq=useRef(0)
+ const [state,set]=useState({}),seq=useRef(0),cur=useRef({}),running=useRef(null),owner=useRef(session)
  const visible=useRef(new Set()),backed=useRef(new Set())
+ // attempted: pictures already tried automatically; blocked: visible ones that do not fit in
+ // memory next to the other visible ones; fails: failed loads, so the button tries others first.
+ const attempted=useRef(new Set()),blocked=useRef(new Set()),fails=useRef(new Map()),view=useRef('')
  const {images,busy,failed,profile,originals,stale,released,policy}=state.session===session?state:{}
  const signature=JSON.stringify(urls)
+ const snapshot=()=>cur.current.session===session?cur.current:{}
+ const commit=next=>{cur.current=next;set(next)}
+ const isOwn=(info,url)=>!!(info?.urls?.includes(url)||info?.webOnly?.includes(url))
+ // Automatic jobs for one picture. Own-site pictures (matched to the account) may use the
+ // network; everything else is only read back from the local cache. Third-party hosts need
+ // the explicit button.
+ function jobsFor(url,info,pol){
+  const {images,originals,released}=snapshot(),jobs=[]
+  if(released?.has(url))return jobs
+  const route=String(info?.route||'').toLowerCase(),auto=autoMode(pol,route),mapped=!!info?.urls?.includes(url)
+  if(!images?.has(url))jobs.push({url,mode:!isOwn(info,url)?'offline':mapped&&auto==='prefer'&&!originals?.has(url)?'auto-original':'prefer'})
+  if(mapped&&TRANSFER_ROUTES.includes(route)&&auto!=='prefer'&&!originals?.has(url))jobs.push({url,mode:'cached-original'})
+  return jobs
+ }
+ // At most LIMITS.lazy pictures up front; the rest follow when they become visible (`touch`).
+ const plan=(list,info,pol)=>{
+  const found=list.map(url=>jobsFor(url,info,pol)).filter(j=>j.length).slice(0,LIMITS.lazy).flat()
+  return [...found.filter(j=>j.mode!=='cached-original'),...found.filter(j=>j.mode==='cached-original')]
+ }
+ // Another post or account abandons the running load; editing the same post does not.
+ useEffect(()=>()=>{seq.current++;running.current=null},[session,draftId,accountId])
  useEffect(()=>{
-  const token=++seq.current
-  if(!urls.length){set({});return}
-  if(!draftId&&!accountId)return ()=>{seq.current++}
+  if(owner.current!==session){
+   owner.current=session;view.current=''
+   for(const r of [visible,backed,attempted,blocked,fails])r.current.clear()
+  }
+  if(!urls.length){seq.current++;running.current=null;commit({});return}
+  if(!draftId&&!accountId)return
+  let live=true
   const timer=setTimeout(async()=>{
    let info=null
-   try{info=await invoke('article_sources',{draftId,accountId,urls:urls.slice(0,LIMITS.sources)})}
-   catch{if(seq.current!==token)return}
-   if(seq.current!==token)return
+   try{info=await invoke('article_sources',{draftId,accountId,urls:urls.slice(0,LIMITS.sources)})}catch{}
+   if(!live)return
    const route=String(info?.route||'').toLowerCase()
    let pol=null
    if(info?.accountId&&TRANSFER_ROUTES.includes(route)){try{pol=await originalPolicy(info.accountId)}catch{}}
-   if(seq.current!==token)return
-   const auto=autoMode(pol,route)
-   // Own-site pictures (matched to the account) load as before; everything else is only
-   // read back from the local cache here. Third-party hosts need the explicit button.
-   const own=new Set(info?.urls||[]),webOnly=new Set(info?.webOnly||[])
-   const jobs=[]
-   for(const url of urls){
-    if(images?.has(url))continue
-    if(own.has(url))jobs.push({url,mode:auto==='prefer'&&!originals?.has(url)?'auto-original':'prefer'})
-    else if(webOnly.has(url))jobs.push({url,mode:'prefer'})
-    else if(jobs.length<LIMITS.lazy)jobs.push({url,mode:'offline'})
-   }
-   if(info&&TRANSFER_ROUTES.includes(route)&&auto!=='prefer')for(const url of info.urls)if(!originals?.has(url))jobs.push({url,mode:'cached-original'})
+   while(live&&running.current)await running.current
+   if(!live)return
+   const jobs=plan(urls,info,pol)
    if(jobs.length)load(jobs,info,pol)
-   else set(prev=>({...(prev.session===session?prev:{}),session,profile:info,policy:pol,busy:false}))
+   else commit({...snapshot(),session,profile:info,policy:pol,busy:false})
   },160)
-  return ()=>{clearTimeout(timer);seq.current++}
+  return ()=>{live=false;clearTimeout(timer)}
  },[signature,session,draftId,accountId])
- async function load(jobs,info,pol=policy,{plain=false}={}){
-  const token=++seq.current,map=new Map(images),done=new Set(originals),old=new Set(stale),gone=new Set(released)
+ // Back online: try the account's own missing pictures again. Third-party pictures still wait
+ // for the button. 恢復連線後只自動重試帳號自己網站的圖片。
+ useEffect(()=>{
+  let live=true,timer=0
+  const online=()=>{
+   clearTimeout(timer)
+   timer=setTimeout(async()=>{
+    while(live&&running.current)await running.current
+    if(!live)return
+    const {profile,policy,images}=snapshot()
+    const jobs=plan(urls.filter(u=>isOwn(profile,u)&&!images?.has(u)),profile,policy)
+    if(jobs.length)load(jobs,profile,policy)
+   },ONLINE_DELAY)
+  }
+  globalThis.window?.addEventListener('online',online)
+  return ()=>{live=false;clearTimeout(timer);globalThis.window?.removeEventListener('online',online)}
+ },[signature,session,draftId,accountId])
+ // One load at a time: a second one would start from an outdated picture map.
+ function load(...args){
+  if(running.current)return running.current
+  const p=run(...args).finally(()=>{if(running.current===p)running.current=null})
+  return running.current=p
+ }
+ async function run(jobs,info,pol=policy,{plain=false}={}){
+  const {images,originals,stale,released}=snapshot()
+  const token=seq.current,map=new Map(images),done=new Set(originals),old=new Set(stale),gone=new Set(released)
   const prefs=cachePrefs(),scope=info?.accountId||accountId||null
   const route=String(info?.route||'').toLowerCase(),auto=autoMode(pol,route),own=new Set(info?.urls||[])
-  // Network jobs are bounded per click; local cache reads are bounded by LIMITS.lazy.
+  // Downloads are bounded per load. Only real downloads count: pictures that turn out to be on
+  // disk do not use up the allowance, and beyond it the disk cache is still read.
   let net=0
-  const queue=jobs.filter(j=>j.mode==='offline'||j.mode==='cached-original'||net++<LIMITS.batch)
+  const queue=[...jobs]
   const fallback=[],tried=new Set()
   let size=[...map.values()].reduce((n,v)=>n+sizeOf(v),0),error=''
-  const update=busy=>{if(token===seq.current)set({session,images:new Map(map),originals:new Set(done),stale:new Set(old),released:new Set(gone),busy,profile:info,policy:pol,failed:error})}
+  const update=busy=>{if(token===seq.current)commit({session,images:new Map(map),originals:new Set(done),stale:new Set(old),released:new Set(gone),busy,profile:info,policy:pol,failed:error})}
   const put=(url,value,{original=false,isStale=false,disk=false}={})=>{
-   if(!original&&done.has(url))return true
+   if(!original&&done.has(url)&&map.has(url))return true
    const plan=releasePlan(map,size+sizeOf(value)-sizeOf(map.get(url)),LIMITS.memory,{keep:url,backed:backed.current,pinned:visible.current})
-   if(!plan.fits){error='size';return false}
+   if(!plan.fits){
+    if(!disk||map.has(url)){error='size';return false}
+    // On disk but no room now: keep it as released, to be read when it scrolls into view.
+    gone.add(url);backed.current.add(url)
+    if(original)done.add(url)
+    if(visible.current.has(url)){blocked.current.add(url);error='size'}
+    return true
+   }
    for(const k of plan.release){map.delete(k);gone.add(k)}
    size=plan.size
    if(original)done.add(url)
    map.delete(url);map.set(url,value)
-   gone.delete(url)
+   gone.delete(url);fails.current.delete(url)
    if(disk)backed.current.add(url);else backed.current.delete(url)
    if(isStale)old.add(url);else old.delete(url)
    if(map.size===1||map.size%4===0)update(true)
@@ -245,7 +296,12 @@ export function useArticleImages(html,session,t,draftId,accountId,hideNotice){
    while(token===seq.current){
     const i=queue.findIndex(j=>!isOriginalJob(j.mode))
     if(i<0)return
-    const {url,mode}=queue.splice(i,1)[0]
+    const job=queue.splice(i,1)[0],{url}=job
+    let mode=job.mode,counted=false
+    if(mode==='prefer'||mode==='refresh'){
+     if(net<LIMITS.batch){net++;counted=true}else mode='offline'
+    }
+    if(mode===job.mode&&mode!=='cached-original')attempted.current.add(url)
     try{
      if(mode==='cached-original'){
       const r=await resolveImage(url,{accountId:info.accountId,mode:'offline',prefs,source:'original'})
@@ -255,11 +311,22 @@ export function useArticleImages(html,session,t,draftId,accountId,hideNotice){
      }
      const r=await resolveImage(url,{accountId:scope,mode,prefs})
      if(token!==seq.current)return
+     if(counted&&r.cached)net--
      put(url,r.src,{isStale:r.stale,disk:r.cached||r.stored})
     }catch(e){
+     if(token!==seq.current)return
      const code=String(e?.message??e)
+     // A released picture that is no longer on disk (evicted or cleared) must not stay a
+     // placeholder: own pictures are loaded again, others return to the button.
+     const lost=gone.delete(url)||job.again
+     if(lost){
+      backed.current.delete(url)
+      if(mode==='cached-original'){done.delete(url);queue.push({url,mode:'offline',again:true});continue}
+      if(mode==='offline'&&isOwn(info,url)&&net<LIMITS.batch){queue.push({url,mode:'prefer'});continue}
+     }
      if(code==='miss'||code==='consent')continue
      if(mode!=='offline'&&own.has(url)&&auto!=='off'&&!tried.has(url)){fallback.push(url);continue}
+     fails.current.set(url,(fails.current.get(url)||0)+1)
      error=code
     }
    }
@@ -272,10 +339,21 @@ export function useArticleImages(html,session,t,draftId,accountId,hideNotice){
   update(false)
  }
  const touch=useCallback(list=>{
-  visible.current=new Set(list||[])
-  const again=(list||[]).filter(u=>released?.has(u))
-  if(again.length&&!busy)load(again.slice(0,LIMITS.lazy).map(url=>({url,mode:originals?.has(url)?'cached-original':'offline'})),profile,policy)
- },[released,busy,profile,policy,originals,images])
+  list=list||[]
+  visible.current=new Set(list)
+  const seen=[...list].sort().join('\n')
+  if(view.current!==seen){view.current=seen;blocked.current.clear()}
+  const {images,released,originals,profile,policy}=snapshot()
+  if(running.current||profile===undefined)return
+  const jobs=[]
+  for(const url of list){
+   if(jobs.length>=LIMITS.lazy)break
+   if(images?.has(url)||blocked.current.has(url)||!urls.includes(url))continue
+   if(released?.has(url))jobs.push({url,mode:originals?.has(url)?'cached-original':'offline'})
+   else if(!attempted.current.has(url))jobs.push(...jobsFor(url,profile,policy))
+  }
+  if(jobs.length)load(jobs,profile,policy)
+ },[released,busy,profile,policy,originals,images,urls])
  const remaining=urls.filter(src=>!images?.has(src)&&!released?.has(src))
  const route=profile?.route?.toUpperCase()
  const candidates=profile&&['FTP','SFTP','FTPS'].includes(route)?profile.urls.filter(src=>urls.includes(src)&&!originals?.has(src)):[]
@@ -285,7 +363,8 @@ export function useArticleImages(html,session,t,draftId,accountId,hideNotice){
   failed==='plaintext'?t('FTP 原圖需要明確同意以明文傳送帳密。','FTP originals need explicit consent to send credentials unencrypted.'):
   failed==='policy'?t('此帳號未啟用自動讀取原圖，或傳輸方式已變更。','Automatic originals are off for this account, or its transfer route changed.'):
   failed==='size'?t('圖片超過大小限制。','Image size limit exceeded.'):t('部分圖片無法載入。','Some images could not be loaded.')
- const batch=remaining.slice(0,LIMITS.batch)
+ // Pictures that keep failing must not keep the others out of the batch.
+ const batch=[...remaining].sort((a,b)=>(fails.current.get(a)||0)-(fails.current.get(b)||0)).slice(0,LIMITS.batch)
  const hosts=new Set(batch.map(src=>{try{return new URL(src).host}catch{return ''}}))
  const destination=hosts.size===1?[...hosts][0]:t(`${hosts.size} 個圖片主機`,`${hosts.size} image hosts`)
  const loadButton=!busy&&batch.length>0&&<button type="button" className="load-web-images"
@@ -306,26 +385,36 @@ export function useArticleImages(html,session,t,draftId,accountId,hideNotice){
  </div>}
 }
 
+const MARKED='img[data-olw-src]'
 /**
  * Report which article pictures are near the viewport (for `touch`). Pictures are found by
  * the `data-olw-src` attribute `showWebImages` sets. Returns a disposer.
+ * `viewport`: the scrolling document when the pictures are inside a preview frame.
  * 回報可見圖片，供大型文章釋放／重新讀取。
  */
-export function observeImages(root,onVisible,{margin='800px',delay=120}={}){
+export function observeImages(root,onVisible,{margin='800px',delay=120,viewport=null}={}){
  if(!root||typeof IntersectionObserver!=='function')return ()=>{}
  const seen=new WeakSet(),shown=new Set()
  let timer=0
  const flush=()=>{
   timer=0
   const out=new Set()
-  for(const el of shown){if(!el.isConnected){shown.delete(el);continue}const s=el.getAttribute('data-olw-src');if(s)out.add(s)}
+  for(const el of shown){
+   if(!el.isConnected){shown.delete(el);continue}
+   const s=(el.matches(MARKED)?el:el.querySelector(MARKED))?.getAttribute('data-olw-src')
+   if(s)out.add(s)
+  }
   onVisible([...out])
  }
  const io=new IntersectionObserver(list=>{
   for(const e of list){if(e.isIntersecting)shown.add(e.target);else shown.delete(e.target)}
   if(!timer)timer=setTimeout(flush,delay)
- },{rootMargin:margin})
- const scan=()=>root.querySelectorAll('img[data-olw-src]').forEach(el=>{if(!seen.has(el)){seen.add(el);io.observe(el)}})
+ },{root:viewport,rootMargin:margin})
+ const scan=()=>root.querySelectorAll(MARKED).forEach(img=>{
+  // A picture of a protected block is hidden until it is loaded: watch its row instead.
+  const el=img.closest('.existing-picture')||img
+  if(!seen.has(el)){seen.add(el);io.observe(el)}
+ })
  scan()
  const mo=typeof MutationObserver==='function'?new MutationObserver(scan):null
  mo?.observe(root,{subtree:true,childList:true,attributes:true,attributeFilter:['data-olw-src']})
@@ -380,19 +469,52 @@ export function clearImageCache(accountId,all=false){
 export function forDisplay(html,images){
  return images?.size?mapImageSources(html,src=>images.get(src)):html
 }
+// ---- Preview frames ------------------------------------------------------------------------
+// The frame document keeps the original HTTPS addresses (its CSP blocks them, nothing is
+// fetched) and only its live <img> elements get display values. New or released pictures thus
+// never reload the frame, and it can report which pictures are visible.
+const previewKeys=new WeakMap()
+export function showPreviewImages(doc,images,released){
+ for(const img of doc?.querySelectorAll?.('img')||[]){
+  const src=img.getAttribute('src')||''
+  if(/^https:\/\//i.test(src))previewKeys.set(img,src)
+  const key=previewKeys.get(img)
+  if(!key)continue
+  if(img.getAttribute('data-olw-src')!==key)img.setAttribute('data-olw-src',key)
+  const gone=!images?.has(key)&&!!released?.has(key),display=images?.get(key)||(gone?PLACEHOLDER:key)
+  img.style.minWidth=img.style.minHeight=gone?'48px':''
+  if(src!==display)img.setAttribute('src',display)
+ }
+}
+/** Returns bind(frame), to be called on every load of a same-origin preview frame. */
+export function usePreviewImages({images,released,touch}={}){
+ const [doc,setDoc]=useState(null)
+ useEffect(()=>{
+  if(!doc?.body)return
+  const paint=()=>showPreviewImages(doc,images,released)
+  paint()
+  if(typeof MutationObserver!=='function')return
+  const mo=new MutationObserver(paint)
+  mo.observe(doc.body,{subtree:true,childList:true})
+  return ()=>mo.disconnect()
+ },[doc,images,released])
+ useEffect(()=>{if(doc?.body&&touch)return observeImages(doc.body,touch,{viewport:doc})},[doc,touch])
+ return useCallback(frame=>setDoc(frame?.contentDocument||null),[])
+}
 // The parent handles clicks: `.existing-edit` edits, `.existing-details` shows details of
 // the occurrence in `closest('[data-picture-index]')` (see protectedTarget).
 const DETAILS_STYLE='border:1px solid #c8d8d6;border-radius:5px;padding:4px 10px;background:#fff;color:#33504c;font-size:13px'
 export function showWebImages(editor,images,t=(z)=>z,{released}={}){
  if(!editor||editor.isDestroyed)return
  editor.state.doc.descendants((node,pos)=>{
-  if(node.type.name==='image'&&(images?.has(node.attrs.src)||released?.has(node.attrs.src))){
-   const el=editor.view.nodeDOM(pos)
-   const img=el?.tagName==='IMG'?el:el?.querySelector('img')
-   // Released pictures get a local placeholder, never the remote URL (no silent fetch).
-   const display=images?.get(node.attrs.src)||PLACEHOLDER
-   if(img){
-    if(img.getAttribute('data-olw-src')!==node.attrs.src)img.setAttribute('data-olw-src',node.attrs.src)
+  if(node.type.name==='image'&&/^https:\/\//i.test(node.attrs.src||'')){
+   const src=node.attrs.src,el=editor.view.nodeDOM(pos)
+   const img=el?.tagName==='IMG'?el:el?.querySelector?.('img')
+   // Marked even when not loaded yet, so it can be loaded once it is visible.
+   if(img&&img.getAttribute('data-olw-src')!==src)img.setAttribute('data-olw-src',src)
+   if(img&&(images?.has(src)||released?.has(src))){
+    // Released pictures get a local placeholder, never the remote URL (no silent fetch).
+    const display=images?.get(src)||PLACEHOLDER
     img.decoding='async'
     img.classList.toggle('olw-released',display===PLACEHOLDER)
     if(img.getAttribute('src')!==display)img.src=display
