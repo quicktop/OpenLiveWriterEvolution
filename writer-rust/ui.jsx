@@ -62,6 +62,7 @@ import {InsertTools} from './InsertTools.jsx'
 import {insertProtectedHtml} from './fidelity'
 import {preparePaste,pasteSource} from './office-paste'
 import {MediaBrowser} from './MediaBrowser.jsx'
+import {leavePicture} from './media-browser.js'
 import {captureReadingPosition,restoreReadingPosition,annotateReadingPositions} from './reading-position.js'
 import {ImageCache,ArticleOriginals} from './ImageCache.jsx'
 const ArticleBatch=React.lazy(()=>import('./ArticleBatch.jsx').then(m=>({default:m.ArticleBatch})))
@@ -690,7 +691,7 @@ function App({initial}){
  <button disabled={!draft.id||dirty||busy||auto.status.conflict} onClick={()=>show('stage')}>{t('預先上傳已儲存的圖片','Stage saved images')}</button>
  <button disabled={!canPublish} onClick={()=>{close();showPublish(true)}}>{t('發布設定與精選圖片媒體庫','Publish options and featured media')}</button>
  <button onClick={close}>{t('關閉','Close')}</button></Modal>}
- {panel==='browse'&&<MediaBrowser t={t} close={close} insert={insert}/>}
+ {panel==='browse'&&<MediaBrowser t={t} close={close} insert={html=>{const done=insert(html);if(done&&mode===0)leavePicture(visual?.editor);return done}}/>}
  {panel==='log'&&<PublicationLog id={draft.id} t={t} close={close}/>}
  {panel==='blockTemplates'&&<BlockTemplates t={t} close={close} insert={html=>mode===0?(visual?.insertBlock(html)??false):insert(html)}/>}
  {panel==='insertTools'&&<InsertTools t={t} editor={visual?.editor} close={close} insert={html=>mode===0&&html.startsWith('<')&&html!=='<hr>'?insertProtectedHtml(visual?.editor,html):insert(html)}/>}

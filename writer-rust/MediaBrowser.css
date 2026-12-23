@@ -29,3 +29,22 @@
 .media-browser li button { display: grid; width: 100%; gap: .25rem; cursor: grab; }
 .media-browser li img { width: 100%; aspect-ratio: 1; object-fit: contain; }
 .media-browser li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* style.css styles bare header, footer, label, input and button for the light workspace. */
+.media-browser header, .media-browser footer { min-height: 0; padding: 0; border: 0; }
+.media-browser header button { white-space: nowrap; }
+.media-browser label { margin: 0; padding: 0; border: 0; background: none; color: inherit; }
+.media-browser :is(button, input, select) {
+ border: 1px solid GrayText;
+ border-radius: .35rem;
+ background: Canvas;
+ color: CanvasText;
+}
+.media-browser input { padding: .4rem .5rem; }
+.media-browser select { padding: .25rem; }
+.media-browser button:hover:not(:disabled) { background: Highlight; color: HighlightText; }
+.media-browser :is(button, input, select):focus-visible { outline: 2px solid Highlight; outline-offset: 1px; }
+.media-browser footer span:first-child { color: inherit; }
+.media-browser-error { display: flex; align-items: center; gap: .5rem; }
+/* The panel scrolls; its rows must not be squeezed to fit. */
+.media-browser > * { flex: none; }
+.media-browser > label { margin-bottom: .5rem; }

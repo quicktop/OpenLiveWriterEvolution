@@ -1,4 +1,14 @@
-﻿const escapeAttribute=value=>String(value??'').replace(/[&"<>]/g,c=>({
+﻿import {Selection} from '@tiptap/pm/state'
+
+// A block picture stays selected after insertion, so the next one would replace it.
+export function leavePicture(editor){
+ const {selection,doc,tr}=editor?.state??{}
+ if(selection?.node?.type.name!=='image')return
+ const next=Selection.findFrom(doc.resolve(selection.to),1,true)
+ if(next)editor.view.dispatch(tr.setSelection(next))
+}
+
+const escapeAttribute=value=>String(value??'').replace(/[&"<>]/g,c=>({
  '&':'&amp;','"':'&quot;','<':'&lt;','>':'&gt;'
 })[c])
 
