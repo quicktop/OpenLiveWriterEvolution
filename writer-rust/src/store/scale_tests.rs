@@ -187,3 +187,253 @@ fn scale_health_is_read_only_and_never_creates_a_library() {
     assert!(!root.join(DATABASE).exists());
     assert!(health::disk_space(&root.join("not").join("yet")).map_or(true, |(free, total)| free <= total));
 }
+
+/// Bilingual articles of 1–12 KB visible text whose `updated` values repeat
+/// in groups of three, so page order also depends on the id tie-break.
+/// Words are drawn from a fixed pseudo-random sequence.
+/// 中英文合成文章；更新時間每三篇相同，分頁必須依 id 穩定排序。
+fn bilingual(n: usize) -> (tempfile::TempDir, std::path::PathBuf) {
+    const ZH: [&str; 16] = [
+        "軟體", "部落格", "編輯器", "文章", "圖片", "發布", "設定", "搜尋", "資料庫", "備份", "瀏覽器", "使用者", "功能", "更新",
+        "網站", "台灣",
+    ];
+    const EN: [&str; 12] = [
+        "WordPress", "editor", "writing", "database", "update", "picture", "layout", "Windows", "publish", "search", "article", "theme",
+    ];
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("Drafts");
+    let (mut db, _) = open(&root).unwrap();
+    let tx = db.transaction().unwrap();
+    let mut x: u64 = 0x2545_F491_4F6C_DD1D;
+    let mut next = move |m: usize| {
+        x ^= x << 13;
+        x ^= x >> 7;
+        x ^= x << 17;
+        (x % m as u64) as usize
+    };
+    for i in 0..n {
+        let mut html = String::new();
+        for _ in 0..4 + next(36) {
+            html.push_str("<!-- wp:paragraph --><p class=\"wp-block-paragraph\">");
+            for _ in 0..12 {
+                html.push_str(ZH[next(ZH.len())]);
+                html.push_str(["的", "與", "，", "可以"][next(4)]);
+                html.push_str(EN[next(EN.len())]);
+                html.push(' ');
+            }
+            html.push_str("</p><!-- /wp:paragraph -->");
+        }
+        if i % 97 == 0 {
+            html.push_str("<p>稀有詞彙 needle 貓</p>");
+        }
+        if i % 1_000 == 0 {
+            html.push_str("<p>罕字 100%_x</p>");
+        }
+        let d = Draft {
+            id: Uuid::from_u128((next(usize::MAX) as u128) << 64 | i as u128).to_string(),
+            title: format!("{} {} {i:05}", ZH[i % ZH.len()], EN[i % EN.len()]),
+            html,
+            revision: 1,
+            updated: 1_700_000_000_000 + (i / 3) as u64,
+        };
+        put(&tx, &d, &(d.html.clone(), String::new())).unwrap();
+    }
+    tx.commit().unwrap();
+    (tmp, root)
+}
+
+/// The alpha 65 statements, kept as the reference for order and totals.
+/// alpha.65 的原始查詢，作為排序與總數的對照。
+mod reference {
+    use super::*;
+    use rusqlite::types::Value;
+
+    fn filter(query: &str) -> (String, Vec<Value>, bool) {
+        let terms = search::terms(query);
+        if terms.is_empty() {
+            let from = " FROM drafts d LEFT JOIN docs m ON m.id=d.id LEFT JOIN search ON search.rowid=m.n WHERE 1";
+            return (from.into(), Vec::new(), false);
+        }
+        let mut sql = String::from(" FROM search JOIN docs m ON m.n=search.rowid JOIN drafts d ON d.id=m.id WHERE 1");
+        let mut values = Vec::new();
+        let (long, short): (Vec<_>, Vec<_>) = terms.iter().partition(|t| t.chars().count() >= 3);
+        if !long.is_empty() {
+            sql.push_str(" AND search MATCH ?");
+            let quoted: Vec<_> = long.iter().map(|t| format!("\"{}\"", t.replace('"', "\"\""))).collect();
+            values.push(Value::Text(quoted.join(" AND ")));
+        }
+        for t in short {
+            sql.push_str(" AND (search.title LIKE ? ESCAPE '\\' OR search.body LIKE ? ESCAPE '\\')");
+            let escaped = t.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_");
+            values.extend([Value::Text(format!("%{escaped}%")), Value::Text(format!("%{escaped}%"))]);
+        }
+        (sql, values, !long.is_empty())
+    }
+
+    pub fn count(db: &Connection, query: &str) -> u64 {
+        let (from, values, _) = filter(query);
+        db.query_row(&format!("SELECT count(*){from}"), params_from_iter(values), |r| r.get::<_, i64>(0)).unwrap() as u64
+    }
+
+    /// `(id,title,updated,revision,excerpt)`; the excerpt is empty without `body`.
+    pub fn page(db: &Connection, query: &str, offset: u64, limit: u64, body: bool) -> Vec<(String, String, u64, u64, String)> {
+        let terms = search::terms(query);
+        let (from, mut values, ranked) = filter(query);
+        let column = match (body, terms.is_empty()) {
+            (false, _) => "''",
+            (_, true) => "COALESCE(substr(search.body,1,400),'')",
+            _ => "search.body",
+        };
+        let rank = if ranked { "bm25(search)," } else { "" };
+        values.extend([Value::Integer(limit as i64), Value::Integer(offset as i64)]);
+        db.prepare(&format!(
+            "SELECT d.id,d.title,d.updated,d.revision,{column}{from} ORDER BY {rank}d.updated DESC,d.id LIMIT ? OFFSET ?"
+        ))
+        .unwrap()
+        .query_map(params_from_iter(values), |r| {
+            Ok((r.get(0)?, r.get(1)?, r.get::<_, i64>(2)? as u64, r.get::<_, i64>(3)? as u64, r.get::<_, String>(4)?))
+        })
+        .unwrap()
+        .map(|r| r.map(|(id, title, updated, revision, b)| (id, title, updated, revision, search::excerpt(&b, &terms))).unwrap())
+        .collect()
+    }
+}
+
+/// Every page of both commands equals the alpha 65 order, without gaps,
+/// repeats or a different total.
+fn assert_same_pages(root: &Path, queries: &[&str]) {
+    let db = health::read_only(root).unwrap();
+    for q in queries {
+        let expected = reference::page(&db, q, 0, 100_000, true);
+        let total = expected.len() as u64;
+        let (mut hits, mut drafts) = (Vec::new(), Vec::new());
+        for offset in (0..=total).step_by(MAX_PAGE as usize) {
+            hits.extend(search(root, q, offset, MAX_PAGE).unwrap().into_iter().map(|h| (h.id, h.title, h.updated, h.revision, h.excerpt)));
+            let page = index_page(root, q, offset, MAX_PAGE).unwrap();
+            assert_eq!(page.total, total, "{q}");
+            drafts.extend(page.drafts.into_iter().map(|d| (d.id, d.title, d.updated, d.revision)));
+        }
+        assert!(hits == expected, "search_drafts pages differ for {q:?}");
+        let expected: Vec<_> = expected.into_iter().map(|(a, b, c, d, _)| (a, b, c, d)).collect();
+        assert!(drafts == expected, "draft_index pages differ for {q:?}");
+        // Past the end: no rows, and the total is still right.
+        let past = index_page(root, q, total + 1, 50).unwrap();
+        assert_eq!((past.total, past.drafts.len()), (total, 0), "{q}");
+        assert!(index_page(root, q, u64::MAX, 50).unwrap().drafts.is_empty());
+        assert!(search(root, q, u64::MAX, 50).unwrap().is_empty());
+    }
+}
+
+const QUERIES: [&str; 17] = [
+    "", "needle", "WordPress", "wordpress", "資料庫", "資料庫 editor", "文章", "貓", "罕字", "文章 WordPress", "貓 needle",
+    "ED", "0%", "%_", "無此", "不存在的詞", "\"",
+];
+
+#[test]
+fn scale_bilingual_pages_keep_order_and_totals() {
+    let (_tmp, root) = bilingual(1_200);
+    assert_same_pages(&root, &QUERIES);
+    assert_eq!(index_page(&root, "貓", 0, 1).unwrap().total, 13);
+    assert_eq!(index_page(&root, "%_", 0, 1).unwrap().total, 2, "wildcards are literal");
+    assert_eq!(index_page(&root, "ED", 0, 1).unwrap().total, index_page(&root, "ed", 0, 1).unwrap().total);
+}
+
+#[test]
+fn scale_index_follows_updates() {
+    let (_tmp, root) = bilingual(450);
+    let total = |q: &str| index_page(&root, q, 0, 1).unwrap().total;
+    let (cats, all) = (total("貓"), total(""));
+    let target = index_page(&root, "貓", 2, 1).unwrap().drafts.remove(0);
+    let mut d = load(&root, &target.id).unwrap();
+    d.title = "改寫 rewritten".into();
+    d.html = "<p>全新內容 龜 turtle</p>".into();
+    let saved = save(&root, d).unwrap();
+    assert_eq!((total("貓"), total("needle"), total("")), (cats - 1, cats - 1, all), "old text is gone");
+    for q in ["龜", "改寫", "全新內容", "turtle", "rewritten 龜"] {
+        let page = index_page(&root, q, 0, 5).unwrap();
+        assert_eq!((page.total, page.drafts[0].id.as_str(), page.drafts[0].revision), (1, saved.id.as_str(), 2), "{q}");
+        assert_eq!(search(&root, q, 0, 5).unwrap()[0].id, saved.id, "{q}");
+    }
+    assert_eq!(index_page(&root, "", 0, 1).unwrap().drafts[0].id, saved.id, "the saved draft moves to the top");
+    // A stale save changes neither the draft nor its index entry.
+    let stale = Draft { revision: 1, html: "<p>過期 stale</p>".into(), ..saved.clone() };
+    assert!(save(&root, stale).is_err());
+    assert_eq!((total("stale"), total("過期"), total("turtle")), (0, 0, 1));
+    let added = save(&root, Draft { id: String::new(), title: "新增".into(), html: "<p>貓 needle</p>".into(), revision: 0, updated: 0 }).unwrap();
+    assert_eq!((total("貓"), total("needle"), total("")), (cats, cats, all + 1));
+    assert_eq!(index_page(&root, "貓", 0, 1).unwrap().drafts[0].id, added.id);
+    assert_same_pages(&root, &QUERIES);
+    let db = Connection::open(root.join(DATABASE)).unwrap();
+    db.execute_batch("INSERT INTO search(search,rank) VALUES('integrity-check',1)").unwrap();
+    assert!(health::problems(&db).is_empty());
+}
+
+/// Machine independent guard for the deep-page cost: sorting happens before
+/// bodies are joined, and the plain listing needs no sort at all.
+#[test]
+fn scale_sorting_never_carries_bodies() {
+    let (_tmp, root) = bilingual(30);
+    let db = health::read_only(&root).unwrap();
+    for q in ["WordPress", "文章", ""] {
+        let (sql, _) = search::statement(&search::terms(q), 20, 5);
+        let (inner, outer) = sql.split_once(") p CROSS JOIN").unwrap();
+        let sorted = inner.split_once("FROM (").unwrap().1;
+        assert!(!sorted.split_once(" FROM ").unwrap().0.contains("body"), "{sorted}");
+        assert!(outer.contains("LEFT JOIN search"), "{outer}");
+    }
+    let (sql, values) = search::summaries(20, 5);
+    let plan: Vec<String> = db
+        .prepare(&format!("EXPLAIN QUERY PLAN {sql}"))
+        .unwrap()
+        .query_map(params_from_iter(values), |r| r.get(3))
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap();
+    assert!(plan.iter().any(|p| p.contains("COVERING INDEX drafts_by_updated")), "{plan:?}");
+    assert!(!plan.iter().any(|p| p.contains("search") || p.contains("VIRTUAL")), "{plan:?}");
+}
+
+/// Manual timing of a 10,000-article library; not part of the normal run:
+/// `cargo test --release scale_benchmark -- --ignored --nocapture`.
+/// alpha 65 and current statements alternate, so other load on the machine
+/// affects both alike; each cell is the median of three.
+#[test]
+#[ignore = "manual timing run"]
+fn scale_benchmark_ten_thousand_articles() {
+    let started = Instant::now();
+    let (_tmp, root) = bilingual(10_000);
+    eprintln!("built in {:?}, {} MB", started.elapsed(), fs::metadata(root.join(DATABASE)).unwrap().len() >> 20);
+    let ms = |f: &dyn Fn() -> usize| {
+        let s = Instant::now();
+        std::hint::black_box(f());
+        s.elapsed().as_secs_f64() * 1e3
+    };
+    eprintln!("query | offset | total | index before | index now | search before | search now (ms)");
+    for q in ["", "needle", "WordPress", "文章", "貓", "文章 WordPress"] {
+        let total = index_page(&root, q, 0, 1).unwrap().total;
+        let mut offsets = vec![0, total.saturating_sub(50)];
+        offsets.dedup();
+        for offset in offsets {
+            let runs: [&dyn Fn() -> usize; 4] = [
+                &|| {
+                    let (db, _) = open(&root).unwrap();
+                    reference::count(&db, q) as usize + reference::page(&db, q, offset, 50, false).len()
+                },
+                &|| index_page(&root, q, offset, 50).unwrap().drafts.len(),
+                &|| reference::page(&open(&root).unwrap().0, q, offset, 50, true).len(),
+                &|| search(&root, q, offset, 50).unwrap().len(),
+            ];
+            let mut times = [[0.0; 3]; 4];
+            for round in 0..3 {
+                for (t, run) in times.iter_mut().zip(runs) {
+                    t[round] = ms(run);
+                }
+            }
+            let m = times.map(|mut t| {
+                t.sort_by(f64::total_cmp);
+                t[1]
+            });
+            eprintln!("{q} | {offset} | {total} | {:.1} | {:.1} | {:.1} | {:.1}", m[0], m[1], m[2], m[3]);
+        }
+    }
+}

@@ -119,27 +119,31 @@ fn like(term: &str) -> String {
     s
 }
 
-/// `FROM ... WHERE ...` part shared by the search, summary and count
-/// statements, its parameters and whether bm25 ranking applies. With no
-/// terms the statement reads `drafts` directly (using `drafts_by_updated`).
-fn filter(terms: &[String]) -> (String, Vec<Value>, bool) {
+/// `SELECT id,rank,updated ... ORDER BY` for every match, without titles or
+/// bodies: sorting must never carry article text. With no terms only the
+/// covering index `drafts_by_updated` is read.
+/// One pass also gives [`super::index_page`] both the total and the page.
+/// 排序階段只帶 id、排名與時間，不帶內文；一次掃描即可取得總數與分頁順序。
+pub(crate) fn matches(terms: &[String]) -> (String, Vec<Value>) {
     if terms.is_empty() {
         return (
-            " FROM drafts d LEFT JOIN docs m ON m.id=d.id LEFT JOIN search ON search.rowid=m.n WHERE 1".into(),
+            "SELECT id,0 AS rank,updated FROM drafts ORDER BY updated DESC,id".into(),
             Vec::new(),
-            false,
         );
     }
-    let mut sql = String::from(
-        " FROM search JOIN docs m ON m.n=search.rowid JOIN drafts d ON d.id=m.id WHERE 1",
-    );
-    let mut values = Vec::new();
     let long: Vec<String> = terms
         .iter()
         .filter(|t| t.chars().count() >= 3)
         .map(|t| format!("\"{}\"", t.replace('"', "\"\"")))
         .collect();
-    if !long.is_empty() {
+    let ranked = !long.is_empty();
+    let mut sql = format!(
+        "SELECT d.id AS id,{} AS rank,d.updated AS updated \
+         FROM search JOIN docs m ON m.n=search.rowid JOIN drafts d ON d.id=m.id WHERE 1",
+        if ranked { "bm25(search)" } else { "0" }
+    );
+    let mut values = Vec::new();
+    if ranked {
         sql.push_str(" AND search MATCH ?");
         values.push(Value::Text(long.join(" AND ")));
     }
@@ -149,18 +153,23 @@ fn filter(terms: &[String]) -> (String, Vec<Value>, bool) {
         values.push(Value::Text(pattern.clone()));
         values.push(Value::Text(pattern));
     }
-    (sql, values, !long.is_empty())
+    sql.push_str(if ranked {
+        " ORDER BY bm25(search),d.updated DESC,d.id"
+    } else {
+        " ORDER BY d.updated DESC,d.id"
+    });
+    (sql, values)
 }
 
-fn paged(columns: &str, terms: &[String], offset: u64, limit: u64) -> (String, Vec<Value>) {
-    let (from, mut values, ranked) = filter(terms);
-    let mut sql = format!("SELECT {columns}{from} ORDER BY ");
-    if ranked {
-        sql.push_str("bm25(search),");
-    }
-    sql.push_str(" d.updated DESC, d.id LIMIT ? OFFSET ?");
+fn paged(columns: &str, joins: &str, terms: &[String], offset: u64, limit: u64) -> (String, Vec<Value>) {
+    let (inner, mut values) = matches(terms);
     values.push(Value::Integer(limit.min(i64::MAX as u64) as i64));
     values.push(Value::Integer(offset.min(i64::MAX as u64) as i64));
+    // CROSS JOIN keeps the page as the outer loop: only its rows are fetched.
+    let sql = format!(
+        "SELECT {columns} FROM ({inner} LIMIT ? OFFSET ?) p CROSS JOIN drafts d ON d.id=p.id{joins} \
+         ORDER BY p.rank,p.updated DESC,p.id"
+    );
     (sql, values)
 }
 
@@ -168,25 +177,22 @@ fn paged(columns: &str, terms: &[String], offset: u64, limit: u64) -> (String, V
 /// the start of each body is read (enough for [`excerpt`]).
 pub(crate) fn statement(terms: &[String], offset: u64, limit: u64) -> (String, Vec<Value>) {
     let body = if terms.is_empty() {
-        "COALESCE(substr(search.body,1,400),'')"
+        "COALESCE(substr(s.body,1,400),'')"
     } else {
-        "search.body"
+        "COALESCE(s.body,'')"
     };
-    paged(&format!("d.id,d.title,d.updated,d.revision,{body}"), terms, offset, limit)
+    paged(
+        &format!("d.id,d.title,d.updated,d.revision,{body}"),
+        " LEFT JOIN docs m ON m.id=d.id LEFT JOIN search s ON s.rowid=m.n",
+        terms,
+        offset,
+        limit,
+    )
 }
 
-/// Paged `id,title,updated,revision` without any body text.
-pub(crate) fn summaries(terms: &[String], offset: u64, limit: u64) -> (String, Vec<Value>) {
-    paged("d.id,d.title,d.updated,d.revision", terms, offset, limit)
-}
-
-/// Number of drafts matching `terms` (same filter as [`statement`]).
-pub(crate) fn count(terms: &[String]) -> (String, Vec<Value>) {
-    if terms.is_empty() {
-        return ("SELECT count(*) FROM drafts".into(), Vec::new());
-    }
-    let (from, values, _) = filter(terms);
-    (format!("SELECT count(*){from}"), values)
+/// Paged `id,title,updated,revision` of all drafts without any body text.
+pub(crate) fn summaries(offset: u64, limit: u64) -> (String, Vec<Value>) {
+    paged("d.id,d.title,d.updated,d.revision", "", &[], offset, limit)
 }
 
 fn fold(c: char) -> char {

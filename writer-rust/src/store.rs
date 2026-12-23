@@ -775,27 +775,55 @@ pub fn search(root: &Path, query: &str, offset: u64, limit: u64) -> io::Result<V
 /// number of matches. Never reads article bodies or images.
 pub fn index_page(root: &Path, query: &str, offset: u64, limit: u64) -> io::Result<DraftIndex> {
     let terms = search::terms(query);
-    let (db, skipped) = open(root)?;
-    let (count_sql, count_values) = search::count(&terms);
-    let total: i64 = db
-        .query_row(&count_sql, params_from_iter(count_values), |r| r.get(0))
-        .map_err(sql)?;
-    let (page_sql, values) = search::summaries(&terms, offset, limit.clamp(1, MAX_PAGE));
-    let drafts = db
-        .prepare(&page_sql)
-        .map_err(sql)?
-        .query_map(params_from_iter(values), |r| {
-            Ok(Summary {
-                id: r.get(0)?,
-                title: r.get(1)?,
-                updated: r.get::<_, i64>(2)? as u64,
-                revision: r.get::<_, i64>(3)? as u64,
-            })
+    let limit = limit.clamp(1, MAX_PAGE);
+    let (mut db, skipped) = open(root)?;
+    // One read snapshot: the total and the page agree even while another
+    // window saves.
+    let tx = db.transaction().map_err(sql)?;
+    let summary = |r: &rusqlite::Row| {
+        Ok(Summary {
+            id: r.get(0)?,
+            title: r.get(1)?,
+            updated: r.get::<_, i64>(2)? as u64,
+            revision: r.get::<_, i64>(3)? as u64,
         })
-        .map_err(sql)?
-        .collect::<rusqlite::Result<Vec<_>>>()
-        .map_err(sql)?;
-    Ok(DraftIndex { drafts, skipped, total: total.max(0) as u64 })
+    };
+    let (total, drafts) = if terms.is_empty() {
+        let total = tx
+            .query_row("SELECT count(*) FROM drafts", [], |r| r.get::<_, i64>(0))
+            .map_err(sql)?;
+        let (page_sql, values) = search::summaries(offset, limit);
+        let drafts = tx
+            .prepare(&page_sql)
+            .map_err(sql)?
+            .query_map(params_from_iter(values), summary)
+            .map_err(sql)?
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .map_err(sql)?;
+        (total.max(0) as u64, drafts)
+    } else {
+        let (match_sql, values) = search::matches(&terms);
+        let ids = tx
+            .prepare(&match_sql)
+            .map_err(sql)?
+            .query_map(params_from_iter(values), |r| r.get::<_, String>(0))
+            .map_err(sql)?
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .map_err(sql)?;
+        let mut one = tx
+            .prepare("SELECT id,title,updated,revision FROM drafts WHERE id=?1")
+            .map_err(sql)?;
+        let start = usize::try_from(offset).unwrap_or(usize::MAX);
+        let drafts = ids
+            .iter()
+            .skip(start)
+            .take(limit as usize)
+            .map(|id| one.query_row([id], summary))
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .map_err(sql)?;
+        (ids.len() as u64, drafts)
+    };
+    Ok(DraftIndex { drafts, skipped, total })
 }
 
 fn is_data_url(s: &str) -> bool {
