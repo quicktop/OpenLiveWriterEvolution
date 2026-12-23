@@ -2,6 +2,16 @@
 
 Newest first. Historical features and limitations describe each release at the time.
 
+## 0.4.0-alpha.67
+
+### Improved
+
+- Edit regular nested tables directly. Writer explains why cells cannot merge across table sections. Full-width merges remain editable after reopening, and protected blocks inside cells retain their original HTML.
+- Keep more Word and Excel formatting and Gutenberg settings when editing older posts. Splitting a paragraph saves its anchor on the first part only.
+- Conflict resolution asks for confirmation before discarding remote content and checks for local draft changes before saving.
+- Backups list missing or damaged attachments. Partial backups have a separate retention count so they cannot displace the newest complete backup.
+- Improved batch image replacement, media search and featured image selection. Slow theme previews can be cancelled. SEO previews use the publication slug and site subdirectory.
+
 ## 0.4.0-alpha.66
 
 ### Fixed

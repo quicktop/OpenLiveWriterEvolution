@@ -2,8 +2,8 @@
 
 English · [繁體中文](FEATURES.md)
 
-Version covered: **0.4.0-alpha.66 · Windows x64 Public Preview**
-Download: [writer-rust-v0.4.0-alpha.66 release page](https://github.com/quicktop/OpenLiveWriterEvolution/releases/tag/writer-rust-v0.4.0-alpha.66)
+Version covered: **0.4.0-alpha.67 · Windows x64 Public Preview**
+Download: [writer-rust-v0.4.0-alpha.67 release page](https://github.com/quicktop/OpenLiveWriterEvolution/releases/tag/writer-rust-v0.4.0-alpha.67)
 
 Writer Rust is a Windows desktop writing tool for WordPress authors. You can write offline, edit visually or directly in HTML, work on pictures, and send the post to your site when it is ready. It is a standalone application and does not use the accounts or settings of the C# edition of Open Live Writer.
 
@@ -135,7 +135,7 @@ Older or pasted articles often contain markup a visual editor cannot fully repre
 - **Older tables**: compatible legacy and WordPress tables can be edited directly.
 
 > [!NOTE]
-> Nested or irregular tables stay as original HTML. Edit them in HTML mode or through the protected block.
+> Edit regular nested tables up to eight levels deep. Inner tables must sit directly inside a cell. Writer explains when it needs to protect the original HTML. Double-click the protected block to edit its source. Selecting across header, body or footer sections disables merging and shows the reason.
 
 ### Layout blocks
 
@@ -295,6 +295,7 @@ New post, Publish, Article center, Preflight, Site manager, Focus mode, Source t
 
 - **Manual backups** include saved articles, history, attachments and publishing status, with optional AES-256 encryption. A forgotten password cannot be recovered.
 - **Scheduled backups** are checked when the program starts and are **not encrypted**. Optional rotation moves old ones to a Retired folder.
+- **Partial backups** list missing or damaged attachments. Rotation counts them separately and keeps the newest backup recorded as complete.
 - Preview and verify a backup. Restoring always writes to a **new folder** and does not overwrite your current articles.
 - Ordinary backups (`.olwbak`) include organizer labels and maintenance settings. They **exclude site accounts and passwords**, interface preferences, templates, shortcuts, cached site posts and unsaved changes.
 
@@ -329,7 +330,7 @@ New post, Publish, Article center, Preflight, Site manager, Focus mode, Source t
 - **Windows x64** only, and WebView2 Runtime is required.
 - Publishing targets the **WordPress REST API** (HTTPS and an application password). Other blog platforms are not supported.
 - This is an **unsigned** preview.
-- Nested and irregular tables, and some complex HTML, can only be edited as HTML.
+- Irregular tables, unsupported nesting and some complex HTML require source editing.
 - Drafts, version history, account names and URLs, cached content and scheduled backups are **not encrypted**.
 - Plain FTP is unencrypted.
 - Uploaded pictures may be reachable before the post is public.

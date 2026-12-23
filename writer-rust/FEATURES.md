@@ -2,8 +2,8 @@
 
 [English](FEATURES.en.md) · 繁體中文
 
-適用版本：**0.4.0-alpha.66 · Windows x64 公開測試版（Public Preview）**
-下載：[writer-rust-v0.4.0-alpha.66 發行頁](https://github.com/quicktop/OpenLiveWriterEvolution/releases/tag/writer-rust-v0.4.0-alpha.66)
+適用版本：**0.4.0-alpha.67 · Windows x64 公開測試版（Public Preview）**
+下載：[writer-rust-v0.4.0-alpha.67 發行頁](https://github.com/quicktop/OpenLiveWriterEvolution/releases/tag/writer-rust-v0.4.0-alpha.67)
 
 Writer Rust 是為 WordPress 作者打造的 Windows 桌面寫作工具。你可以離線寫作、視覺編輯或直接改 HTML、處理圖片，確認無誤後再送到自己的網站。它是獨立程式，不使用 C# 版 Open Live Writer 的帳號與設定。
 
@@ -295,6 +295,7 @@ Writer Rust 是為 WordPress 作者打造的 Windows 桌面寫作工具。你可
 
 - **手動備份**：包含已儲存的文章、歷史版本、附件與發布狀態，可用 AES-256 加密。忘記密碼將無法還原。
 - **排程備份**：於程式啟動時檢查，**不加密**；可選輪替，舊備份移到 Retired 資料夾。
+- **部分備份**會列出缺少或損毀的附件。輪替時會另計部分備份的份數，並保留最新一份標記為完整的備份。
 - 驗證與預覽備份內容；還原一律寫到**新的資料夾**，不覆蓋目前文章。
 - 一般備份（`.olwbak`）包含文章整理器標籤與維護設定。**不含網站帳號設定或密碼**，也不含介面偏好、範本、快捷鍵、網站文章快取或尚未儲存的修改。
 
