@@ -1,4 +1,4 @@
-import React, {useEffect, useMemo, useState} from 'react'
+import React, {useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react'
 import {invoke} from '@tauri-apps/api/core'
 import {Modal, defaultSettings, readFile} from './Picture.jsx'
 import {watermarkImages} from './PictureBatch.jsx'
@@ -10,14 +10,14 @@ import {canExportImage, DEFAULT_IMAGE_NAME_RULE, exportLocalImage, imageNameFrom
 import {clipboardOptions} from './preferences.js'
 import './ImageManager.css'
 
-function PictureRow({row, t, file, status, urls, duplicate, proofs, repair, selected, select, edit, up, down, suggestedName, exportCopy}) {
+function PictureRow({uid, number, row, t, file, status, urls, duplicate, proofs, repair, selected, select, edit, up, down, suggestedName, exportCopy}) {
   const [size, setSize] = useState('')
   const [name, setName] = useState(null)
   const preview = localImagePreview(row.src)
   const bytes = file?.bytes ?? (row.src.startsWith('data:') ? dataUrlBytes(row.src) : undefined)
-  return <li className="image-manager-row">
+  return <li className="image-manager-row" data-row={uid}>
     <label className="image-manager-preview">
-      <input type="checkbox" checked={selected} onChange={select} aria-label={t('選取圖片', 'Select image')}/>
+      <input type="checkbox" checked={selected} onChange={select} aria-label={t(`選取圖片 ${number}`, `Select image ${number}`)}/>
       {preview && <img src={preview} alt="" loading="lazy" referrerPolicy="no-referrer"
         onLoad={event=>setSize(`${event.currentTarget.naturalWidth} × ${event.currentTarget.naturalHeight}`)}/>}
     </label>
@@ -47,6 +47,8 @@ function PictureRow({row, t, file, status, urls, duplicate, proofs, repair, sele
       <label>{t('替代文字', 'ALT')}<input value={row.alt} onChange={event=>edit({alt:event.target.value})}/></label>
       <label>{t('標題', 'Title')}<input value={row.title} onChange={event=>edit({title:event.target.value})}/></label>
       {row.canCaption && <label>{t('圖說', 'Caption')}<input value={row.captionText} onChange={event=>edit({caption:event.target.value})}/></label>}
+      {row.canCaption && row.richCaption && <small>{t('這段圖說含有連結或格式，修改後只會保留純文字。', 'This caption has links or formatting. Editing it keeps plain text only.')}</small>}
+      {row.captionImage && <small>{t('圖說內含圖片，請在原始碼中編輯。', 'The caption contains a picture. Edit it in source view.')}</small>}
       {exportCopy && <div className="image-manager-export">
         <label>{t('匯出檔名', 'Export filename')}<input value={name ?? suggestedName}
           onChange={event=>setName(event.target.value)}/></label>
@@ -56,8 +58,8 @@ function PictureRow({row, t, file, status, urls, duplicate, proofs, repair, sele
       </div>}
     </div>
     <div className="image-manager-move">
-      <button type="button" disabled={!up} onClick={up} aria-label={t('上移圖片', 'Move image up')}>↑</button>
-      <button type="button" disabled={!down} onClick={down} aria-label={t('下移圖片', 'Move image down')}>↓</button>
+      <button type="button" data-move="up" disabled={!up} onClick={up || undefined} aria-label={t(`上移圖片 ${number}`, `Move image ${number} up`)}>↑</button>
+      <button type="button" data-move="down" disabled={!down} onClick={down || undefined} aria-label={t(`下移圖片 ${number}`, `Move image ${number} down`)}>↓</button>
     </div>
   </li>
 }
@@ -79,6 +81,19 @@ export function ImageManager({t, draft, apply, close, exportImages}) {
   const [nameRule, setNameRule] = useState(DEFAULT_IMAGE_NAME_RULE)
   const [directory, setDirectory] = useState('')
   const rows = useMemo(()=>scanImages(html), [html])
+  // Source offsets change on every rewrite; these keep row state with its picture.
+  const [uids, setUids] = useState(()=>rows.map((_,index)=>index))
+  const list = useRef(null)
+  const moved = useRef(null)
+  useLayoutEffect(()=>{
+    if (!moved.current) return
+    const {uid, direction} = moved.current
+    moved.current = null
+    const row = list.current?.querySelector(`[data-row="${uid}"]`)
+    const button = [direction, direction === 'up' ? 'down' : 'up']
+      .map(name=>row?.querySelector(`[data-move="${name}"]`)).find(node=>node && !node.disabled)
+    button?.focus()
+  }, [html])
   const counts = referenceCounts(rows.map(row=>row.src))
   const verified = verifiedAssociations.forDraft(base.id)
   const checked = rows.filter(row=>selected.has(row.id))
@@ -134,6 +149,11 @@ export function ImageManager({t, draft, apply, close, exportImages}) {
     const sorted = [...target].sort((a,b)=>a.id-b.id)
     if (!canGroupImages(edited, sorted)) return
     setHtml(arrangeImages(edited, arranged.map(index=>current[index]), gallery))
+    setUids(previous=>{
+      const next = [...previous]
+      ;[...indices].sort((a,b)=>a-b).forEach((position,i)=>{next[position] = previous[arranged[i]]})
+      return next
+    })
     setPatches(new Map())
     setSelected(new Set())
   }
@@ -227,7 +247,7 @@ export function ImageManager({t, draft, apply, close, exportImages}) {
       <fieldset disabled={busy || stale}>
         <legend>{t('文章圖片', 'Article images')}</legend>
         {!rows.length && <p>{t('文章沒有圖片。', 'This article has no images.')}</p>}
-        <ul>{rows.map((row, index)=>{
+        <ul ref={list}>{rows.map((row, index)=>{
           const missing = info?.missing.includes(row.src)
           const url = info?.uploaded[row.src]
           const urls = info?.associations?.[row.src] ?? []
@@ -244,8 +264,12 @@ export function ImageManager({t, draft, apply, close, exportImages}) {
             if (window.confirm(prompt+'\n\n'+row.src+' → '+replacement)) update([row],{src:replacement})
           })
           const swap = other=>canGroupImages(html, rows.slice(Math.min(index, other), Math.max(index, other)+1)) ?
-            ()=>commitArrangement([index,other],[other,index],false) : undefined
-          return <PictureRow key={`${row.id}:${row.src.startsWith('data:') ? 'embedded' : row.src}`}
+            ()=>{
+              moved.current = {uid:uids[index], direction:other < index ? 'up' : 'down'}
+              commitArrangement([index,other],[other,index],false)
+            } : undefined
+          return <PictureRow key={`${uids[index]}:${row.src.startsWith('data:') ? 'embedded' : row.src}`}
+            uid={uids[index]} number={index+1}
             row={current} t={t}
             suggestedName={imageNameFromRule(nameRule,{alt:current.alt,title:current.title,article:draft.title,index:index+1})}
             exportCopy={directory.trim()&&canExportImage(current.src)?name=>exportCopy(current.src,name):null}

@@ -6,6 +6,7 @@ const attribute = (node, name) => node.attrs?.find(attr => attr.name === name)?.
 const location = node => node.sourceCodeLocation
 const isSpace = node => node.nodeName === '#text' && !node.value.trim()
 const text = node => node.value ?? children(node).map(text).join('')
+const hasImage = node => children(node).some(child => child.tagName === 'img' || hasImage(child))
 const escapeText = value => String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
 const escapeAttr = value => escapeText(value).replaceAll('"', '&quot;').replaceAll("'", '&#39;')
 const htmlNamespace = 'http://www.w3.org/1999/xhtml'
@@ -33,9 +34,12 @@ export function scanImages(html) {
       const figure = block.tagName === 'figure' ? block : null
       const caption = figure && children(figure).find(child => child.tagName === 'figcaption')
       const movable = blockParents.has(parent.nodeName) && (block.tagName !== 'a' || imageBlock(block) === node)
+      // Rewriting a caption that holds another picture would remove that picture.
+      const captionImage = Boolean(caption && hasImage(caption))
       rows.push({
         id: location(node).startOffset, node, block, parent, movable, figure, caption,
-        canCaption: Boolean(figure || movable),
+        canCaption: Boolean(figure || movable) && !captionImage,
+        captionImage, richCaption: Boolean(caption && children(caption).some(child => child.tagName)),
         canReplace: Boolean(!node.attrs?.some(attr=>attr.name === 'srcset') && node.parentNode?.tagName !== 'picture'),
         canWatermark: Boolean(!attribute(node, 'srcset') && node.parentNode?.tagName !== 'picture' &&
           (isAttachment(attribute(node, 'src')) || /^data:image\/(?:png|jpeg|webp|gif|avif);base64,/i.test(attribute(node, 'src')))),
@@ -74,7 +78,8 @@ function editsFor(row, patch, html) {
     edits.push([start, loc.endOffset - (quote ? 1 : 0), quote ? encoded : `${assignment ? '' : '='}"${encoded}"`])
   }
   if (additions.length) {
-    const at = image.startOffset + 4
+    // The source may spell the tag differently, e.g. <image> is parsed as img.
+    const at = image.startOffset + /^<[^\s/>]+/.exec(html.slice(image.startOffset, image.endOffset))[0].length
     edits.push([at, at, additions.join('')])
   }
   if (row.canCaption && patch.caption !== undefined && patch.caption !== row.captionText) {

@@ -54,3 +54,28 @@ test('watermark changes only successfully saved images to canonical attachment p
   assert.equal(result.failed,2)
   assert.equal(editImages('<img src=x><img src=y><img src=z>',rows,result.patches), `<img src="${local}"><img src=y><img src=z>`)
 })
+
+test('never rewrites a caption that holds another picture', ()=>{
+  const html = '<figure><img src=a><figcaption>see <img src=b> end</figcaption></figure>'
+  const rows = scanImages(html)
+  assert.deepEqual(rows.map(row=>row.canCaption), [false,false])
+  assert.equal(rows[0].captionImage, true)
+  assert.equal(editImages(html, rows, new Map([[rows[0].id,{caption:'new'}],[rows[1].id,{alt:'B'}]])),
+    '<figure><img src=a><figcaption>see <img alt="B" src=b> end</figcaption></figure>')
+})
+
+test('adds attributes after the tag name as written', ()=>{
+  const html = '<image src=x><IMG\r\nsrc=y>'
+  const rows = scanImages(html)
+  assert.equal(editImages(html, rows, new Map(rows.map(row=>[row.id,{alt:'n'}]))),
+    '<image alt="n" src=x><IMG alt="n"\r\nsrc=y>')
+})
+
+test('batch edits leave unselected duplicates, links and captions byte for byte', ()=>{
+  const first = '<figure><a href="/one"><img src=same alt=one></a><figcaption>See <a href="/more">more</a></figcaption></figure>'
+  const second = '<p><a href="/two"><img src=same alt=two></a></p>'
+  const rows = scanImages(first+second)
+  assert.equal(rows[0].richCaption, true)
+  assert.equal(editImages(first+second, rows, new Map([[rows[1].id,{alt:'new',title:'T',src:local}]])),
+    first+`<p><a href="/two"><img title="T" src="${local}" alt="new"></a></p>`)
+})
