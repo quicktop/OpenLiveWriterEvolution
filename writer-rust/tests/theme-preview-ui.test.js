@@ -244,6 +244,10 @@ test('the dialog can be closed with every control while a site is slow',async()=
   await ui.click('Close')
   await ui.escape()
   assert.equal(ui.closed,2)
+  // Closing may precede unmounting. Even then, a late home page must not start more work.
+  slow.resolve(many);await ui.settle();await ui.settle()
+  assert.equal(requests(ui),1)
+  assert.equal(saves(ui).length,0)
  })
 })
 

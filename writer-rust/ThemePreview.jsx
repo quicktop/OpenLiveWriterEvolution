@@ -107,7 +107,8 @@ export function ThemePreview({t,draft,close,resolveHtml}){
 
  // Only local cache writes lock the dialog; a slow site never does.
  const locked=busy==='save'||busy==='clear'
- return <Modal close={close} locked={locked}><div className="theme-dialog theme-preview">
+ const dismiss=()=>{job.current++;close()}
+ return <Modal close={dismiss} locked={locked}><div className="theme-dialog theme-preview">
   <h2>{t('網站樣式預覽','Theme preview')}</h2>
   <p className="theme-preview-hint">{t('只在按下讀取時以公開、唯讀方式取得網站首頁與同站樣式表；不傳帳密、不跟隨轉址。預覽不執行腳本、不載入外部資源，也不會修改文章。','Fetches the public homepage and same-site stylesheets only when you press Fetch, without credentials or redirects. The preview runs no scripts, loads nothing external and never changes the post.')}</p>
   <div className="theme-preview-bar">
@@ -121,7 +122,7 @@ export function ThemePreview({t,draft,close,resolveHtml}){
    <div className="theme-preview-devices" role="group" aria-label={t('裝置寬度','Device width')}>
     {DEVICES.map(d=><button key={d.id} aria-pressed={device===d.id} className={device===d.id?'active':''} onClick={()=>setDevice(d.id)} title={`${d.width}px`}>{t(d.zh,d.en)}</button>)}
    </div>
-   <button className="primary" disabled={locked} onClick={close}>{t('關閉','Close')}</button>
+   <button className="primary" disabled={locked} onClick={dismiss}>{t('關閉','Close')}</button>
   </div>
   {(status||message)&&<p className="theme-preview-status" role="status">{status}{status&&message?' · ':''}{message}</p>}
   <div className="theme-preview-stage" ref={stage}>
