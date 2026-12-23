@@ -563,6 +563,9 @@ impl Storage {
         if process && crate::backup::recover::pending(&s.paths.drafts) {
             s.recover(switching);
         }
+        if crate::backup::recover::incomplete_move(&s.paths.drafts) {
+            return Err("busy");
+        }
         s.notices.extend(space_notices(&s.paths));
         Ok(s)
     }

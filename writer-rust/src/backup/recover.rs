@@ -308,15 +308,19 @@ pub fn apply_pending(root: &Path) -> Result<Option<Applied>> {
         Some(request) => apply(root, &request),
         None => Err("config"),
     };
-    // Keep the request while the original database is still in quarantine only
-    // because moving it back failed; the next start returns it.
-    let stranded = result.is_err()
-        && !root.join(DATABASE).exists()
-        && read_pending(root).and_then(|r| recorded(root, &r)).is_some_and(|q| q.join(DATABASE).exists());
-    if !stranded {
+    // A failed rollback may have returned the main file but not its WAL.
+    if result.is_ok() || !incomplete_move(root) {
         let _ = fs::remove_file(&file);
     }
     result.map(Some)
+}
+
+/// Opening SQLite before rollback finishes can create a new database or WAL
+/// in the destination and prevent the original files from being returned.
+pub(crate) fn incomplete_move(root: &Path) -> bool {
+    root.join(format!(".{DATABASE}.recovering")).exists()
+        && read_pending(root).and_then(|r| recorded(root, &r))
+            .is_some_and(|q| live_names().iter().any(|name| q.join(name).exists()))
 }
 
 /// The quarantine folder an interrupted run recorded, if it exists.

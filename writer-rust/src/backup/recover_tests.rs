@@ -444,6 +444,24 @@ fn locked_wal_during_apply_rolls_back_the_moved_database() {
     assert_eq!(titles(&root), ["只在 WAL", "文章 0"]);
 }
 
+#[test]
+fn partial_rollback_keeps_request_until_wal_can_return() {
+    let (_tmp, root, restored) = killed_library_with_staged_recovery();
+    apply_and_crash(&root, "moved");
+    let folder = recorded(&root, &read_pending(&root).unwrap()).unwrap();
+    let wal = format!("{DATABASE}-wal");
+    fs::rename(root.join(&wal), folder.join(&wal)).unwrap();
+    fs::create_dir(root.join(&wal)).unwrap(); // obstruct only the WAL move
+    assert!(apply_pending(&root).is_err());
+    assert!(root.join(DATABASE).is_file());
+    assert!(pending(&root) && incomplete_move(&root));
+    fs::remove_dir(root.join(&wal)).unwrap();
+    fs::write(restored.join(DATABASE), b"unreadable").unwrap();
+    assert!(apply_pending(&root).is_err());
+    assert!(!pending(&root) && !incomplete_move(&root));
+    assert_eq!(titles(&root), ["只在 WAL", "文章 0"]);
+}
+
 /// A request written by an earlier build still applies.
 #[test]
 fn request_from_an_older_build_still_applies() {
