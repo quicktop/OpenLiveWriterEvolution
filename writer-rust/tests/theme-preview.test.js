@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {sheets,themed,imports,scrub,sameOrigin,collectTheme,themeDocument,themeError,DEVICES,MAX_SHEETS} from '../theme-preview.js'
+import {sheets,themed,imports,scrub,sameOrigin,collectTheme,themeDocument,themeError,DEVICES,MAX_SHEETS,MAX_CSS} from '../theme-preview.js'
 
 test('preserves sheet order, skips print links and confines injected markup',()=>{
  assert.deepEqual(sheets('<style>p{}</style><link rel="stylesheet" href="x"><link rel="stylesheet" media="print" href="y">'),[{css:'p{}',media:''},{href:'x',media:''}])
@@ -95,4 +95,21 @@ test('dialog dark colours follow the app theme, not only the OS',()=>{
  const css=readFileSync(new URL('../ThemePreview.css',import.meta.url),'utf8')
  assert.ok(!/prefers-color-scheme/.test(css))
  for(const c of ['hint','status','stage'])assert.match(css,new RegExp(`:root\\[data-theme=dark\\][^{]*\\.theme-preview-${c}`))
+})
+
+test('CSS capacity is UTF-8 bytes, matches Rust and never splits a character',async()=>{
+ const rust=readFileSync(new URL('../src/network/theme.rs',import.meta.url),'utf8')
+ assert.match(rust,/CACHE_LIMIT: usize = 4 << 20;/)
+ assert.equal(MAX_CSS,4<<20)
+ const run=css=>collectTheme('https://blog.test/',async()=>'<style>'+css+'</style>')
+ // 2, 3 and 4 byte characters at every offset around the limit.
+ for(const ch of ['é','中','𠮷'])for(let pad=0;pad<4;pad++){
+  const got=await run('a'.repeat(MAX_CSS-8+pad)+ch.repeat(8))
+  const bytes=Buffer.byteLength(got.css)
+  assert.ok(bytes<=MAX_CSS&&bytes>MAX_CSS-Buffer.byteLength(ch),`${ch} ${pad} ${bytes}`)
+  assert.ok(got.css.isWellFormed()&&!got.css.includes('\uFFFD'))
+  assert.deepEqual([got.truncated,got.missed],[true,0])
+ }
+ const exact=await run('中'.repeat((MAX_CSS-1)/3)+'a')
+ assert.deepEqual([Buffer.byteLength(exact.css),exact.truncated],[MAX_CSS,false])
 })

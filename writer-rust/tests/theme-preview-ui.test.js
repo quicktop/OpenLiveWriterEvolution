@@ -131,7 +131,7 @@ async function mount(handlers,run){
   if(cmd==='accounts')return [{id:ID,name:'A',settings:{site:SITE}},{id:B,name:'B',settings:{site:'https://other.test/'}}]
   return handlers[cmd]?handlers[cmd](args):null
  }
- const root=createRoot(document.querySelector('main'))
+ let root=createRoot(document.querySelector('main'))
  let mounted=true
  const ui={
   calls,
@@ -142,9 +142,17 @@ async function mount(handlers,run){
   choose:async v=>{await act(async()=>{const s=ui.select();s.value=v;s.dispatchEvent(new dom.window.Event('change',{bubbles:true}))});await act(flush)},
   click:async label=>{await act(async()=>button(label).click());await act(flush)},
   unmount:async()=>{mounted=false;await act(async()=>root.unmount())},
+  closed:0,
+  type:async(el,value)=>{await act(async()=>{
+   Object.getOwnPropertyDescriptor(dom.window.HTMLTextAreaElement.prototype,'value').set.call(el,value)
+   el.dispatchEvent(new dom.window.Event('input',{bubbles:true}))
+  })},
+  escape:async()=>{await act(async()=>document.querySelector('dialog').dispatchEvent(new dom.window.Event('cancel',{cancelable:true})))},
+  reopen:async()=>{await ui.unmount();root=createRoot(document.querySelector('main'));mounted=true;await render();await act(flush)},
  }
+ const render=()=>act(async()=>root.render(createElement(ThemePreview,{t:(_,en)=>en,draft:{title:'T',html:'<p>x</p>'},close:()=>{ui.closed++}})))
  try{
-  await act(async()=>root.render(createElement(ThemePreview,{t:(_,en)=>en,draft:{title:'T',html:'<p>x</p>'},close:()=>{}})))
+  await render()
   await act(flush)
   await run(ui)
  }finally{
@@ -217,5 +225,101 @@ test('closing during a slow fetch sends no further requests',async()=>{
   slow.resolve(page+'<link rel="stylesheet" href="/b.css">')
   await flush();await flush()
   assert.deepEqual(ui.calls.map(c=>c[0]),['accounts','theme_cache','theme_resource'])
+ })
+})
+
+// ---- Regressions: a slow site must not lock the dialog ---------------------
+const many=Array.from({length:12},(_,i)=>`<link rel="stylesheet" href="/s${i}.css">`).join('')
+const requests=ui=>ui.calls.filter(c=>c[0]==='theme_resource').length
+const saves=ui=>ui.calls.filter(c=>c[0]==='theme_cache_save')
+const corner=()=>document.querySelector('.dialog-corner button')
+
+test('the dialog can be closed with every control while a site is slow',async()=>{
+ const slow=deferred()
+ await mount({theme_resource:()=>slow.promise},async ui=>{
+  await ui.choose(ID)
+  await ui.click('Fetch site styles')
+  assert.equal(corner().disabled,false)
+  assert.equal(button('Close').disabled,false)
+  await ui.click('Close')
+  await ui.escape()
+  assert.equal(ui.closed,2)
+ })
+})
+
+test('cancel stops the remaining requests and keeps the offline cache',async()=>{
+ const slow=deferred()
+ await mount({theme_cache:()=>cached('.kept{}',3),theme_resource:a=>a.href?slow.promise:many},async ui=>{
+  await ui.choose(ID)
+  await ui.click('Fetch site styles')
+  assert.equal(requests(ui),2)
+  await ui.click('Cancel fetch')
+  assert.match(ui.status(),/Fetch cancelled/)
+  assert.equal(ui.select().disabled,false)
+  assert.equal(button('Fetch site styles').disabled,false)
+  assert.equal(button('Cancel fetch'),undefined)
+  slow.resolve('.late{}');await ui.settle();await ui.settle()
+  assert.equal(requests(ui),2)
+  assert.equal(saves(ui).length,0)
+  assert.ok(ui.srcdoc().includes('.kept{')&&!ui.srcdoc().includes('.late{'))
+ })
+})
+
+test('a cancelled fetch cannot touch another account or a newer fetch',async()=>{
+ const old=deferred(),next=deferred()
+ let homes=0
+ await mount({theme_cache:a=>a.accountId===B?cached('.of-b{}'):null,
+  theme_resource:a=>a.href?'p{}':[old,next][homes++].promise,theme_cache_save:a=>cached(a.css,a.sheets)},async ui=>{
+  await ui.choose(ID)
+  await ui.click('Fetch site styles')
+  await ui.click('Cancel fetch')
+  await ui.choose(B)
+  await ui.click('Fetch site styles')
+  old.resolve(page);await ui.settle();await ui.settle()
+  // The stale job neither requests, saves, reports nor unlocks the new one.
+  assert.equal(requests(ui),2)
+  assert.equal(saves(ui).length,0)
+  assert.equal(button('Fetching…').disabled,true)
+  assert.ok(ui.srcdoc().includes('.of-b{'))
+  next.resolve('<style>.new-b{}</style>');await ui.settle()
+  assert.deepEqual(saves(ui).map(c=>c[1].accountId),[B])
+  assert.ok(ui.srcdoc().includes('.new-b{'))
+ })
+})
+
+test('close and reopen: the old slow fetch never overwrites the new result',async()=>{
+ const old=deferred(),cache={}
+ let homes=0
+ await mount({theme_cache:a=>cache[a.accountId]??null,
+  theme_resource:a=>a.href?'p{}':homes++?'<style>.second{}</style>':old.promise,
+  theme_cache_save:a=>cache[a.accountId]=cached(a.css,a.sheets)},async ui=>{
+  await ui.choose(ID)
+  await ui.click('Fetch site styles')
+  await ui.reopen()
+  await ui.choose(ID)
+  await ui.click('Fetch site styles')
+  old.resolve('<style>.first{}</style>'+many);await ui.settle();await ui.settle()
+  assert.equal(requests(ui),2)
+  assert.equal(saves(ui).length,1)
+  assert.ok(cache[ID].css.includes('.second{')&&!cache[ID].css.includes('.first{'))
+  assert.ok(ui.srcdoc().includes('.second{'))
+ })
+})
+
+test('huge Traditional Chinese styles fit the backend byte limit and can be cached',async()=>{
+ const huge='.字{content:"'+'繁體中文樣式𠮷'.repeat(45000)+'"}'
+ await mount({theme_resource:a=>a.href?huge:many,theme_cache_save:a=>{
+  if(Buffer.byteLength(a.css)>4<<20)throw 'size'
+  return cached(a.css,a.sheets)
+ }},async ui=>{
+  await ui.choose(ID)
+  await ui.click('Fetch site styles')
+  assert.equal(saves(ui).length,1)
+  assert.doesNotMatch(ui.status(),/could not be cached/)
+  assert.match(ui.status(),/too large and were truncated/)
+  // Extra CSS stays in its own element, so a cut rule cannot swallow it.
+  const area=document.querySelector('textarea')
+  await ui.type(area,'.extra{color:red}')
+  assert.ok(ui.srcdoc().includes('<style>.extra{color:red}</style>'))
  })
 })

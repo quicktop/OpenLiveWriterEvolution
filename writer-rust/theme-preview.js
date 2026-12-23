@@ -8,6 +8,7 @@ export const DEVICES=[
  {id:'mobile',width:390,zh:'手機',en:'Mobile'},
 ]
 // Bounds for one explicit fetch: stylesheet requests and total CSS kept.
+// MAX_CSS is UTF-8 bytes, the same as CACHE_LIMIT in src/network/theme.rs.
 export const MAX_SHEETS=12
 export const MAX_CSS=4<<20
 
@@ -64,11 +65,17 @@ export function scrub(css){
   .replace(/expression\s*\(|-moz-binding|behavior\s*:/gi,'x-blocked:')
   .replace(/</g,'\\3c ')
 }
+// The longest prefix within `limit` UTF-8 bytes; encodeInto never splits a character.
+function fit(css,limit){
+ if(css.length*3<=limit)return css
+ const {read}=new TextEncoder().encodeInto(css,new Uint8Array(limit))
+ return css.slice(0,read)
+}
 const wrap=(css,media)=>media?`@media ${media.replace(/[{}<;]/g,'')}{${css}}`:css
 
 // Collects the site's theme CSS through `get(href)` (null = homepage; otherwise an
 // absolute same-origin URL). At most MAX_SHEETS stylesheet requests, one level of
-// @import, MAX_CSS characters. Throws only when the homepage itself fails.
+// @import, MAX_CSS UTF-8 bytes (`truncated` when cut). Throws only when the homepage itself fails.
 // `missed` counts every skipped sheet; `failed` only the requests that errored.
 export async function collectTheme(site,get,{limit=MAX_SHEETS}={}){
  const page=await get(null)
@@ -87,21 +94,21 @@ export async function collectTheme(site,get,{limit=MAX_SHEETS}={}){
  }
  const out=[]
  for(const s of sheets(page))out.push(s.href!==undefined?await load(s.href,s.media,site,0):wrap(scrub(s.css),s.media))
- let css=out.filter(Boolean).join('\n')
- if(css.length>MAX_CSS){css=css.slice(0,MAX_CSS);missed++}
- return {css,sheets:fetched,missed,failed}
+ const all=out.filter(Boolean).join('\n'),css=fit(all,MAX_CSS)
+ return {css,sheets:fetched,missed,failed,truncated:css.length<all.length}
 }
 
 const escape=s=>String(s??'').replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`)
 // A complete, inert preview document: strict CSP (inline styles and data: images
 // only), the site's CSS, and WordPress-like single-post markup around the body.
-// `body` must already be sanitized by the caller.
-export function themeDocument({title='',body='',css='',lang='zh-Hant'}={}){
+// `body` must already be sanitized by the caller. `extra` gets its own <style>, so
+// an unclosed rule at the end of `css` cannot swallow it.
+export function themeDocument({title='',body='',css='',extra='',lang='zh-Hant'}={}){
  return '<!doctype html><html lang="'+escape(lang)+'"><head><meta charset="utf-8">'
   +'<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; img-src data: blob:; style-src \'unsafe-inline\'; font-src data:; form-action \'none\'; base-uri \'none\'">'
   +'<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer">'
   +'<style>img,video{max-width:100%;height:auto}</style>'
-  +'<style>'+scrub(css)+'</style></head>'
+  +'<style>'+scrub(css)+'</style>'+(extra?'<style>'+scrub(extra)+'</style>':'')+'</head>'
   +'<body class="post-template-default single single-post wp-embed-responsive"><div class="wp-site-blocks site"><main id="main" class="site-main wp-block-group">'
   +'<article class="post type-post status-publish hentry"><header class="entry-header"><h1 class="entry-title wp-block-post-title">'+escape(title)+'</h1></header>'
   +'<div class="entry-content wp-block-post-content is-layout-constrained has-global-padding">'+body+'</div></article></main></div></body></html>'
