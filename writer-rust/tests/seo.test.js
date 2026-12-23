@@ -51,7 +51,7 @@ test('snippet uses SEO title, description and canonical',()=>{
 test('local attachments, relative links and anchors are never checked',()=>{
  for(const v of [`attachments/${SHA}.png`,`./attachments/${SHA}.webp`,`/attachments/${SHA}.avif?x=1`,`asset://localhost/C:/data/attachments/${SHA}.png`,`http://asset.localhost/C%3A/data/attachments/${SHA}.jpg`])
   assert.equal(classifyLink(v),'local',v)
- assert.equal(classifyLink('images/a.png'),'local')
+ assert.equal(classifyLink('images/a.png'),'relative')
  assert.equal(classifyLink('#top'),'anchor')
  assert.equal(classifyLink(' '),'empty')
  for(const v of ['mailto:a@b.c','tel:123','javascript:alert(1)','data:image/png;base64,AA','file:///C:/a.png','ftp://example.org/a','https://u:p@example.org/','https://example.org:8443/'])

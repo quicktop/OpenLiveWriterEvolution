@@ -145,9 +145,11 @@ export async function checkPreflight({draft, options, seo, readAttachment}) {
  if (skippedHeading) warn('headingOrder')
  if (h1 > 1) warn('headingCount')
  for (const [fragment, index] of anchors) {
-  let id = fragment
-  try { id = decodeURIComponent(fragment) } catch { /* Compare the literal fragment. */ }
-  if (!ids.has(id)) warn('anchor', index)
+  // Same order as a browser: drop the text directive, try the literal id, then the decoded one, then "top".
+  const name = fragment.split(':~:')[0]
+  let id = name
+  try { id = decodeURIComponent(name) } catch { /* Compare the literal fragment. */ }
+  if (name && !ids.has(name) && !ids.has(id) && id.toLowerCase() !== 'top') warn('anchor', index)
  }
  try {
   // Also verify that the publisher can recover each source's original HTML range.

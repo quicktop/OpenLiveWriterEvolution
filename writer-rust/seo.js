@@ -8,18 +8,21 @@ export const LIMITS={title:60,titleMin:20,description:160,descriptionMin:70,text
 export const FIELDS=['title','description','focus','canonical','noindex']
 export const PLUGINS=['yoast','rankmath']
 const WIDE=/[ᄀ-ᅟ⺀-꓏가-힣豈-﫿︰-﹏＀-｠￠-￦]/
+const EMOJI=/\p{Emoji_Presentation}|\uFE0F/u
+// Measure and cut whole characters so emoji sequences and accents stay together.
+const segmenter=new Intl.Segmenter()
+const chars=s=>Array.from(segmenter.segment(s),x=>x.segment)
+const cells=c=>c.codePointAt(0)>0xffff||WIDE.test(c)||EMOJI.test(c)?2:1
 export function width(s=''){
- let n=0
- for(const ch of s)n+=ch.codePointAt(0)>0xffff||WIDE.test(ch)?2:1
- return n
+ return chars(s).reduce((n,c)=>n+cells(c),0)
 }
 /** Cut to `limit` width units (preferring a word boundary) and add an ellipsis. */
 export function clip(s='',limit){
  s=s.trim()
  if(width(s)<=limit)return {text:s,cut:false}
  let out='',w=0
- for(const ch of s){
-  const cw=width(ch)
+ for(const ch of chars(s)){
+  const cw=cells(ch)
   if(w+cw>limit-1)break
   out+=ch;w+=cw
  }
@@ -34,14 +37,12 @@ function walk(node,visit){
  node.childNodes?.forEach(c=>walk(c,visit))
 }
 const attr=(node,name)=>node.attrs?.find(a=>a.name===name)?.value
+const BLOCK=/^(p|div|li|h[1-6]|br|tr|td|th|blockquote|figcaption|pre)$/
 function textOf(node){
- let s=''
- walk(node,n=>{
-  if(SKIP_TEXT.has(n.tagName))return false
-  if(n.nodeName==='#text')s+=n.value
-  else if(/^(p|div|li|h[1-6]|br|tr|td|th|blockquote|figcaption|pre)$/.test(n.tagName||''))s+=' '
- })
- return s
+ if(SKIP_TEXT.has(node.tagName))return ''
+ if(node.nodeName==='#text')return node.value
+ const inner=(node.childNodes||[]).map(textOf).join('')
+ return BLOCK.test(node.tagName||'')?` ${inner} `:inner
 }
 const squash=s=>s.replace(/\s+/g,' ').trim()
 export function plainText(html=''){ return squash(textOf(parseFragment(html))) }
@@ -61,7 +62,9 @@ function hostOf(site){ try{return new URL(site).host}catch{return ''} }
 export function snippet({title='',seo={},html='',site=''}){
  const host=hostOf(site),text=plainText(html)
  const excerpt=clip(text,LIMITS.description).text
- const fullTitle=expand(seo.title?.trim()||title,{title,site:host,excerpt})||title
+ const custom=seo.title?.trim()
+ // Only the SEO title is a template; the post title is shown as written.
+ const fullTitle=(custom&&expand(custom,{title,site:host,excerpt}))||squash(title)
  const generated=!seo.description?.trim()
  const fullDesc=generated?text:expand(seo.description,{title,site:host,excerpt})
  let url=seo.canonical?.trim()||''
@@ -76,7 +79,7 @@ export function snippet({title='',seo={},html='',site=''}){
 }
 
 // ---- Links --------------------------------------------------------------------------------
-// Local attachments (attachments/<sha256>.<ext>), relative paths, anchors and non-web schemes
+// Local attachments (attachments/<sha256>.<ext>), relative links, anchors and non-web schemes
 // are never sent anywhere. Private/internal hosts are skipped here and again in Rust.
 const ATTACHMENT=/(^|[/\\])attachments[/\\][0-9a-f]{64}\.[a-z0-9]{1,5}([?#].*)?$/i
 const INTERNAL=/(^|\.)(localhost|local|internal|intranet|lan|home|corp|private|home\.arpa|test|invalid|example|onion)$/
@@ -93,14 +96,14 @@ export function privateHost(hostname=''){
  if(v4!==null)return v4
  return !h.includes('.')||INTERNAL.test(h)
 }
-/** 'check' | 'local' | 'anchor' | 'empty' | 'skip' | 'private' */
+/** 'check' | 'local' | 'relative' | 'anchor' | 'empty' | 'skip' | 'private' */
 export function classifyLink(raw){
  const v=(raw||'').trim()
  if(!v)return 'empty'
  if(v.startsWith('#'))return 'anchor'
  if(ATTACHMENT.test(v)&&(!/^[a-z][a-z0-9+.-]*:/i.test(v)||/^(asset|tauri|file):/i.test(v)||/^https?:\/\/[^/]*\.localhost(:\d+)?\//i.test(v)))return 'local'
  if(v.startsWith('//'))return classifyLink('https:'+v)
- if(!/^[a-z][a-z0-9+.-]*:/i.test(v))return 'local'
+ if(!/^[a-z][a-z0-9+.-]*:/i.test(v))return 'relative'
  let u
  try{u=new URL(v)}catch{return 'skip'}
  if(!/^https?:$/.test(u.protocol)||u.username||u.password)return 'skip'
@@ -115,7 +118,7 @@ function normalize(v){
 }
 /** Unique checkable URLs (fragment removed) plus counts of what is not checked. */
 export function collectLinks(html='',max=100){
- const counts={local:0,anchor:0,empty:0,skip:0,private:0},check=[]
+ const counts={local:0,relative:0,anchor:0,empty:0,skip:0,private:0},check=[]
  walk(parseFragment(html),n=>{
   const raw=n.tagName==='a'?attr(n,'href'):n.tagName==='img'?attr(n,'src'):undefined
   if(raw===undefined||(n.tagName==='img'&&/^\s*data:/i.test(raw)))return
@@ -149,7 +152,8 @@ export function preflight({html='',title='',seo={},site=''}){
   if(n.tagName==='h1')h1++
   if(n.tagName==='a'){
    const href=attr(n,'href')
-   if(href===undefined||!href.trim())emptyLinks++
+   // <a id> / <a name> without href is a fragment target, not a link.
+   if(href===undefined?!(attr(n,'id')||attr(n,'name')):!href.trim())emptyLinks++
   }
   if(!intro&&n.tagName==='p'){intro=squash(textOf(n))}
  })

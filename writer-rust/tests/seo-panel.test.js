@@ -69,7 +69,7 @@ test('renders preview and preflight without any backend call',async()=>{
  assert.equal(box.querySelector('.seo-title').textContent,'Cats and kittens')
  assert.match(box.querySelector('.seo-desc').textContent,/All about cats/)
  assert.match(box.textContent,/1 image\(s\) missing ALT text/)
- assert.match(box.textContent,/1 external links; 2 local attachments, 1 private\/internal/)
+ assert.match(box.textContent,/1 external links; 2 local attachments, 0 relative, 1 private\/internal/)
  assert.ok(!box.querySelector('.seo-fields'),'no plugin fields until a plugin is chosen')
  await unmount()
 })
