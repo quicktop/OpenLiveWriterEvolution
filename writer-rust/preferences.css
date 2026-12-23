@@ -119,6 +119,11 @@
   accent-color: var(--dialog-focus);
 }
 
+.prefs .pref-page label:has(> input[type=checkbox]:only-child) {
+  flex-wrap: nowrap;
+  overflow-wrap: anywhere;
+}
+
 .pref-page input[type=checkbox] {
   flex: none;
 }

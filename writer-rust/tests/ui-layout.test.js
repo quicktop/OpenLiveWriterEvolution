@@ -137,8 +137,6 @@ test('Chromium layout fits the zoomed viewports with long zh-Hant and English la
         for (const expected of [/search panel .*checkbox is/, /preferences label .*overflows/, /publish label .*overlaps checkbox/]) {
           assert.match(caught, expected)
         }
-        const stacked = results.flatMap(result => result.stacked || [])
-        if (stacked.length) t.diagnostic(`${stacked.length} preference checkbox labels wrap under their box`)
         const errors = results.flatMap(({scale, lang, theme, viewport, expected, failures}) => {
           const label = `${lang} ${theme} @ ${scale * 100}%`
           if (String(viewport) !== String(expected)) failures.push(`viewport ${viewport} != ${expected}`)

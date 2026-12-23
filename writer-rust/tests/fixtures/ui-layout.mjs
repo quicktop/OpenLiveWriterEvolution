@@ -180,8 +180,7 @@ export function inspectUiLayout(doc) {
   const overlaps = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 &&
     Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1
   // Every visible label keeps its text inside itself; every checkbox stays square, beside its text.
-  const stacked = []
-  const labels = (root, name, beside = failures) => {
+  const labels = (root, name) => {
     for (const label of [...root.querySelectorAll('label')].filter(shown)) {
       const what = `${name} label "${label.textContent.trim().slice(0, 24)}"`
       const own = rect(label)
@@ -196,7 +195,7 @@ export function inspectUiLayout(doc) {
       check(square.left >= own.left - 1 && square.right <= own.right + 1, `${what} checkbox overflows`)
       check(!texts.some(text => overlaps(text, square)), `${what} text overlaps checkbox`)
       if (!texts.some(text => text.top < square.bottom && text.bottom > square.top)) {
-        beside.push(`${what} text is not beside its checkbox`)
+        failures.push(`${what} text is not beside its checkbox`)
       }
     }
   }
@@ -216,8 +215,7 @@ export function inspectUiLayout(doc) {
   verifyContrast(css('.pref-page input[type=number]').color, css('.pref-page input[type=number]').backgroundColor, 'number input')
   verifyContrast(css('.pref-foot .primary').color, css('.pref-foot .primary').backgroundColor, 'settings primary action')
 
-  // Known: long bare-text preference labels wrap under their checkbox (flex-wrap). Reported, not failed.
-  labels(prefsPage, 'preferences', stacked)
+  labels(prefsPage, 'preferences')
 
   const accounts = query('#accounts')
   accounts.showModal()
@@ -318,5 +316,5 @@ export function inspectUiLayout(doc) {
   inViewport(ribbon, 'ribbon context menu')
   fits(ribbon, 'ribbon context menu')
   wraps(ribbon.firstElementChild, 'ribbon command')
-  return {failures, stacked, viewport: [win.innerWidth, win.innerHeight], deviceScale: win.devicePixelRatio}
+  return {failures, viewport: [win.innerWidth, win.innerHeight], deviceScale: win.devicePixelRatio}
 }
