@@ -522,7 +522,6 @@ function analyse(source,extensions,depth=0){
     nested+=cell.tables.reduce((sum,t)=>sum+1+t.nested,0)
     row.cells.push(cell);cells.push(cell)
    }
-   if(!row.cells.length)refuse('grid')
    sec.rows.push(row);rows.push(row)
   }
   if(implied&&!sec.rows.length)refuse('structure')
@@ -537,6 +536,9 @@ function analyse(source,extensions,depth=0){
   const filled=sec.grid=[]
   sec.rows.forEach((row,r)=>{
    row.index=r
+   // A row with no cells is valid only when covered by earlier rowspans.
+   // The width and gap checks below verify that coverage is complete.
+   if(!row.cells.length&&!filled[r])refuse('grid')
    let col=0
    for(const c of row.cells){
     while(filled[r]?.[col])col++

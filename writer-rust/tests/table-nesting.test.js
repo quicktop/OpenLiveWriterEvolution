@@ -37,6 +37,28 @@ const at=(editor,text)=>editor.chain().setTextSelection(find(editor,text))
 const cellPos=(editor,text)=>{const p=editor.state.doc.resolve(find(editor,text));for(let d=p.depth;d>0;d--)if(/cell/.test(p.node(d).type.spec.tableRole||''))return p.before(d)}
 const select=(editor,a,b)=>editor.commands.setCellSelection({anchorCell:cellPos(editor,a),headCell:cellPos(editor,b)})
 // 儲存結果不得外洩內部識別，重開後仍可編輯，且未編輯時逐位元組相同。
+test('protected HTML in a cell saves the full source, never the editor preview',async t=>{
+ const {insertProtectedHtml}=await import('../fidelity.js')
+ const {editor,save}=open(t,'<table><tr><td>A</td></tr></table>')
+ editor.commands.setTextSelection(find(editor,'A')+1)
+ const raw='<aside data-note="x">'+ '字'.repeat(200) +' &amp; $&</aside>'
+ assert.ok(insertProtectedHtml(editor,raw))
+ const html=save()
+ assert.ok(html.includes(raw))
+ assert.doesNotMatch(html,/olw-raw|data-olw/)
+ assert.equal(open(t,html).save(),html)
+})
+
+test('a full-width merge reopens and can be split again',t=>{
+ const {editor,save}=open(t,'<table><tr><td>A</td><td>B</td></tr><tr><td>C</td><td>D</td></tr></table>')
+ select(editor,'A','D')
+ assert.ok(editor.commands.mergeCells())
+ const again=reopens(t,save())
+ assert.ok(at(again.editor,'A').splitCell().run())
+ reopens(t,again.save())
+ assert.equal(open(t,'<table><tr><td>A</td></tr><tr></tr></table>').editor.state.doc.firstChild.type.name,'olwRaw')
+})
+
 function reopens(t,html,index=0){
  assert.doesNotMatch(html,/data-olw/)
  const again=open(t,html)

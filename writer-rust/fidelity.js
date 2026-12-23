@@ -214,6 +214,26 @@ export function tidyOutput(html){ return html.replace(/<li([^>]*)><p>((?:(?!<\/?
 function serializeNode(node,schema){
  return tidyLayoutHtml(tidyOutput(getHTMLFromFragment(schema.topNodeType.create(null,node).content,schema)))
 }
+// Nested protected blocks render as editor previews. Restore their exact source
+// only after the table and layout serializers have finished rewriting markup.
+function restoreProtectedBlocks(node,html){
+ const sources=[]
+ node.descendants(child=>{if(child.type.name==='olwRaw')sources.push(child.attrs.source)})
+ if(!sources.length)return html
+ let out='',offset=0,index=0
+ function walk(parent){
+  for(const child of parent.childNodes||[]){
+   if(child.tagName==='div'&&child.attrs.some(a=>a.name==='data-olw-raw')){
+    const {startOffset,endOffset}=child.sourceCodeLocation
+    out+=html.slice(offset,startOffset)+sources[index++]
+    offset=endOffset
+   }else walk(child)
+  }
+ }
+ walk(parseFragment(html,{sourceCodeLocationInfo:true}))
+ if(index!==sources.length)throw new Error('Cannot match protected HTML blocks to their previews')
+ return out+html.slice(offset)
+}
 function stripKeys(json){
  if(Array.isArray(json))return json.map(stripKeys)
  if(!json||typeof json!=='object')return json
@@ -518,6 +538,7 @@ export function serialize(session,doc){
   let html=regenerate(node,schema,origin,!!entry,wrapped&&FLOW.has(node.type.name))
   if(entry?.table&&node.type.name==='table')html=entry.table.restore(html)
   else if(html.includes("data-olw-legacy"))html=stripLegacyMarkers(html)
+  if(html.includes('data-olw-raw'))html=restoreProtectedBlocks(node,html)
   if(entry?.bare&&/^<p>(?:(?!<\/?p[\s>]).)*<\/p>$/s.test(html))html=html.slice(3,-4)
   else if(wrapped)html=gutenbergWrap(node,html,origin,!!entry)
   out+=lead+html+trailing
