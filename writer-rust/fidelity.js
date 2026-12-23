@@ -117,23 +117,35 @@ function cssText(value){
  el.setAttribute('style',value)
  return el.style.cssText
 }
+// Declarations the browser ignores (mso-* and other unknown ones) vanish from cssText. The start
+// tag of the block itself is reused from the source, but on inner elements they would be lost.
+function unknownStyle(value){
+ if(typeof document==='undefined')return ''
+ return value.split(/;(?![^(]*\))/).map(d=>d.trim()).filter(d=>d&&!cssText(d)).sort().join(';')
+}
+const FORMATTING=new Set('a b big code em font i nobr s small strike strong tt u'.split(' '))
+// <p><b>x</p>: the open tag also formats what follows, so regenerating the block would change it.
+function unclosedFormatting(source){
+ const walk=nodes=>nodes.some(n=>n.tagName&&((FORMATTING.has(n.tagName)&&!n.sourceCodeLocation?.endTag)||walk((n.content||n).childNodes)))
+ return walk(parseFragment(source,{sourceCodeLocationInfo:true}).childNodes)
+}
 // ---- comparison ---------------------------------------------------------------------------
 function canonicalTree(html,pre=false){
  const out=[]
- const walk=(nodes,inPre,into)=>{
+ const walk=(nodes,inPre,into,inner)=>{
   for(const n of nodes){
    if(n.nodeName==='#text')into.push({text:n.value})
    else if(n.nodeName==='#comment')into.push({comment:n.data})
    else if(n.tagName){
     const tag=ALIASES[n.tagName]||n.tagName
-    const attrs=n.attrs.filter(a=>!(a.name==='class'&&!a.value.trim())).map(a=>a.name+'='+(a.name==='class'?a.value.trim().split(/\s+/).sort().join(' '):a.name==='style'?cssText(a.value):a.value)).sort()
+    const attrs=n.attrs.filter(a=>!(a.name==='class'&&!a.value.trim())).map(a=>a.name+'='+(a.name==='class'?a.value.trim().split(/\s+/).sort().join(' '):a.name==='style'?cssText(a.value)+(inner&&unknownStyle(a.value)):a.value)).sort()
     const el={tag,attrs,children:[]}
-    walk(n.content?n.content.childNodes:n.childNodes,inPre||tag==='pre',el.children)
+    walk(n.content?n.content.childNodes:n.childNodes,inPre||tag==='pre',el.children,true)
     into.push(el)
    }
   }
  }
- walk(parseFragment(html).childNodes,pre,out)
+ walk(parseFragment(html).childNodes,pre,out,'')
  return tidy(out,false)
 }
 function tidy(nodes,inPre){
@@ -240,7 +252,7 @@ function segment(html){
     const lead=piece.match(/^\s*/)[0].length,trail=piece.match(/\s*$/)[0].length
     if(lead)segs.push({kind:'gap',start:start+a,end:start+a+lead})
     // wpautop turns a single newline into <br>, which Tiptap would collapse: keep such runs as source
-    if(piece.trim())segs.push({kind:/\n/.test(piece.trim())?'raw':'bare',start:start+a+lead,end:start+b-trail})
+    if(piece.trim())segs.push({kind:/\n/.test(piece.trim())?'raw':'bare',run:true,start:start+a+lead,end:start+b-trail})
     if(trail&&piece.trim())segs.push({kind:'gap',start:start+b-trail,end:start+b})
    }
    while((m=re.exec(text))){pushRun(last,m.index);segs.push({kind:'gap',start:start+m.index,end:start+m.index+m[0].length});last=m.index+m[0].length}
@@ -281,17 +293,17 @@ export function prepare(html,extensions,adapters={}){
  if(!raw)throw Error('fidelityExtensions() missing from editor extensions')
  const entries=new Map(), content=[], warnings=[]
  let lead='', gaps=[], gutenberg=/<!--\s*wp:/.test(html)
- const protect=(source,reason)=>{
+ const protect=(source,reason,run)=>{
   const key=nextKey()
   const node=raw.create({source,olwKey:key})
-  entries.set(key,{lead,source,print:fingerprint(node)})
+  entries.set(key,{lead,source,run,print:fingerprint(node)})
   content.push(node.toJSON());lead=''
   if(reason)warnings.push(reason)
  }
  for(const seg of segment(html)){
   const source=html.slice(seg.start,seg.end)
   if(seg.kind==='gap'){lead+=source;gaps.push(source);continue}
-  if(seg.kind==='raw'){protect(source,seg.reason||(source.trim().startsWith('<!--')?null:'raw'));continue}
+  if(seg.kind==='raw'){protect(source,seg.reason||(source.trim().startsWith('<!--')?null:'raw'),seg.run);continue}
   const outer=seg.outer?html.slice(seg.outer[0],seg.outer[1]):source
   let nodes,table
   try{
@@ -300,13 +312,13 @@ export function prepare(html,extensions,adapters={}){
    const markup=table?table.html:seg.kind==='bare'?'<p>'+source+'</p>':source
    nodes=schema.nodeFromJSON(generateJSON(markup,extensions)).content
    const back=nodes.childCount===1?serializeNode(nodes.child(0),schema):null
-   const ok=back!=null&&nodes.child(0).type.name!=='olwRaw'&&(table?nodes.child(0).type.name==='table':sameMarkup(markup,back))
+   const ok=back!=null&&nodes.child(0).type.name!=='olwRaw'&&(table?nodes.child(0).type.name==='table':sameMarkup(markup,back)&&!unclosedFormatting(source))
    if(!ok||(seg.kind==='bare'&&nodes.child(0).type.name!=='paragraph'))nodes=null
   }catch{nodes=null}
-  if(!nodes){protect(outer,'unsupported');continue}
+  if(!nodes){protect(outer,'unsupported',seg.run);continue}
   const key=nextKey()
   const node=nodes.child(0).type.create({...nodes.child(0).attrs,olwKey:key},nodes.child(0).content,nodes.child(0).marks)
-  entries.set(key,{lead,table,original:table||node.type.name==='olwDiv'?node:null,source:outer,print:fingerprint(node),bare:seg.kind==='bare',wrap:seg.wrap,type:node.type.name,level:node.attrs.level})
+  entries.set(key,{lead,table,original:node,source:outer,print:fingerprint(node),bare:seg.kind==='bare',run:seg.run,wrap:seg.wrap,type:node.type.name,level:node.attrs.level})
   content.push(node.toJSON());lead=''
  }
  const tail=lead
@@ -320,6 +332,36 @@ export function prepare(html,extensions,adapters={}){
  }
 }
 
+// Attributes of the original delimiter that still apply after a paragraph/heading conversion or a
+// level change (colours, anchor, className, metadata ...).
+function delimiterAttrs(entry,name){
+ const m=entry?.wrap?.prefix.match(/^<!--\s*wp:(?:core\/)?(paragraph|heading)\s+(\{[\s\S]*\})\s*-->/)
+ if(!m)return {}
+ let attrs
+ try{attrs=JSON.parse(m[2])}catch{return {}}
+ if(m[1]!==name){
+  const [from,to]=name==='heading'?['align','textAlign']:['textAlign','align']
+  if(attrs[from]!=null)attrs[to]=attrs[from]
+  for(const k of [from,'level','levelOptions','dropCap'])delete attrs[k]
+ }
+ return attrs
+}
+// Same escaping as WordPress serializeAttributes(): the JSON must not end the HTML comment.
+const delimiterJson=attrs=>JSON.stringify(attrs).replace(/--/g,'\\u002d\\u002d').replace(/</g,'\\u003c').replace(/>/g,'\\u003e').replace(/&/g,'\\u0026').replace(/\\"/g,'\\u0022')
+
+// Formatting changes regenerate a block. If its own attributes did not change, keep its start tag
+// exactly as written (attribute order, quoting, colours, mso-* declarations).
+function keepStartTag(html,entry,node){
+ if(!entry?.original||entry.table||entry.bare||entry.type!==node.type.name)return html
+ const attrs=n=>JSON.stringify({...n.attrs,olwKey:null})
+ if(attrs(entry.original)!==attrs(node))return html
+ const source=entry.wrap?entry.source.slice(entry.wrap.prefix.length):entry.source
+ const root=s=>parseFragment(s,{sourceCodeLocationInfo:true}).childNodes[0]
+ const a=root(source),b=root(html),from=a?.sourceCodeLocation?.startTag,to=b?.sourceCodeLocation?.startTag
+ if(!from||!to||a.tagName!==b.tagName)return html
+ return source.slice(from.startOffset,from.endOffset)+html.slice(to.endOffset)
+}
+
 function gutenbergWrap(node,html,entry){
  const type=node.type.name
  const name={paragraph:'paragraph',heading:'heading'}[type]
@@ -328,7 +370,9 @@ function gutenbergWrap(node,html,entry){
   if(type===entry.type&&!(type==='heading'&&level!==entry.level))return entry.wrap.prefix+html+entry.wrap.suffix
  }else if(entry&&!entry.bare)return html // an existing classic (freeform) block stays classic when edited
  if(!name)return html
- const attrs=type==='heading'&&level!==2?' '+JSON.stringify({level}):''
+ const kept=delimiterAttrs(entry,name)
+ if(type==='heading'){if(level!==2)kept.level=level;else delete kept.level}
+ const attrs=Object.keys(kept).length?' '+delimiterJson(kept):''
  return `<!-- wp:${name}${attrs} -->\n${html}\n<!-- /wp:${name} -->`
 }
 
@@ -341,7 +385,7 @@ export function insertProtectedHtml(editor,html){
 // Returns HTML where every untouched block, comment and gap is byte-identical to the input.
 export function serialize(session,doc){
  const schema=doc.type.schema, seen=new Set()
- let out='', first=true
+ let out='', first=true, afterRun=false
  const empty=doc.childCount===1&&doc.firstChild.type.name==='paragraph'&&!doc.firstChild.content.size&&!doc.firstChild.attrs.olwKey
  if(empty)return session.entries.size?'':session.html
  const last=doc.lastChild
@@ -352,7 +396,11 @@ export function serialize(session,doc){
   const key=node.attrs.olwKey
   const entry=key&&!seen.has(key)?session.entries.get(key):null
   if(key)seen.add(key)
-  const lead=entry?entry.lead:first?'':session.separator
+  let lead=entry?entry.lead:first?'':session.separator
+  // Classic paragraphs are separated only by a blank line. When what stood between two of them was
+  // deleted or moved, add one so they do not run together.
+  if(afterRun&&entry?.run&&!/\n[ \t]*\r?\n/.test(lead))lead=session.html.includes('\r\n')?'\r\n\r\n':'\n\n'
+  afterRun=!!entry?.run
   first=false
   const trailing=entry?.trailing||''
   if(entry&&fingerprint(node)===entry.print){out+=lead+entry.source+trailing;return}
@@ -361,7 +409,7 @@ export function serialize(session,doc){
    const patched=patchText(entry.source,entry.original,node)
    if(patched!==null){out+=lead+patched+trailing;return}
   }
-  let html=serializeNode(node,schema)
+  let html=keepStartTag(serializeNode(node,schema),entry,node)
   if(entry?.table&&node.type.name==='table')html=entry.table.restore(html)
   else if(html.includes("data-olw-legacy"))html=stripLegacyMarkers(html)
   if(entry?.bare&&/^<p>(?:(?!<\/?p[\s>]).)*<\/p>$/s.test(html))html=html.slice(3,-4)

@@ -50,7 +50,7 @@ test('editing one Gutenberg paragraph keeps its wrapper and every other block',(
  const {editor,save}=open(gutenberg)
  editor.chain().setTextSelection(textEnd(editor,0)).insertContent('！').run()
  const out=save()
- assert.equal(out,gutenberg.replace('<p>第一段 <b>粗</b>&nbsp;文字</p>','<p>第一段 <strong>粗</strong>&nbsp;文字！</p>'))
+ assert.equal(out,gutenberg.replace('文字</p>','文字！</p>'))
  editor.destroy()
 })
 

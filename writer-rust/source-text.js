@@ -1,6 +1,6 @@
 import {parseFragment} from 'parse5'
 
-const escape=text=>text.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
+const escape=text=>text.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('\u00a0','&nbsp;')
 
 // Text-only edits should not serialize the surrounding table, CSS, entity spellings
 // or Gutenberg comments. Require matching marks, element structure and text order.
