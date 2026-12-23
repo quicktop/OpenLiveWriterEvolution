@@ -138,7 +138,7 @@ fn linked_cases() -> Vec<(&'static str, &'static str, Value, bool, &'static str)
         ("publish", PAST, Value::Null, false, "publish"),
     ]
 }
-fn linked_job(root: &Path, srv: &TcpListener, status: &str, date: &str) -> (Job, Value) {
+pub(super) fn linked_job(root: &Path, srv: &TcpListener, status: &str, date: &str) -> (Job, Value) {
     let mut j = job(root, srv);
     j.parts = vec![j.parts.concat()];
     let mut remote = post();

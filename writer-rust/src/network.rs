@@ -36,6 +36,7 @@ pub mod manager;
 pub mod site;
 pub mod theme;
 pub mod advanced;
+mod proof;
 pub mod receipt;
 pub mod seo;
 pub mod sync;
@@ -82,6 +83,9 @@ pub(crate) struct State {
     pub(crate) submitted: String,
     #[serde(default)]
     pub(crate) submitted_fields: Vec<String>,
+    /// Evidence for the pending send; absent in records of older versions.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    proof: Option<proof::Proof>,
     #[serde(default)]
     media_ids: HashMap<String, u64>,
     #[serde(default)]
@@ -166,7 +170,12 @@ pub(crate) fn response(r: Response) -> Result<Value> {
 }
 pub(crate) fn write_state(path: &Path, state: &State) -> Result<()> {
     let mut tmp = tempfile::NamedTempFile::new_in(path.parent().unwrap()).map_err(|_| "disk")?;
-    serde_json::to_writer(&mut tmp, state).map_err(|_| "disk")?;
+    let mut record = serde_json::to_value(state).map_err(|_| "disk")?;
+    if !state.pending {
+        // The evidence ends with the pending send, whoever settled it.
+        record.as_object_mut().ok_or("disk")?.remove("proof");
+    }
+    serde_json::to_writer(&mut tmp, &record).map_err(|_| "disk")?;
     tmp.as_file().sync_all().map_err(|_| "disk")?;
     tmp.persist(path).map_err(|_| "disk")?;
     Ok(())
@@ -436,6 +445,10 @@ pub(crate) fn submitted_matches(s: &State, item: &Value) -> bool {
     if s.submitted_fields.is_empty() || !item["status"].is_string() {
         return false;
     }
+    if let Some(proof) = &s.proof {
+        return proof.matches(item);
+    }
+    // Older records only hold the payload digest: every field must be identical.
     let mut fields = serde_json::Map::new();
     for key in &s.submitted_fields {
         let Some(value) = item.get(key) else { return false };
@@ -652,18 +665,21 @@ pub fn publish_with(root: &Path, job: Job, progress: &dyn Fn(Value)) -> Result<V
         return Err("media");
     }
     step("check", 0);
+    let mut before = None;
+    let mut clock = None;
     let action = if s.post == 0 {
         if preserve_date { return Err("preserve_date"); }
-        response(
-            wp.request(Method::GET, "users/me?context=edit")
-                .send()
-                .map_err(|_| "network")?,
-        )?;
+        let me = wp.request(Method::GET, "users/me?context=edit")
+            .send()
+            .map_err(|_| "network")?;
+        clock = proof::clock(&me);
+        response(me)?;
         options.status(live, &now)
     } else {
         let remote = checked_item(&wp, &route, &kind, &s)?;
         let (action, original) = outcome(&options, live, preserve_date, &remote, &now)?;
         if preserve_date { options.date = original; }
+        before = Some(remote);
         action
     };
     if expected_status.is_some_and(|v| v != action) {
@@ -744,6 +760,7 @@ pub fn publish_with(root: &Path, job: Job, progress: &dyn Fn(Value)) -> Result<V
         let remote = checked_item(&wp, &route, &kind, &s)?;
         let (again, original) = outcome(&options, live, preserve_date, &remote, &now)?;
         if again != action || (preserve_date && original != options.date) { return Err("conflict"); }
+        before = Some(remote);
     }
     check(&draft, root)?;
     let mut body = json!({"title":draft.title,"content":html,"status":action});
@@ -758,6 +775,7 @@ pub fn publish_with(root: &Path, job: Job, progress: &dyn Fn(Value)) -> Result<V
     s.base = base;
     s.submitted_fields = body.as_object().ok_or("options")?.keys().cloned().collect();
     s.submitted = submission(&body);
+    s.proof = proof::Proof::new(&body, before.as_ref(), clock);
     s.pending = true;
     write_state(&path, &s)?;
     let res = wp
@@ -796,3 +814,5 @@ pub fn publish_with(root: &Path, job: Job, progress: &dyn Fn(Value)) -> Result<V
 }
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod proof_tests;
