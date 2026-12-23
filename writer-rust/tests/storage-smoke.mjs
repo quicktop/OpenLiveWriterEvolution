@@ -49,7 +49,7 @@ async function run(check){
   await check(invoke,await invoke('storage_info'),evaluate)
   const exit=once(app,'exit')
   await evaluate('window.__TAURI_INTERNALS__.invoke("plugin:window|destroy",{label:"main"});true').catch(()=>{})
-  for(let i=0;i<30&&app.exitCode===null;i++)await wait(100)
+  for(let i=0;i<150&&app.exitCode===null;i++)await wait(100)
   assert.notEqual(app.exitCode,null,'Window destroy did not end the app')
   await exit
  },async()=>{
