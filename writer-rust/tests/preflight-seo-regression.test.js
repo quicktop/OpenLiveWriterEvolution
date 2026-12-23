@@ -100,7 +100,7 @@ async function mount({html='<p>x</p><a href="https://example.org/a">a</a>',value
  const render=()=>M.act(async()=>r.render(M.React.createElement(Host,{html:state.html,settings:state.settings})))
  function Host({html,settings}){
   const [v,set]=M.useState(value);state.value=v
-  return M.React.createElement(M.SeoPanel,{t:en,draft:{title:'Post',html},settings,value:v,onChange:next=>{state.changes.push(next);set(next)}})
+  return M.React.createElement(M.SeoPanel,{t:en,draft:{title:'Post',html},settings,slug:state.slug,value:v,onChange:next=>{state.changes.push(next);set(next)}})
  }
  await render()
  return {box,state,update:patch=>{Object.assign(state,patch);return render()},unmount:()=>M.act(()=>r.unmount())}
@@ -166,6 +166,16 @@ test('writable fields that arrive for a previous site are ignored',async()=>{
  assert.deepEqual(state.changes,[])
  assert.doesNotMatch(box.textContent,/Site REST schema exposes/)
  assert.ok(!button(box,'Read writable fields').disabled)
+ await unmount()
+})
+
+test('preview follows slug edits under a site subdirectory without writing SEO fields',async()=>{
+ const {box,state,update,unmount}=await mount({settings:{...base,site:'https://example.org/blog'}})
+ await update({slug:'%E8%B2%93-2'})
+ assert.equal(box.querySelector('.seo-crumb').textContent,'example.org › blog › 貓-2')
+ await update({slug:''})
+ assert.equal(box.querySelector('.seo-crumb').textContent,'example.org › blog › post')
+ assert.deepEqual(state.changes,[])
  await unmount()
 })
 

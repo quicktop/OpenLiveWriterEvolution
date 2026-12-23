@@ -13,7 +13,7 @@ function Counter({text,limit}){
  const n=width(text||'')
  return <small className={'seo-count'+(n>limit?' over':'')}>{n}/{limit}</small>
 }
-export function SeoPanel({t,draft,settings,accountId=null,value={},onChange}){
+export function SeoPanel({t,draft,settings,slug,accountId=null,value={},onChange}){
  const [fields,setFields]=useState(null),[reading,read]=useState(false),[readError,failRead]=useState('')
  const [agreed,agree]=useState(null),[stale,setStale]=useState(false),[checking,check]=useState(false),[results,setResults]=useState(null),[linkError,failLinks]=useState('')
  const [mobile,setMobile]=useState(false)
@@ -23,7 +23,7 @@ export function SeoPanel({t,draft,settings,accountId=null,value={},onChange}){
  const site=settings?.site||''
  // With no plugin chosen nothing is written, so stored values must not shape the preview.
  const used=v.plugin==='none'?{}:v
- const preview=useMemo(()=>snippet({title,seo:used,html,site}),[title,html,site,v.plugin,v.title,v.description,v.canonical])
+ const preview=useMemo(()=>snippet({title,seo:used,html,site,slug}),[title,html,site,slug,v.plugin,v.title,v.description,v.canonical])
  const issues=useMemo(()=>preflight({html,title,seo:used,site}),[title,html,site,v.plugin,v.title,v.description,v.focus])
  const links=useMemo(()=>collectLinks(html),[html])
  // Consent covers the exact URL list shown; results belong to the HTML they were made for.

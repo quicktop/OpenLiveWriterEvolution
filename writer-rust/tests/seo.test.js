@@ -34,8 +34,8 @@ test('expand Yoast and Rank Math variables',()=>{
 test('snippet falls back to post title and generated excerpt',()=>{
  const s=snippet({title:'My Post',html:'<p>'+'word '.repeat(80)+'</p>',site:'https://example.org/blog/'})
  assert.equal(s.title,'My Post')
- assert.equal(s.url,'https://example.org/my-post/')
- assert.equal(s.breadcrumb,'example.org › my-post')
+ assert.equal(s.url,'https://example.org/blog/my-post/')
+ assert.equal(s.breadcrumb,'example.org › blog › my-post')
  assert.ok(s.generated&&s.descriptionCut)
  assert.ok(width(s.description)<=LIMITS.description)
 })

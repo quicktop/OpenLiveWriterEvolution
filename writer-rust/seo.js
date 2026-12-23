@@ -59,7 +59,7 @@ export function expand(template,{title='',site='',excerpt=''}){
 function hostOf(site){ try{return new URL(site).host}catch{return ''} }
 
 /** Google-style snippet: {title,url,breadcrumb,description,titleCut,descriptionCut,generated}. */
-export function snippet({title='',seo={},html='',site=''}){
+export function snippet({title='',seo={},html='',site='',slug=''}){
  const host=hostOf(site),text=plainText(html)
  const excerpt=clip(text,LIMITS.description).text
  const custom=seo.title?.trim()
@@ -68,7 +68,15 @@ export function snippet({title='',seo={},html='',site=''}){
  const generated=!seo.description?.trim()
  const fullDesc=generated?text:expand(seo.description,{title,site:host,excerpt})
  let url=seo.canonical?.trim()||''
- if(!url&&host)url=`https://${host}/${slugify(title)}/`
+ if(!url&&host){
+  const path=new URL(site).pathname.replace(/\/+$/,'')
+  let segment=slugify(title)
+  try{
+   const raw=decodeURIComponent(slug.trim())
+   if(raw&&!/^\.{1,2}$|[\/\\?#\x00-\x1f]/.test(raw))segment=encodeURIComponent(raw)
+  }catch{} // Incomplete percent escape while typing: keep the title estimate.
+  url=`https://${host}${path}/${segment?segment+'/':''}`
+ }
  let breadcrumb=host
  try{
   const u=new URL(url)

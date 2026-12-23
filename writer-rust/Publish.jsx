@@ -400,7 +400,7 @@ function PublishDialog({advanced,draft,t,close,block,copy,preflight,open}){
   </div>}
  </details>
  <details className="advanced"><summary>SEO</summary>
-  <SeoPanel key={JSON.stringify([key,account,c.user,c.route,reset])} t={t} draft={draft} settings={c} accountId={account||null} value={Object.keys(seo).length?seo:meta?.post?.seo||{}} onChange={value=>{
+  <SeoPanel key={JSON.stringify([key,account,c.user,c.route,reset])} t={t} draft={draft} slug={touched.has('slug')?form.slug:current?.slug||form.slug} settings={c} accountId={account||null} value={Object.keys(seo).length?seo:meta?.post?.seo||{}} onChange={value=>{
    if(scope===requestScope.current)edit(()=>({seo:value}))
   }}/>
  </details>
