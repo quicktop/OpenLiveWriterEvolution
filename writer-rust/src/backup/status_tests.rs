@@ -161,25 +161,27 @@ fn status_only_local_references_count() {
     assert_eq!((check.completeness, check.problems.len()), (Some(Completeness::Complete), 0));
 }
 
+/// An unencrypted archive as written by builds that recorded no verdict.
+fn old_archive(root: &Path, to: &Path) -> PathBuf {
+    let work = tempfile::tempdir_in(root.parent().unwrap()).unwrap();
+    let path = work.path().join(DATABASE);
+    let (drafts, history) = snapshot(root, &path).unwrap();
+    let (size, sha256) = hash_file(&path, MAX_DATABASE).unwrap();
+    let mut sources = vec![Source { entry: Entry { name: DATABASE.into(), size, sha256 }, path }];
+    sources.extend(collect(root, &mut Vec::new()).unwrap());
+    let entries = sources.iter().map(|s| s.entry.clone()).collect();
+    let m = Manifest { format: FORMAT, created: 1, app: "old".into(), drafts, history, entries, portable: None, incomplete: None };
+    assert!(!serde_json::to_string(&m).unwrap().contains("incomplete"));
+    write_archive(&mut File::create(to).unwrap(), None, &m, &sources).unwrap();
+    to.to_path_buf()
+}
+
 /// Archives of older builds: readable, never called complete, and a loss that
 /// can still be recognised is reported.
 #[test]
 fn status_archives_without_a_record_stay_compatible() {
     let (tmp, root, files) = library(1);
-    let old = |name: &str| {
-        let work = tempfile::tempdir_in(tmp.path()).unwrap();
-        let path = work.path().join(DATABASE);
-        let (drafts, history) = snapshot(&root, &path).unwrap();
-        let (size, sha256) = hash_file(&path, MAX_DATABASE).unwrap();
-        let mut sources = vec![Source { entry: Entry { name: DATABASE.into(), size, sha256 }, path }];
-        sources.extend(collect(&root, &mut Vec::new()).unwrap());
-        let entries = sources.iter().map(|s| s.entry.clone()).collect();
-        let m = Manifest { format: FORMAT, created: 1, app: "old".into(), drafts, history, entries, portable: None, incomplete: None };
-        assert!(!serde_json::to_string(&m).unwrap().contains("incomplete"));
-        let to = tmp.path().join(name);
-        write_archive(&mut File::create(&to).unwrap(), None, &m, &sources).unwrap();
-        to
-    };
+    let old = |name: &str| old_archive(&root, &tmp.path().join(name));
     let path = old("writer-backup-20260101-000000-aaaaaa.olwbak");
     assert_eq!(info_of(&path).unwrap().completeness, Completeness::Unknown);
     assert_eq!(preview(&path, None).unwrap().completeness, Completeness::Unknown);
@@ -218,21 +220,165 @@ fn status_truncated_archives_do_not_count_towards_rotation() {
     assert_eq!(list(&root).unwrap().len(), 5);
 }
 
-/// Newer archives without a verdict never evict the last confirmed one.
+/// Flips one stored byte: same length, readable manifest, content damaged.
+fn damage(info: &Info, secs: u64) {
+    let mut bytes = fs::read(&info.path).unwrap();
+    let at = bytes.len() - 100;
+    bytes[at] ^= 0xff;
+    fs::write(&info.path, &bytes).unwrap();
+    assert_eq!(size_of(Path::new(&info.path)), info.size);
+    assert!(verify(Path::new(&info.path), None).is_err());
+    touch(&info.path, secs);
+}
+
+#[test]
+fn status_same_length_damage_never_displaces_verifiable_backups() {
+    let (_tmp, root, _) = library(1);
+    set_schedule(&root, true, 1).unwrap();
+    let all = scheduled(&root, 1, 5);
+    for (k, info) in all[2..].iter().enumerate() {
+        damage(info, 50 + k as u64);
+    }
+    set_rotation(&root, MIN_KEEP).unwrap();
+    assert_eq!(rotate(&root).unwrap(), Vec::<String>::new());
+    assert_eq!(names(&list(&root).unwrap()), names(&all));
+    // Two new good ones: four usable, so only the oldest usable one moves and
+    // the damaged files are left where they are.
+    scheduled(&root, 60, 2);
+    rotate(&root).unwrap();
+    let live = names(&list(&root).unwrap());
+    assert!(!live.contains(&all[0].name) && names(&all[1..]).is_subset(&live), "{live:?}");
+    assert_eq!(names(&overview(&root).unwrap().retired), names(&all[..1]));
+}
+
+#[test]
+fn status_same_length_damage_among_partial_backups_counts_for_nothing() {
+    let (_tmp, root, files) = library(2);
+    fs::remove_file(&files[0]).unwrap();
+    set_schedule(&root, true, 1).unwrap();
+    let all = scheduled(&root, 1, 5);
+    assert!(all.iter().all(|i| i.completeness == Completeness::Partial));
+    for (k, info) in all[2..].iter().enumerate() {
+        damage(info, 50 + k as u64);
+    }
+    set_rotation(&root, MIN_KEEP).unwrap();
+    assert!(rotate(&root).unwrap().is_empty(), "the only intact backups are partial and must stay");
+}
+
+/// Locked files: neither unopenable ones nor ones whose content cannot be
+/// read may displace a verifiable backup.
+#[cfg(windows)]
+#[test]
+fn status_locked_archives_never_displace_verifiable_backups() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let (_tmp, root, _) = library(1);
+    set_schedule(&root, true, 1).unwrap();
+    let all = scheduled(&root, 1, 5);
+    set_rotation(&root, MIN_KEEP).unwrap();
+    let locks: Vec<_> = all[2..].iter().map(|i| fs::OpenOptions::new().read(true).share_mode(0).open(&i.path).unwrap()).collect();
+    assert!(rotate(&root).unwrap().is_empty());
+    drop(locks);
+    // Usable again: normal rotation resumes.
+    assert_eq!(rotate(&root).unwrap().into_iter().collect::<HashSet<_>>(), names(&all[..2]));
+}
+
+/// The password is never stored, so rotation cannot check an encrypted archive:
+/// it displaces nothing and is not moved either.
+#[cfg(windows)]
+#[test]
+fn status_encrypted_archives_never_displace_verifiable_backups() {
+    let (_tmp, root, _) = library(1);
+    set_schedule(&root, true, 1).unwrap();
+    let all = scheduled(&root, 1, 2);
+    for k in 0..3 {
+        let info = create(&root, Some("correct horse 電池"), None, false).unwrap();
+        let to = folder(&root).unwrap().join(format!("writer-backup-2026010{k}-000000-auto-full-aaaaaa.olwbak"));
+        fs::rename(&info.path, &to).unwrap();
+        touch(to.to_str().unwrap(), 50 + k);
+    }
+    set_rotation(&root, MIN_KEEP).unwrap();
+    assert!(rotate(&root).unwrap().is_empty());
+    assert_eq!(list(&root).unwrap().len(), 5);
+    let new = scheduled(&root, 60, 3);
+    rotate(&root).unwrap();
+    let live = list(&root).unwrap();
+    assert_eq!(live.iter().filter(|i| i.encrypted).count(), 3);
+    assert!(names(&new).is_subset(&names(&live)) && names(&all).is_disjoint(&names(&live)));
+}
+
+/// The database and hashes are intact but the manifest contradicts them.
+#[test]
+fn status_inconsistent_manifest_counts_for_nothing() {
+    let (_tmp, root, _) = library(1);
+    set_schedule(&root, true, 1).unwrap();
+    let all = scheduled(&root, 1, 5);
+    for (k, info) in all[2..].iter().enumerate() {
+        let mut b = fs::read(&info.path).unwrap();
+        let key = b"\"drafts\":1";
+        let at = b.windows(key.len()).position(|w| w == key).unwrap();
+        b[at + key.len() - 1] = b'7';
+        fs::write(&info.path, b).unwrap();
+        touch(&info.path, 50 + k as u64);
+    }
+    set_rotation(&root, MIN_KEEP).unwrap();
+    assert!(rotate(&root).unwrap().is_empty());
+}
+
+/// Newer archives without a verdict never evict the last confirmed one, not
+/// even when a newer complete looking one turns out to be damaged.
 #[test]
 fn status_last_confirmed_complete_backup_always_stays() {
-    let info = |name: &str, completeness| Info {
-        name: name.into(),
-        path: String::new(),
-        size: 0,
-        modified: 0,
-        encrypted: true,
-        scheduled: true,
-        completeness,
-        problems: Vec::new(),
+    let (_tmp, root, _) = library(1);
+    set_schedule(&root, true, 1).unwrap();
+    let full = scheduled(&root, 1, 3);
+    let dir = folder(&root).unwrap();
+    for k in 0..4 {
+        let to = dir.join(format!("writer-backup-2026010{k}-000000-auto-aaaaaa.olwbak"));
+        touch(old_archive(&root, &to).to_str().unwrap(), 50 + k);
+    }
+    damage(&full[2], 3);
+    set_rotation(&root, MIN_KEEP).unwrap();
+    let moved: HashSet<_> = rotate(&root).unwrap().into_iter().collect();
+    let oldest = "writer-backup-20260100-000000-auto-aaaaaa.olwbak".to_owned();
+    assert_eq!(moved, HashSet::from([oldest, full[0].name.clone()]));
+}
+
+/// An older build's archive whose loss only shows in the full check counts as
+/// partial and does not displace whole ones.
+#[test]
+fn status_unrecorded_losses_do_not_displace_whole_backups() {
+    let (_tmp, root, files) = library(1);
+    set_schedule(&root, true, 1).unwrap();
+    scheduled(&root, 1, 3);
+    fs::remove_file(&files[0]).unwrap();
+    let dir = folder(&root).unwrap();
+    for k in 0..3 {
+        let to = dir.join(format!("writer-backup-2026010{k}-000000-auto-aaaaaa.olwbak"));
+        touch(old_archive(&root, &to).to_str().unwrap(), 50 + k);
+    }
+    set_rotation(&root, MIN_KEEP).unwrap();
+    assert!(rotate(&root).unwrap().is_empty());
+}
+
+/// Full checks are bounded by [`MIN_KEEP`], not by the number of archives.
+#[test]
+fn status_rotation_verifies_only_as_much_as_needed() {
+    let (_tmp, root, _) = library(1);
+    set_schedule(&root, true, 1).unwrap();
+    let all = scheduled(&root, 1, 9);
+    let run = |keep: usize, fresh: Option<&str>| {
+        let mut calls = 0;
+        let out = status::surplus(list(&root).unwrap(), keep, fresh, &mut |i| {
+            calls += 1;
+            status::sound(i)
+        });
+        (out.len(), calls)
     };
-    use Completeness::*;
-    let auto = vec![info("u1", Unknown), info("u2", Unknown), info("p1", Partial), info("u3", Unknown), info("c1", Complete), info("c2", Complete)];
-    let moved: Vec<_> = status::surplus(auto, 3).into_iter().map(|i| i.name).collect();
-    assert_eq!(moved, ["c2"]);
+    assert_eq!(run(9, None), (0, 0), "nothing can move, nothing is read");
+    assert_eq!(run(7, None), (2, 3));
+    assert_eq!(run(3, None), (6, 3));
+    assert_eq!(run(3, Some(&all[8].name)), (6, 2), "the new archive is not read twice");
+    damage(&all[8], 100);
+    assert_eq!(run(8, None), (0, 1), "stops as soon as nothing can move");
+    assert_eq!(run(3, None), (5, 4));
 }

@@ -6,10 +6,13 @@
 //! * Archives from older builds record nothing: they stay [`Completeness::Unknown`]
 //!   and are never presented as complete.
 //! * Rotation counts partial archives separately, so they can never push a
-//!   complete one out of the backup folder.
+//!   complete one out of the backup folder, and fully verifies the newest
+//!   copies before an older one moves: damaged, locked or encrypted files
+//!   never take the place of a verifiable backup.
 //!
 //! 備份完整性：新備份會記錄略過的項目並標示在檔名；舊備份一律視為「未記錄」。
-//! 輪替時部分備份另外計數，永遠不會擠掉完整備份。
+//! 輪替時部分備份另外計數，永遠不會擠掉完整備份；移走舊備份前會先完整驗證最新的
+//! 幾份，損壞、鎖定或加密而無法驗證的檔案不列入計數，也不會被移動。
 use super::*;
 use rusqlite::types::ValueRef;
 
@@ -173,15 +176,14 @@ pub(super) fn report(db: &Connection, m: &Manifest, check: &mut Check) {
     check.completeness = Some(verdict);
 }
 
-/// Verdict of an unencrypted archive whose length matches its manifest;
-/// `None` when it is truncated or unreadable, so it cannot count as usable.
-/// Encrypted archives fall back to their file name.
+/// Cheap verdict from the manifest of an unencrypted archive whose length
+/// matches it; `None` when it is truncated or unreadable. Encrypted archives
+/// cannot be checked without their password, which is never stored: `None`.
 fn usable(info: &Info) -> Option<Completeness> {
     if info.encrypted {
-        return Some(info.completeness);
+        return None;
     }
-    let path = Path::new(&info.path);
-    let mut f = BufReader::new(File::open(path).ok()?);
+    let mut f = BufReader::new(File::open(&info.path).ok()?);
     let mut head = [0u8; 9];
     f.read_exact(&mut head).ok()?;
     let m = read_manifest(&mut f).ok()?;
@@ -190,20 +192,63 @@ fn usable(info: &Info) -> Option<Completeness> {
     (body == info.size).then(|| Completeness::of(&m))
 }
 
+/// Full check with [`verify`]: every hash, the database and its counts.
+/// `None` for anything that cannot be proven intact right now, whatever the
+/// reason (damage, a lock, no room to extract it).
+pub(super) fn sound(info: &Info) -> Option<Completeness> {
+    let check = verify(Path::new(&info.path), None).ok()?;
+    if !check.ok || check.problems.iter().any(|p| p == "count-mismatch") {
+        return None;
+    }
+    check.completeness
+}
+
 /// Scheduled archives (newest first) that rotation may move away.
 ///
 /// The newest `keep` archives that are not known to be partial stay, and so do
-/// the newest `keep` partial ones. The newest archive recorded as complete
-/// always stays. Damaged archives are left alone and count for nothing.
-pub(super) fn surplus(auto: Vec<Info>, keep: usize) -> Vec<Info> {
-    let (mut whole, mut partial, mut confirmed) = (0, 0, false);
+/// the newest `keep` partial ones. The newest archive proven complete always
+/// stays. Archives that are damaged, locked or encrypted are left alone and
+/// count for nothing.
+///
+/// `check` ([`sound`]) reads a whole archive, so it only runs while something
+/// could move, and per group only until [`MIN_KEEP`] archives are proven (and
+/// one is proven complete). Older ones are then taken at their manifest's
+/// word: at least that many proven copies stay in any case. `fresh` names the
+/// archive [`create`] has just verified under the same lock.
+pub(super) fn surplus(
+    auto: Vec<Info>,
+    keep: usize,
+    fresh: Option<&str>,
+    check: &mut dyn FnMut(&Info) -> Option<Completeness>,
+) -> Vec<Info> {
+    let group = |v: Completeness| usize::from(v == Completeness::Partial);
+    let auto: Vec<_> = auto.into_iter().filter_map(|i| usable(&i).map(|v| (i, v))).collect();
+    // Per group: archives believed usable, passed so far, and proven.
+    let (mut total, mut seen, mut proven) = ([0usize; 2], [0usize; 2], [0usize; 2]);
+    for (_, v) in &auto {
+        total[group(*v)] += 1;
+    }
+    let mut confirmed = false;
     let mut out = Vec::new();
-    for info in auto {
-        let Some(verdict) = usable(&info) else { continue };
-        let count = if verdict == Completeness::Partial { &mut partial } else { &mut whole };
-        *count += 1;
+    for (info, mut verdict) in auto {
+        let mut g = group(verdict);
+        if total[g] <= keep {
+            continue; // Nothing of this group can move (any more).
+        }
+        if proven[g] < MIN_KEEP as usize || (verdict == Completeness::Complete && !confirmed) {
+            if fresh != Some(info.name.as_str()) {
+                total[g] -= 1;
+                let Some(v) = check(&info) else { continue };
+                // Older builds: a loss may only show in the full check.
+                verdict = v;
+                g = group(v);
+                total[g] += 1;
+            }
+            proven[g] += 1;
+        }
+        seen[g] += 1;
         let first = verdict == Completeness::Complete && !std::mem::replace(&mut confirmed, true);
-        if *count > keep && !first {
+        if seen[g] > keep && !first {
             out.push(info);
         }
     }

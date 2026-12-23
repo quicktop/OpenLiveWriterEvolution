@@ -1474,22 +1474,24 @@ fn retired_folder(root: &Path) -> Result<PathBuf> {
 
 /// Moves scheduled (`-auto-`) archives beyond the newest `keep` into
 /// `Retired/`. Partial archives are counted separately and never displace
-/// complete ones, see [`status::surplus`]. Manual backups, unreadable files and anything when rotation is
-/// off stay untouched; nothing is deleted or overwritten. Returns the names
-/// moved.
+/// complete ones; nothing moves before enough newer archives pass [`verify`],
+/// see [`status::surplus`]. Manual backups, files that cannot be verified and
+/// anything when rotation is off stay untouched; nothing is deleted or
+/// overwritten. Returns the names moved.
 pub fn rotate(root: &Path) -> Result<Vec<String>> {
     let _guard = BUSY.lock().map_err(|_| "busy")?;
-    rotate_locked(root)
+    rotate_locked(root, None)
 }
 
-fn rotate_locked(root: &Path) -> Result<Vec<String>> {
+/// `fresh`: name of the archive just created and verified under this lock.
+fn rotate_locked(root: &Path, fresh: Option<&str>) -> Result<Vec<String>> {
     let keep = schedule(root).keep;
     if keep == 0 {
         return Ok(Vec::new());
     }
     // `list` is newest first and only holds archives with a valid header.
     let auto: Vec<Info> = list(root)?.into_iter().filter(|i| i.scheduled).collect();
-    let surplus = status::surplus(auto, keep as usize);
+    let surplus = status::surplus(auto, keep as usize, fresh, &mut status::sound);
     if surplus.is_empty() {
         return Ok(Vec::new());
     }
@@ -1632,7 +1634,7 @@ pub fn run_scheduled(root: &Path, at: u64) -> Result<Option<Info>> {
     s.last = at;
     store_schedule(root, &s)?;
     // Best effort: the new, verified backup is already in place.
-    let _ = rotate_locked(root);
+    let _ = rotate_locked(root, Some(&info.name));
     Ok(Some(info))
 }
 
