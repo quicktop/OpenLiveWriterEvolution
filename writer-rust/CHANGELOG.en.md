@@ -2,6 +2,16 @@
 
 Newest first. Historical features and limitations describe each release at the time.
 
+## 0.4.0-alpha.65
+
+### Fixed
+
+- Reviewing a linked WordPress post now requires a connection to check its status. Kept schedules appear as scheduled, and private posts stay private unless visibility changes. A status mismatch at send time stops submission for another review.
+- Visual text edits preserve more original HTML, character entities and Gutenberg settings. Unsupported markup stays available as source.
+- Improved cached image loading across monthly folders and after reconnecting. Editors and previews reload pictures as you scroll. Third-party downloads still require consent.
+- Interrupted library recovery protects newer drafts from repeated replacement. Backups report unreadable attachment folders, and legacy import retries temporarily locked drafts.
+- Improved Article Center keyboard navigation, dark toolbars, narrow popovers and preference labels. Batch image processing waits for files to load and requires a valid output width.
+
 ## 0.4.0-alpha.64
 
 ### Fixed
