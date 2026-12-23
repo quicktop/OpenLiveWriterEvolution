@@ -171,7 +171,8 @@ impl<'a> Site<'a> {
         let r = req.send().map_err(|_| "unconfirmed")?;
         match r.status().as_u16() {
             200..=299 => response(r).map_err(|_| "unconfirmed"),
-            401 | 403 => Err("auth"),
+            401 => Err("auth"),
+            403 => Err(super::denied(r, "auth")),
             400 => Err("rejected"),
             404 | 410 => Err("missing"),
             _ => Err("unconfirmed"),

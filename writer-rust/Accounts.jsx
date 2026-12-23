@@ -14,6 +14,7 @@ export const messages={
  busy:['帳號資料忙碌中，請稍後再試。','Accounts are busy. Try again.'],
  disk:['無法讀寫本機帳號資料。','Cannot read or save local account data.'],
  auth:['WordPress 拒絕登入或寫入。','WordPress refused authentication or write access.'],
+ blocked:['網站主機或防火牆擋下了連線（HTTP 403），與帳號密碼無關。請主機商或防火牆外掛放行 Writer 與 wp-json。','The host or a firewall blocked the connection (HTTP 403). This is not a password problem. Ask your host, or set your security plugin, to allow Writer and wp-json.'],
  network:['連線失敗，請檢查網站網址。','Connection failed. Check your site URL.'],
  ftp:['請檢查 FTP 主機、連接埠、帳密、目錄、權限及加密模式。','Check FTP host, port, credentials, directory, permissions and TLS mode.'],
  sftp:['請檢查 SFTP 主機、連接埠、帳密與現有目錄。','Check the SFTP host, port, credentials and existing directory.'],

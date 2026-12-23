@@ -289,8 +289,11 @@ fn find_or_create(wp: &Wp, kind: &str, name: &str, parent: Option<u64>) -> Resul
         }
         return Err("terms");
     }
-    if matches!(code, 401 | 403) {
+    if code == 401 {
         return Err("terms");
+    }
+    if code == 403 {
+        return Err(super::denied(r, "terms"));
     }
     let created = response(r)?;
     if !matches(&created) { return Err("terms"); }
@@ -434,6 +437,7 @@ fn endpoint_file(raw: &str) -> Option<Url> {
 }
 fn media_http() -> Result<Client> {
     Client::builder()
+        .user_agent(super::USER_AGENT)
         .redirect(Policy::none())
         .timeout(Duration::from_secs(20))
         .connect_timeout(Duration::from_secs(8))

@@ -17,6 +17,7 @@ export const messages={
  slug:['請輸入網址代稱，且不要包含空格、斜線、問號或井字號。','Enter a slug without spaces, slashes, question marks, or hash signs.'],
  date:['請確認 UTC 日期時間符合項目的發布狀態。','Check that the UTC date and time match the item’s publication status.'],
  forbidden:['WordPress 拒絕存取。請在網站帳號測試連線，並確認帳號有讀取或編輯權限。','WordPress denied access. Test the connection in Site accounts and verify read or edit permissions.'],
+ blocked:['網站主機或防火牆擋下了連線（HTTP 403），與帳號密碼無關。請主機商或防火牆外掛放行 Writer 與 wp-json。','The host or a firewall blocked the connection (HTTP 403). This is not a password problem. Ask your host, or set your security plugin, to allow Writer and wp-json.'],
  rate_limited:['請求過於頻繁，請稍後再試。','Too many requests. Try again later.'],
  server:['WordPress 伺服器發生錯誤，請稍後再試。','The WordPress server returned an error. Try again later.'],
  redirect:['網站要求重新導向，請在網站帳號確認最終網址。','The site redirected the request. Verify the final URL in Site accounts.'],

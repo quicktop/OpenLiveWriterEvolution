@@ -201,7 +201,7 @@ fn apply_pages_and_schema_errors() {
     assert_eq!(r, Err("seo_schema"));
     assert_eq!(payload, json!({}));
     assert!(h.join().unwrap()[0].starts_with("OPTIONS /wp-json/wp/v2/pages "));
-    let (base, h) = serve(1, |_| http(403, "", "{}"));
+    let (base, h) = serve(1, |_| http(403, "", r#"{"code":"rest_forbidden_context"}"#));
     assert_eq!(
         apply(
             &settings(&base),

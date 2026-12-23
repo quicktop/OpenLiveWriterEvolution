@@ -1,5 +1,5 @@
 use super::{
-    advanced, client, digest, endpoint, file_name, part_image, resolve, response, state, sync, transfer, validate,
+    advanced, client, denied, digest, endpoint, file_name, part_image, resolve, response, state, sync, transfer, validate,
     write_state, Result, Settings, Wp,
 };
 use reqwest::{Method, Url};
@@ -48,7 +48,34 @@ fn public_url(raw: &str) -> Result<Url> {
     Ok(url)
 }
 
-fn verify_url(url: &Url, bytes: &[u8]) -> Result<()> {
+/// WordPress shrinks large pictures and lists `name-scaled.jpg` (or
+/// `name-rotated.jpg`), while the uploaded file stays beside it as `name.jpg`.
+fn original_url(url: &Url) -> Option<Url> {
+    let (folder, file) = url.path().rsplit_once('/')?;
+    let (stem, ext) = file.rsplit_once('.')?;
+    let stem = stem.strip_suffix("-scaled").or_else(|| stem.strip_suffix("-rotated"))?;
+    if stem.is_empty() {
+        return None;
+    }
+    let mut original = url.clone();
+    original.set_path(&format!("{folder}/{stem}.{ext}"));
+    Some(original)
+}
+
+/// The address serves this picture, or WordPress's reduced copy of it.
+pub(super) fn verify_url(url: &Url, bytes: &[u8]) -> Result<()> {
+    // The given address must work in any case: it goes into the article.
+    if served(url, bytes)? {
+        return Ok(());
+    }
+    match original_url(url) {
+        Some(original) if served(&original, bytes)? => Ok(()),
+        _ => Err("verify"),
+    }
+}
+
+/// Whether a readable address serves exactly these bytes.
+fn served(url: &Url, bytes: &[u8]) -> Result<bool> {
     let reply = client()?
         .get(url.clone())
         .header("Cache-Control", "no-cache")
@@ -62,13 +89,36 @@ fn verify_url(url: &Url, bytes: &[u8]) -> Result<()> {
         .take(bytes.len() as u64 + 1)
         .read_to_end(&mut body)
         .map_err(|_| "verify")?;
-    if body.len() != bytes.len() || Sha256::digest(&body) != Sha256::digest(bytes) {
-        return Err("verify");
-    }
-    Ok(())
+    Ok(body.len() == bytes.len() && Sha256::digest(&body) == Sha256::digest(bytes))
 }
 
-/// One media write. `auth`, `http` and `network` mean WordPress certainly stored
+/// Library ID of the picture at `url`, which may name either the listed file or
+/// the original kept beside a reduced copy. Read-only.
+pub(super) fn media_id(c: &Settings, site: &Url, url: &Url) -> Result<Option<u64>> {
+    let shown = original_url(url).unwrap_or_else(|| url.clone());
+    let file = shown.path().rsplit('/').next().unwrap_or("");
+    let stem = file.rsplit_once('.').map_or(file, |(stem, _)| stem);
+    if stem.is_empty() {
+        return Ok(None);
+    }
+    // The stem is already percent-encoded for a path; a query also reserves these.
+    let stem = stem.replace('&', "%26").replace('+', "%2B");
+    let route = format!("media?search={stem}&per_page=100&context=edit&_fields=id,source_url,media_details");
+    let list = response(Wp::new(c, site)?.request(Method::GET, &route).send().map_err(|_| "network")?)?;
+    let same = |item: &Value| {
+        let Some(source) = item["source_url"].as_str().and_then(|v| Url::parse(v).ok()) else {
+            return false;
+        };
+        source == *url
+            || item["media_details"]["original_image"].as_str().is_some_and(|name| {
+                source.join(&format!("./{name}")).is_ok_and(|original| original == *url)
+            })
+    };
+    Ok(list.as_array().ok_or("response")?.iter().find(|item| same(item))
+        .and_then(|item| item["id"].as_u64()).filter(|id| *id > 0))
+}
+
+/// One media write. `auth`, `blocked`, `http` and `network` mean WordPress certainly stored
 /// nothing; after `media` the picture may exist, so it must not be sent again.
 pub(super) fn upload_wp(c: &Settings, site: &Url, name: &str, mime: &str, bytes: &[u8]) -> Result<(String, Option<u64>)> {
     let reply = Wp::new(c, site)?
@@ -84,7 +134,8 @@ pub(super) fn upload_wp(c: &Settings, site: &Url, name: &str, mime: &str, bytes:
     // WordPress names the new attachment even when a later step fails.
     if !reply.status().is_success() && !reply.headers().contains_key("x-wp-upload-attachment-id") {
         match reply.status().as_u16() {
-            401 | 403 => return Err("auth"),
+            401 => return Err("auth"),
+            403 => return Err(denied(reply, "auth")),
             // Timeouts reported by a proxy say nothing about WordPress itself.
             408 | 499 => {}
             400..=498 => return Err("http"),
@@ -149,7 +200,7 @@ fn send_marked(root: &Path, marker: &Path, send: impl FnOnce() -> Result<String>
     let url = match send() {
         Ok(url) => public_url(&url).map_err(|_| "uncertain")?.to_string(),
         Err(
-            code @ ("auth" | "url" | "settings" | "image" | "hostkey" | "fingerprint"
+            code @ ("auth" | "blocked" | "url" | "settings" | "image" | "hostkey" | "fingerprint"
                 | "network" | "http" | "tls" | "key" | "ppk" | "public" | "passphrase" | "secret" | "account"),
         ) => {
             release_marker(marker)?;
@@ -194,6 +245,7 @@ fn stage(
     get_settings: impl FnOnce() -> Result<Settings>,
     send: impl FnOnce(&Settings, &Url, &str, &str, &[u8]) -> Result<(String, Option<u64>)>,
     verify: impl Fn(&Url, &[u8]) -> Result<()>,
+    find: impl FnOnce(&Settings, &Url, &Url) -> Result<Option<u64>>,
 ) -> Result<Report> {
     let id = &job.id;
     if !uuid::Uuid::parse_str(id).is_ok_and(|v| v.to_string() == *id) || job.index == 0 {
@@ -261,6 +313,12 @@ fn stage(
         }
         let parsed = public_url(&raw)?;
         verify(&parsed, &bytes)?;
+        if settings.route == "wp" {
+            // Only a featured image needs the ID, and publishing asks again.
+            if let Ok(Some(media)) = find(&settings, &site, &parsed) {
+                remote.media_ids.extend(keys.iter().map(|k| (k.clone(), media)));
+            }
+        }
         ("recovered", parsed.to_string())
     } else if let Some(raw) = candidate {
         let parsed = public_url(&raw).map_err(|_| "uncertain")?;
@@ -324,7 +382,7 @@ pub async fn stage_image(dir: State<'_, crate::Directory>, mut job: ImageJob) ->
         };
         let started = std::time::Instant::now();
         let (id, revision, index) = (job.id.clone(), job.revision, job.index);
-        let result = stage(&root, job, settings, send, verify_url);
+        let result = stage(&root, job, settings, send, verify_url, media_id);
         // Keep only the ordinal, timing and internal outcome. Never log credentials or URLs.
         let _ = super::receipt::append(&root, &id, serde_json::json!({
             "time": advanced::now_gmt(), "stage":"staging", "revision":revision, "index":index,

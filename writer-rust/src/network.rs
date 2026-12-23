@@ -161,10 +161,18 @@ pub(crate) fn version(item: &Value) -> Result<String> {
         .as_bytes(),
     ))
 }
+/// Meaning of an HTTP 403. WordPress explains a refusal in JSON with a `code`;
+/// anything else comes from the host, a firewall or a CDN, where another
+/// password would not help.
+pub(crate) fn denied(r: Response, by_wordpress: &'static str) -> &'static str {
+    let body: Value = serde_json::from_reader(r.take(64 * 1024)).unwrap_or(Value::Null);
+    if body["code"].is_string() { by_wordpress } else { "blocked" }
+}
 pub(crate) fn response(r: Response) -> Result<Value> {
     match r.status().as_u16() {
         200..=299 => serde_json::from_reader(r.take(32 * 1024 * 1024)).map_err(|_| "response"),
-        401 | 403 => Err("auth"),
+        401 => Err("auth"),
+        403 => Err(denied(r, "auth")),
         _ => Err("http"),
     }
 }
@@ -206,8 +214,12 @@ pub(crate) fn validate(c: &Settings) -> Result<Url> {
     }
     endpoint(&c.site)
 }
+/// Names the program and its version only; nothing about the user or the site.
+/// Some hosts refuse requests that carry no User-Agent at all.
+pub(crate) const USER_AGENT: &str = concat!("OpenLiveWriterEvolution-Rust/", env!("CARGO_PKG_VERSION"));
 pub(crate) fn client() -> Result<Client> {
     Client::builder()
+        .user_agent(USER_AGENT)
         .redirect(Policy::none())
         .timeout(Duration::from_secs(60))
         .connect_timeout(Duration::from_secs(12))
@@ -750,6 +762,14 @@ pub fn publish_with(root: &Path, job: Job, progress: &dyn Fn(Value)) -> Result<V
             staging::finish_upload(root, &id, marker)?;
         }
         if featured_image == Some(i / 2) {
+            if c.route == "wp" && !keys.iter().any(|k| s.media_ids.contains_key(k)) {
+                // Pictures recovered by address before the ID was recorded.
+                let url = Url::parse(sync::uploaded(&s, &keys).ok_or("media")?).map_err(|_| "media")?;
+                if let Some(media) = staging::media_id(&c, &site, &url)? {
+                    s.media_ids.extend(keys.iter().map(|k| (k.clone(), media)));
+                    write_state(&path, &s)?;
+                }
+            }
             featured_id = Some(*keys.iter().find_map(|k| s.media_ids.get(k)).ok_or("featured_media")?);
         }
         if i == parts.len() { continue; } // Featured-only crop stays out of the body.

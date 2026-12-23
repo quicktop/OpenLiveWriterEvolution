@@ -89,7 +89,7 @@ fn id_search_reads_one_item_and_forgets_missing_ones() {
     assert_eq!(stored(root, Kind::Posts).posts.iter().map(|p| p.id).collect::<Vec<_>>(), vec![1]);
 
     // Wrong type and real errors are errors.
-    let t = again(&srv, vec![step(GET1, 200, item("page", 1, M)), step(GET1, 403, json!({}))]);
+    let t = again(&srv, vec![step(GET1, 200, item("page", 1, M)), step(GET1, 403, json!({"code": "rest_forbidden_context"}))]);
     assert_eq!(search_with(root, ACCOUNT, &c, Kind::Posts, Field::Id, "1", 0, 10).unwrap_err(), "response");
     assert_eq!(search_with(root, ACCOUNT, &c, Kind::Posts, Field::Id, "1", 0, 10).unwrap_err(), "forbidden");
     t.join().unwrap();
@@ -237,7 +237,8 @@ fn trash_failures_are_precise_and_never_retried() {
         (500, json!({}), "unconfirmed", true),
         (400, json!({}), "rejected", false),
         (401, json!({}), "auth", false),
-        (403, json!({}), "forbidden", false),
+        (403, json!({"code": "rest_cannot_delete"}), "forbidden", false),
+        (403, json!({}), "blocked", false),
         (404, json!({}), "missing", false),
         (405, json!({}), "method", false),
         (410, json!({"code": "rest_already_trashed"}), "conflict", false),
@@ -315,7 +316,8 @@ fn restore_always_sets_draft_once_and_verifies() {
     for (code, body, want) in [
         (200, item("post", 1, "2026-03-03T00:00:00"), "unverified"),
         (0, json!({}), "unconfirmed"),
-        (403, json!({}), "forbidden"),
+        (403, json!({"code": "rest_cannot_edit"}), "forbidden"),
+        (403, json!({}), "blocked"),
     ] {
         let (r, log, _) = w.trash(root, vec![step(GET1, 200, trashed("post", 1, M)), step(POST1, code, body)], true);
         assert_eq!((r.unwrap_err(), log.len()), (want, 2), "{code}");

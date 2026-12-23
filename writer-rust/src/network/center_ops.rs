@@ -276,7 +276,7 @@ fn send_trash(wp: &Wp, route: &str) -> Result<Value> {
         200..=299 => serde_json::from_reader(r.take(32 * 1024 * 1024)).map_err(|_| "unconfirmed"),
         400 => Err("rejected"),
         401 => Err("auth"),
-        403 => Err("forbidden"),
+        403 => Err(crate::network::denied(r, "forbidden")),
         404 => Err("missing"),
         405 => Err("method"),
         410 => Err(if wp_code(r) == "rest_already_trashed" { "conflict" } else { "missing" }),
@@ -288,7 +288,7 @@ fn send_trash(wp: &Wp, route: &str) -> Result<Value> {
 
 /// Errors after which the trash request certainly changed nothing.
 fn nothing_changed(e: &str) -> bool {
-    matches!(e, "network" | "rejected" | "auth" | "forbidden" | "missing" | "method" | "conflict" | "rate_limited" | "trash_disabled")
+    matches!(e, "network" | "rejected" | "auth" | "forbidden" | "blocked" | "missing" | "method" | "conflict" | "rate_limited" | "trash_disabled")
 }
 
 /// Trash or restore with already-resolved settings.

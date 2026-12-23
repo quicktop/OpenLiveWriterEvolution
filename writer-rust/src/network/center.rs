@@ -69,7 +69,7 @@
 //! (window, ids or empty change set), `slug`, `date`, `modified`, `post`,
 //! `confirm`, `settings`, `busy` (another bulk / quick edit of the account is
 //! running), `disk`, `title`, `excerpt`, `field`, `query`. Reading: `network` (not reached), `timeout`, `auth`
-//! (401), `forbidden` (403), `missing` (404 / 410), `rejected` (400),
+//! (401), `forbidden` (403 from WordPress), `blocked` (403 from the host or a firewall), `missing` (404 / 410), `rejected` (400),
 //! `rate_limited` (429), `server` (5xx), `redirect` (3xx), `http` (other),
 //! `response` (malformed / unexpected body). Writing adds `conflict`,
 //! `status` (trashed item), `unconfirmed` (the write may or may not have been
@@ -290,7 +290,7 @@ fn get(wp: &Wp, route: &str, query: &[(&str, &str)]) -> Result<(Value, Option<us
         200..=299 => {}
         300..=399 => return Err("redirect"),
         401 => return Err("auth"),
-        403 => return Err("forbidden"),
+        403 => return Err(super::denied(r, "forbidden")),
         404 | 410 => return Err("missing"),
         429 => return Err("rate_limited"),
         400 => {
@@ -326,7 +326,7 @@ fn write(wp: &Wp, route: &str, body: &Value) -> Result<Value> {
         200..=299 => serde_json::from_reader(r.take(32 * 1024 * 1024)).map_err(|_| "unconfirmed"),
         400 => Err("rejected"),
         401 => Err("auth"),
-        403 => Err("forbidden"),
+        403 => Err(super::denied(r, "forbidden")),
         404 | 410 => Err("missing"),
         429 => Err("rate_limited"),
         _ => Err("unconfirmed"),
@@ -1076,6 +1076,7 @@ mod tests {
         for (code, body, want) in [
             (401, json!({}), "auth"),
             (403, json!({"code": "rest_forbidden_context"}), "forbidden"),
+            (403, json!({}), "blocked"),
             (404, json!({}), "missing"),
             (429, json!({}), "rate_limited"),
             (502, json!({}), "server"),
@@ -1234,7 +1235,7 @@ mod tests {
         let past = changes(json!({"date_gmt": "2020-01-01T00:00:00"}));
         assert_eq!(run(vec![step(GET1, 200, sched)], Kind::Posts, &past).0.unwrap_err(), "date");
         // One write, whatever happens to it.
-        for (code, want) in [(0, "unconfirmed"), (500, "unconfirmed"), (400, "rejected"), (401, "auth"), (403, "forbidden")] {
+        for (code, want) in [(0, "unconfirmed"), (500, "unconfirmed"), (400, "rejected"), (401, "auth"), (403, "blocked")] {
             let (r, log) = run(vec![step(GET1, 200, item("post", 1, M)), step(POST1, code, json!({}))], Kind::Posts, &slug);
             assert_eq!(r.unwrap_err(), want, "{code}");
             assert_eq!(log.len(), 2);

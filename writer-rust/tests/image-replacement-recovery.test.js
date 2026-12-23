@@ -34,7 +34,7 @@ test('replacement refuses responsive images, invalid batch sizes and non-disk re
 test('ambiguous outcomes require verification and unknown errors require a queue reload', () => {
   for (const error of ['uncertain', 'verification_pending']) assert.equal(stagingAction(error), 'verify')
   for (const error of ['stale', 'disk', 'network', 'pending']) assert.equal(stagingAction(error), 'reload')
-  assert.equal(stagingAction('auth'), 'retry')
+  for (const error of ['auth', 'blocked']) assert.equal(stagingAction(error), 'retry')
   assert.equal(stagingAction(''), 'stage')
   assert.equal(recoveryAddress(' https://example.invalid/a.png?x=1 '), 'https://example.invalid/a.png?x=1')
   for (const url of ['http://example.invalid/a', 'https://user@example.invalid/a', 'https://example.invalid/#part', 'bad']) {

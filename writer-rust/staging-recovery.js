@@ -1,5 +1,5 @@
 const retryable = new Set([
-  'auth', 'url', 'settings', 'hostkey', 'fingerprint', 'tls', 'key',
+  'auth', 'blocked', 'url', 'settings', 'hostkey', 'fingerprint', 'tls', 'key',
   'ppk', 'public', 'passphrase', 'secret', 'account', 'busy',
 ])
 

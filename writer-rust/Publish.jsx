@@ -18,6 +18,7 @@ const messages={
  settings:['請填入 WordPress 使用者名稱與應用程式密碼。','Enter the WordPress username and application password.'],
  site:['此草稿已綁定其他網站。','This draft belongs to another site.'],
  auth:['WordPress 拒絕登入或寫入。請檢查應用程式密碼及帳號的發布權限。','WordPress denied access. Check the application password and the account’s publishing permissions.'],
+ blocked:['網站主機或防火牆擋下了連線（HTTP 403），與帳號密碼無關。請主機商或防火牆外掛放行 Writer 與 wp-json。','The host or a firewall blocked the connection (HTTP 403). This is not a password problem. Ask your host, or set your security plugin, to allow Writer and wp-json.'],
  forbidden:['請確認 WordPress 帳號有編輯、發布及上傳媒體的權限。','Check that your WordPress account can edit, publish and upload media.'],
  rate_limited:['WordPress 限制請求頻率。請稍候，並先確認網站上的發布結果。','WordPress limited requests. Wait and verify the outcome on the site before retrying.'],
  server:['WordPress 伺服器發生錯誤。請在網站確認發布結果後再重試。','WordPress returned a server error. Verify the outcome on the site before retrying.'],

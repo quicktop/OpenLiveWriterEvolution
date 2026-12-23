@@ -1,3 +1,4 @@
+import {readFileSync} from 'node:fs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {JSDOM} from 'jsdom'
@@ -86,5 +87,15 @@ export {createRoot} from 'react-dom/client';`,resolveDir:dirname(dirname(fileURL
   globalThis.MessageChannel=NativeChannel
   for(const channel of channels){channel.port1.close();channel.port2.close()}
   dom.window.close()
+ }
+})
+
+test('a firewall block is never explained as a password problem',()=>{
+ for(const file of ['Publish.jsx','Accounts.jsx','Staging.jsx','article-center.js','site-manager.js']){
+  const text=readFileSync(new URL('../'+file,import.meta.url),'utf8')
+  const found=/^ blocked:\['([^']+)','([^']+)'\],\r?$/m.exec(text)
+  assert.ok(found,file)
+  assert.match(found[1],/防火牆.*與帳號密碼無關/,file)
+  assert.match(found[2],/firewall.*not a password problem/,file)
  }
 })

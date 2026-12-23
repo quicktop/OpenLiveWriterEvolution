@@ -19,6 +19,7 @@ enum Reply {
 }
 struct Seen {
     line: String,
+    agent: String,
     name: String,
     body: Vec<u8>,
 }
@@ -103,7 +104,7 @@ fn serve(mut s: TcpStream, log: &Mutex<Vec<Seen>>, answer: &dyn Fn(&Seen, usize)
 const MEDIA: &str = "POST /wp-json/wp/v2/media ";
 
 fn read(r: &mut impl BufRead) -> Option<Seen> {
-    let (mut line, mut name, mut length) = (String::new(), String::new(), 0);
+    let (mut line, mut agent, mut name, mut length) = (String::new(), String::new(), String::new(), 0);
     if r.read_line(&mut line).ok()? == 0 {
         return None;
     }
@@ -116,13 +117,16 @@ fn read(r: &mut impl BufRead) -> Option<Seen> {
         if let Some(v) = h.to_lowercase().strip_prefix("content-length:") {
             length = v.trim().parse().unwrap();
         }
+        if h.to_lowercase().starts_with("user-agent:") {
+            agent = h[11..].trim().to_owned();
+        }
         if let Some((_, v)) = h.split_once("filename=\"") {
             name = v.trim_end().trim_end_matches('"').to_owned();
         }
     }
     let mut body = vec![0; length];
     r.read_exact(&mut body).ok()?;
-    Some(Seen { line, name, body })
+    Some(Seen { line, agent, name, body })
 }
 /// Distinct synthetic picture; WordPress names and URLs never identify it.
 fn png(tag: u8) -> String {
@@ -209,10 +213,14 @@ fn an_unconfirmed_upload_is_never_sent_again() {
 
 #[test]
 fn a_refused_second_image_can_be_retried_and_keeps_the_schedule() {
-    for (code, error) in [(400, "http"), (413, "http"), (401, "auth"), (403, "auth")] {
+    let wp = r#"{"code":"rest_cannot_create"}"#;
+    for (code, body, error) in [
+        (400, "{}", "http"), (413, "{}", "http"), (401, "{}", "auth"), (403, wp, "auth"),
+        (403, "<html>Forbidden</html>", "blocked"), (403, r#"{"code":1020}"#, "blocked"),
+    ] {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path();
-        let site = wordpress("a", move |q, nth| (q.is(MEDIA) && nth == 1).then_some(Reply::Raw(code, "", "{}")));
+        let site = wordpress("a", move |q, nth| (q.is(MEDIA) && nth == 1).then_some(Reply::Raw(code, "", body)));
         let id = draft(root, &[1, 2]);
         let job = || {
             let mut j = reopened(root, &id, &site.settings);
@@ -389,4 +397,101 @@ fn unused_file_server_fields_do_not_cause_another_upload() {
     assert_eq!(site.uploads(), 2);
     let estimate = estimate::estimate(root, reopened(root, &id, &changed)).unwrap();
     assert_eq!((&estimate["newCount"], &estimate["reusedCount"]), (&json!(1), &json!(1)));
+}
+
+/// Hosts and firewalls may refuse anonymous programs, so every request names
+/// Writer, and only Writer.
+#[test]
+fn every_request_names_the_program_and_nothing_else() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let site = wordpress("a", |_, _| None);
+    let id = draft(root, &[1]);
+    probe(root, None, site.settings.clone()).unwrap();
+    publish(root, reopened(root, &id, &site.settings)).unwrap();
+    let log = site.log.lock().unwrap();
+    assert_eq!(log.len(), 4);
+    for q in log.iter() {
+        assert_eq!(q.agent, format!("OpenLiveWriterEvolution-Rust/{}", env!("CARGO_PKG_VERSION")), "{}", q.line);
+    }
+}
+
+#[test]
+fn a_firewall_page_is_not_reported_as_a_wrong_password() {
+    let dir = tempfile::tempdir().unwrap();
+    for (status, body, error) in [
+        (403, "<html>403 Forbidden</html>", "blocked"),
+        (403, "", "blocked"),
+        (403, r#"{"code":"rest_forbidden_context"}"#, "auth"),
+        (401, "<html>", "auth"),
+    ] {
+        let site = Site::start(move |_, _| Reply::Raw(status, "", body));
+        assert_eq!(probe(dir.path(), None, site.settings.clone()).unwrap_err(), error, "{status} {body}");
+    }
+}
+
+/// A site that keeps `big.jpg` and lists its reduced copy.
+fn library(items: Value) -> Site {
+    wordpress("a", move |q, _| match () {
+        _ if q.is("GET /u/big-scaled.jpg ") => Some(Reply::Raw(200, "", "reduced")),
+        _ if q.is("GET /u/big.jpg ") => Some(Reply::Raw(200, "", "original")),
+        _ if q.is("GET /u/lost.jpg ") => Some(Reply::Raw(200, "", "original")),
+        _ if q.is("GET /u/") => Some(Reply::Raw(404, "", "")),
+        _ if q.is("GET /wp-json/wp/v2/media?search=") => Some(Reply::Json(items.clone())),
+        _ => None,
+    })
+}
+
+#[test]
+fn the_listed_address_of_a_reduced_picture_is_verified_by_its_original() {
+    let site = library(json!([]));
+    let check = |file: &str, bytes: &[u8]| {
+        staging::verify_url(&Url::parse(&format!("http://{}/u/{file}", site.addr)).unwrap(), bytes)
+    };
+    assert_eq!(check("big.jpg", b"original"), Ok(()));
+    assert_eq!(check("big-scaled.jpg", b"original"), Ok(()));
+    assert_eq!(check("big-scaled.jpg", b"another!"), Err("verify"));
+    // The listed file itself is gone: that address must not enter an article.
+    assert_eq!(check("lost-scaled.jpg", b"original"), Err("verify"));
+}
+
+#[test]
+fn a_recovered_picture_without_an_id_can_still_become_the_featured_image() {
+    let listed = json!([
+        {"id": 7, "source_url": "https://a.invalid/u/big-2.jpg", "media_details": {}},
+        {"id": 8, "source_url": "https://a.invalid/u/big-scaled.jpg", "media_details": {"original_image": "big.jpg"}},
+    ]);
+    for (address, found) in [
+        ("https://a.invalid/u/big.jpg", Some(8)),
+        ("https://a.invalid/u/big-scaled.jpg", Some(8)),
+        ("https://a.invalid/u/big-2.jpg", Some(7)),
+        ("https://a.invalid/v/big.jpg", None),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let site = library(listed.clone());
+        let id = draft(root, &[1]);
+        // As left behind by an earlier version: address known, ID not.
+        let c = resolve(root, None, site.settings.clone()).unwrap();
+        let url = validate(&c).unwrap();
+        let hash = digest(&part_image(root, &png(1)).unwrap().2);
+        let mut s = State::default();
+        s.images.extend(sync::image_keys(&url, &c, &hash).into_iter().map(|k| (k, address.to_owned())));
+        write_state(&root.join(format!("{id}.remote")), &s).unwrap();
+        let mut job = reopened(root, &id, &site.settings);
+        job.featured_image = Some(0);
+        let result = publish(root, job);
+        assert_eq!(site.uploads(), 0);
+        match found {
+            Some(media) => {
+                result.unwrap();
+                assert_eq!(site.posts()[0]["featured_media"], media);
+                assert!(state(root, &id).unwrap().media_ids.values().all(|v| *v == media));
+            }
+            None => {
+                assert_eq!(result.unwrap_err(), "featured_media");
+                assert!(site.posts().is_empty());
+            }
+        }
+    }
 }

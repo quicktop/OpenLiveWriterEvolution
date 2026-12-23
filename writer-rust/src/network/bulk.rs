@@ -201,7 +201,7 @@ pub(crate) fn bulk_with(
                 continue;
             }
             Err(e) => {
-                stop = e == "auth";
+                stop = matches!(e, "auth" | "blocked");
                 out.push(Outcome::fail(item.id, e));
                 continue;
             }
@@ -237,7 +237,7 @@ pub(crate) fn bulk_with(
             }
             Ok(_) => out.push(Outcome::fail(item.id, "unconfirmed")),
             Err(e) => {
-                stop = e == "auth";
+                stop = matches!(e, "auth" | "blocked");
                 out.push(Outcome::fail(item.id, e));
             }
         }

@@ -199,7 +199,7 @@ fn term_creation_without_rights_stops_before_the_post() {
         let (s, _, _) = request(&srv);
         respond(s, json!([]));
         let (s, _, _) = request(&srv);
-        reply(s, "403 Forbidden", "", b"{}");
+        reply(s, "403 Forbidden", "", br#"{"code":"rest_cannot_create"}"#);
     });
     assert_eq!(publish(root, j).unwrap_err(), "terms");
     t.join().unwrap();

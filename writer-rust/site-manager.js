@@ -22,6 +22,7 @@ export const messages={
  settings:['此帳號缺少 WordPress 使用者名稱或應用程式密碼。','This account lacks a WordPress username or application password.'],
  url:['帳號的網站網址無效，請使用 HTTPS。','The account site URL is invalid. Use HTTPS.'],
  auth:['WordPress 拒絕登入，或此帳號沒有這項權限。','WordPress refused authentication or this permission.'],
+ blocked:['網站主機或防火牆擋下了連線（HTTP 403），與帳號密碼無關。請主機商或防火牆外掛放行 Writer 與 wp-json。','The host or a firewall blocked the connection (HTTP 403). This is not a password problem. Ask your host, or set your security plugin, to allow Writer and wp-json.'],
  network:['連線失敗，請檢查網路與網站網址。','Connection failed. Check the network and site URL.'],
  http:['網站回傳錯誤，請確認 wp-json 與帳號權限。','The site returned an error. Check wp-json and account permissions.'],
  response:['網站未回傳可用的 REST 內容。','Unexpected REST response.'],

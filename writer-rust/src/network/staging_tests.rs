@@ -95,6 +95,7 @@ fn caches_image_key_without_mutating_post_fields_and_verifies_without_resending(
             Ok((FILE.into(), Some(72)))
         },
         |_, _| Err("verify"),
+        |_, _, _| panic!("no lookup"),
     )
     .unwrap();
     assert_eq!(result.status, "verification_pending");
@@ -131,7 +132,8 @@ fn caches_image_key_without_mutating_post_fields_and_verifies_without_resending(
                 assert_eq!(url.as_str(), FILE);
                 assert_eq!(data, bytes.as_slice());
                 Ok(())
-            }
+            },
+            |_, _, _| panic!("no lookup")
         )
         .unwrap()
         .status,
@@ -164,7 +166,8 @@ fn ambiguous_upload_requires_byte_verified_recovery_and_never_resends() {
             retried(),
             settings,
             |_, _, _, _, _| Err("media"),
-            |_, _| panic!()
+            |_, _| panic!(),
+            |_, _, _| panic!("no lookup")
         ),
         Err("uncertain")
     );
@@ -174,7 +177,7 @@ fn ambiguous_upload_requires_byte_verified_recovery_and_never_resends() {
         Ok((FILE.into(), None))
     };
     assert_eq!(
-        stage(root, retried(), settings, send, |_, _| panic!()),
+        stage(root, retried(), settings, send, |_, _| panic!(), |_, _, _| panic!("no lookup")),
         Err("uncertain")
     );
     assert_eq!(
@@ -186,7 +189,8 @@ fn ambiguous_upload_requires_byte_verified_recovery_and_never_resends() {
             },
             settings,
             send,
-            |_, _| Err("verify")
+            |_, _| Err("verify"),
+            |_, _, _| panic!("no lookup")
         ),
         Err("verify")
     );
@@ -199,19 +203,25 @@ fn ambiguous_upload_requires_byte_verified_recovery_and_never_resends() {
             },
             settings,
             send,
-            |_, _| Ok(())
+            |_, _| Ok(()),
+            |_, _, url| {
+                assert_eq!(url.as_str(), FILE);
+                Ok(Some(72))
+            }
         )
         .unwrap()
         .status,
         "recovered"
     );
     assert_eq!(
-        stage(root, retried(), settings, send, |_, _| panic!())
+        stage(root, retried(), settings, send, |_, _| panic!(), |_, _, _| panic!("no lookup"))
             .unwrap()
             .status,
         "cached"
     );
     assert_eq!(sends.get(), 0);
+    let remote = state(root, &job.id).unwrap();
+    assert!(!remote.media_ids.is_empty() && remote.media_ids.values().all(|id| *id == 72), "usable as featured image");
 }
 
 #[test]
@@ -238,7 +248,8 @@ fn validates_saved_revision_and_respects_the_publishing_lock() {
             duplicate,
             refused,
             |_, _, _, _, _| panic!(),
-            |_, _| panic!()
+            |_, _| panic!(),
+            |_, _, _| panic!("no lookup")
         ),
         Err("busy")
     );
@@ -250,7 +261,8 @@ fn validates_saved_revision_and_respects_the_publishing_lock() {
             job,
             refused,
             |_, _, _, _, _| panic!(),
-            |_, _| panic!()
+            |_, _| panic!(),
+            |_, _, _| panic!("no lookup")
         ),
         Err("stale")
     );
@@ -289,8 +301,19 @@ fn an_upload_lost_while_publishing_is_recovered_here_and_then_reused() {
         }
         Ok(c)
     };
-    let report = stage(root, image, account, |_, _, _, _, _| panic!("sent again"), |_, _| Ok(())).unwrap();
+    let report = stage(root, image, account, |_, _, _, _, _| panic!("sent again"), |_, _| Ok(()), |_, _, _| Err("network")).unwrap();
     assert_eq!(report.status, "recovered");
     assert_eq!(publish(root, retry).unwrap()["post"], 42);
     assert_eq!(server.join().unwrap()["content"].as_str().unwrap().matches(FILE).count(), 2);
+}
+
+#[test]
+fn reduced_wordpress_copies_name_their_original() {
+    let of = |raw: &str| original_url(&Url::parse(raw).unwrap()).map(String::from);
+    assert_eq!(of("https://a.invalid/u/big-scaled.jpg?v=1").unwrap(), "https://a.invalid/u/big.jpg?v=1");
+    assert_eq!(of("https://a.invalid/u/a.b-rotated.webp").unwrap(), "https://a.invalid/u/a.b.webp");
+    assert_eq!(of("https://a.invalid/u/%E5%9C%96-scaled.png").unwrap(), "https://a.invalid/u/%E5%9C%96.png");
+    for raw in ["https://a.invalid/u/big.jpg", "https://a.invalid/u/-scaled.jpg", "https://a.invalid/u/big-scaled", "https://a.invalid/u-scaled.d/x.jpg"] {
+        assert_eq!(of(raw), None, "{raw}");
+    }
 }

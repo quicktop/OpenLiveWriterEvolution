@@ -22,6 +22,7 @@ const errors={
  site:['草稿已連結至另一個網站。','This draft is linked to another site.'],
  image:['圖片無效或找不到本機附件。','An image is invalid or its local attachment is missing.'],
  settings:['請檢查帳號設定及密碼。','Check account settings and passwords.'],
+ blocked:['網站主機或防火牆擋下了連線（HTTP 403），與帳號密碼無關。請主機商或防火牆外掛放行 Writer 與 wp-json。','The host or a firewall blocked the connection (HTTP 403). This is not a password problem. Ask your host, or set your security plugin, to allow Writer and wp-json.'],
  busy:['另一個視窗正在處理這份草稿。','Another window is working on this draft.'],
  pending:['請先處理尚未確認的發佈結果。','Resolve the pending publish outcome first.'],
  url:['請輸入公開的 HTTPS 網址。','Enter a public HTTPS URL.'],
