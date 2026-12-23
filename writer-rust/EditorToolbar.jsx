@@ -1,4 +1,4 @@
-import React,{useState,useEffect,useRef} from 'react'
+import React,{useState,useEffect,useLayoutEffect,useRef} from 'react'
 import {createPortal} from 'react-dom'
 import {useEditorState} from '@tiptap/react'
 import {Undo2,Redo2,Bold,Italic,Underline,Strikethrough,Code,Subscript,Superscript,Baseline,Highlighter,RemoveFormatting,
@@ -151,8 +151,30 @@ function Btn({L,off,id,icon:Icon,on,onClick,disabled,cls}){
   aria-pressed={on===undefined?undefined:!!on} disabled={off||disabled} onMouseDown={keep} onClick={onClick}><Icon/></button>
 }
 
+// Keep a popover inside the window: slide it sideways, scroll it or open it above its button.
+export function fitPopover(el){
+ const vw=document.documentElement.clientWidth||window.innerWidth,vh=window.innerHeight,gap=8
+ Object.assign(el.style,{translate:'',maxHeight:'',overflowY:''})
+ let r=el.getBoundingClientRect()
+ const anchor=el.parentElement.getBoundingClientRect(),below=vh-r.top-gap,above=anchor.top-6-gap
+ const flip=r.height>below&&below<240&&above>below,room=Math.max(96,flip?above:below)
+ if(r.height>room){el.style.maxHeight=room+'px';el.style.overflowY='auto';r=el.getBoundingClientRect()}
+ // Offsets in pixels work for both the absolute and the narrow fixed layout.
+ const dx=Math.max(gap-r.left,Math.min(0,vw-gap-r.right)),dy=flip?anchor.top-6-r.bottom:0
+ if(dx||dy)el.style.translate=dx+'px '+dy+'px'
+}
+
 function Popover({close,children,label:aria,cls}){
  const box=useRef(null)
+ useLayoutEffect(()=>{
+  const el=box.current,fit=()=>fitPopover(el)
+  fit()
+  // Focus after placement and without scrolling: React's autoFocus scrolled the whole workspace
+  // when the form was still outside the window.
+  el.querySelector('[data-autofocus]')?.focus({preventScroll:true})
+  window.addEventListener('resize',fit)
+  return ()=>window.removeEventListener('resize',fit)
+ },[])
  useEffect(()=>{
   const down=e=>{if(box.current&&!box.current.parentElement.contains(e.target))close()}
   const key=e=>{if(e.key==='Escape'){e.stopPropagation();close(true)}}
@@ -342,7 +364,7 @@ function LinkForm({t,L,editor,saved,close}){
   applyLink(editor,{href,text,newTab:tab},saved.current);close()
  }
  return <Popover close={close} label={L('link')}><form onSubmit={submit} className="etb-form">
-  <label>{t(...strings.linkUrl)}<input autoFocus value={href} placeholder="https://" aria-invalid={bad} onChange={e=>{setHref(e.target.value);setBad(false)}}/></label>
+  <label>{t(...strings.linkUrl)}<input data-autofocus value={href} placeholder="https://" aria-invalid={bad} onChange={e=>{setHref(e.target.value);setBad(false)}}/></label>
   {(sel.from===sel.to&&!current.href||selected)&&!sel.node&&<label>{t(...strings.linkText)}<input value={text} onChange={e=>setText(e.target.value)}/></label>}
   <label className="etb-check"><input type="checkbox" checked={tab} onChange={e=>setTab(e.target.checked)}/>{t(...strings.newTab)}</label>
   {bad&&<p className="etb-error" role="alert">{t(...strings.badUrl)}</p>}
@@ -356,7 +378,7 @@ function LinkForm({t,L,editor,saved,close}){
 function AltForm({t,L,value,apply,close}){
  const [alt,setAlt]=useState(value)
  return <Popover close={close} label={L('alt')}><form className="etb-form" onSubmit={e=>{e.preventDefault();apply(alt.trim())}}>
-  <label>{t(...strings.alt)}<input autoFocus value={alt} onChange={e=>setAlt(e.target.value)}/></label>
+  <label>{t(...strings.alt)}<input data-autofocus value={alt} onChange={e=>setAlt(e.target.value)}/></label>
   <div className="etb-row"><button type="button" onClick={()=>close(true)}>{t(...strings.cancel)}</button><button type="submit" className="primary"><Check/>{t(...strings.apply)}</button></div>
  </form></Popover>
 }

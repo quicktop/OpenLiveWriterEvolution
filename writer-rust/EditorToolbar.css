@@ -86,6 +86,7 @@
  .etb-pop{position:fixed;left:12px;right:12px;top:auto;max-width:none}
  .etb-form{min-width:0}
  .etb-pop.etb-custom{width:auto}
+ .etb-pop.etb-custom.etb-right{left:12px;right:12px}
 }
 
 /* Zoom changes the editor viewport only, including images and tables. */
@@ -102,3 +103,16 @@
 .etb-expand.on{background:#e1eeeb}
 :root[data-theme=dark] .etb-compact-note{color:#93a7aa}
 @container (max-width:420px){.etb-compact-note{display:none}}
+
+/* Dark theme: the toolbar, its popovers, the floating bars and the editor's table/link colors. */
+:root[data-theme=dark] :is(.etb,.etb-pop,.etb-float){background:#203039;color:#e1ecf2;border-color:#354b55}
+:root[data-theme=dark] :is(.etb,.etb-float) button{color:#e1ecf2}
+:root[data-theme=dark] :is(.etb,.etb-float) button:is(:hover:not(:disabled),.on){background:#29515b}
+:root[data-theme=dark] :is(.etb,.etb-float) button.primary{background:#167569;color:#fff}
+:root[data-theme=dark] :is(.etb,.etb-float) select,:root[data-theme=dark] .etb-form input:not([type=checkbox]),:root[data-theme=dark] .etb-grid button{background:#16252b;color:#e1ecf2;border-color:#728e98}
+:root[data-theme=dark] .etb-grid button.on{background:#29515b;border-color:#70d6c4}
+:root[data-theme=dark] :is(.etb-g,.etb-ctx,.etb-custom-groups>li){border-color:#354b55}
+:root[data-theme=dark] .etb-pop :is(label,h4,legend,strong,.etb-hint,.etb-size,.etb-check){color:#cfe0e3}
+:root[data-theme=dark] .etb-pop .etb-error{color:#ffb1a8}
+:root[data-theme=dark] .ProseMirror th{background:#263a43}
+:root[data-theme=dark] .ProseMirror a{color:#70d6c4}

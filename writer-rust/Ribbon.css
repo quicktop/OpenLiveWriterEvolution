@@ -1,7 +1,7 @@
 /* Ribbon (alpha12 #01). Everything is scoped under .olw-ribbon; theme follows :root[data-theme] from useTheme(). */
 .olw-ribbon{--rb-bg:#f7f9f9;--rb-panel:#ffffff;--rb-line:#dde6e5;--rb-text:#263c42;--rb-muted:#62777a;--rb-hover:#e1eeeb;--rb-on:#cfe6e0;--rb-accent:#136f63;--rb-accent-text:#ffffff;--rb-focus:#259782;--rb-shadow:0 6px 18px #11332b26;
  position:relative;background:var(--rb-bg);color:var(--rb-text);border-bottom:1px solid var(--rb-line);font:13px 'Segoe UI','Microsoft JhengHei UI',sans-serif;user-select:none;flex-shrink:0;z-index:5}
-:root[data-theme=dark] .olw-ribbon{--rb-bg:#1c2426;--rb-panel:#222c2f;--rb-line:#34444a;--rb-text:#dbe6e6;--rb-muted:#93a7aa;--rb-hover:#2d3d40;--rb-on:#21524a;--rb-accent:#2a9d8c;--rb-accent-text:#0b1a17;--rb-focus:#58c4b0;--rb-shadow:0 6px 18px #0009}
+:root[data-theme=dark] .olw-ribbon{--rb-bg:#1c2426;--rb-panel:#222c2f;--rb-line:#34444a;--rb-text:#dbe6e6;--rb-muted:#93a7aa;--rb-hover:#2d3d40;--rb-on:#21524a;--rb-accent:#35ab99;--rb-accent-text:#0b1a17;--rb-focus:#58c4b0;--rb-shadow:0 6px 18px #0009}
 .olw-ribbon button{font:inherit;color:inherit;border:none;background:none;border-radius:5px;cursor:pointer;display:flex;align-items:center;gap:6px;margin:0}
 .olw-ribbon button:hover:not(:disabled){background:var(--rb-hover)}
 .olw-ribbon button:disabled{opacity:.45;cursor:default}
@@ -124,3 +124,9 @@
 .olw-rb-layout details{border-top:1px solid var(--rb-line);padding:5px 0}
 .olw-rb-layout summary{cursor:pointer;padding:2px 0}
 .olw-rb-layout label{display:flex;align-items:center;gap:5px;flex:1;min-width:0}
+/* Narrow windows: a scrolling quick access box clipped its own customize panel and buttons. Wrap instead,
+   and hang the panel from the toolbar's left edge so it stays inside the window. */
+@media(max-width:980px){.workspace .olw-ribbon .olw-rb-qat{position:relative;overflow:visible;flex-wrap:wrap}.olw-ribbon .olw-rb-qat>.olw-rb-anchor{position:static}.olw-ribbon .olw-rb-qatpanel:not(.olw-rb-layout){width:min(280px,calc(100vw - 16px))}}
+@media(max-width:720px){.workspace .olw-ribbon .olw-rb-qat{max-width:100%}.olw-ribbon .olw-rb-quick{margin-left:auto}}
+/* Open ribbon panels and menus paint above the editor toolbar, which shares the ribbon's z-index. */
+.olw-ribbon:has(.olw-rb-qatpanel,.olw-rb-overflow,.olw-rb-pop,.olw-rb-menu){z-index:30}

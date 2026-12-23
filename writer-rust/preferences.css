@@ -109,7 +109,7 @@
 }
 
 .pref-page label > select {
-  flex: 1 1 10rem;
+  flex: 1 1 auto;
   min-inline-size: min(10rem, 100%);
 }
 

@@ -533,7 +533,7 @@ export function Ribbon({t=(z)=>z,actions={},mode,editor=null,canPublish=false,bu
   if(!QAT_SET.has(item.id))return
   e.preventDefault()
   const r=e.currentTarget.getBoundingClientRect()
-  setMenu({id:item.id,left:e.clientX||r.left,top:e.clientY||r.bottom})
+  setMenu({id:item.id,left:e.clientX||r.left,top:e.clientY||r.bottom,from:e.currentTarget})
  }
 
  const text=item=>t(...item.label)
@@ -624,12 +624,11 @@ export function Ribbon({t=(z)=>z,actions={},mode,editor=null,canPublish=false,bu
   <div className="olw-rb-bar">
    <div className="olw-rb-qat" role="toolbar" aria-label={t('快速存取工具列','Quick access toolbar')}>
     {qatItems.map(item=>button(item,'qat:'+item.id,'olw-rb-qatbtn',{name:'ribbon-qat-'+item.id,'aria-label':title(item),'data-ribbon':undefined,'data-qat':item.id}))}
-    <span className="olw-rb-anchor" data-rb-keep="">
+    <span className="olw-rb-anchor" data-rb-keep="" onKeyDown={e=>{if(e.key==='Escape'&&qatOpen){e.preventDefault();e.stopPropagation();setQatOpen(false);e.currentTarget.querySelector('button')?.focus()}}}>
      <button type="button" name="ribbon-qat-customize" aria-haspopup="dialog" aria-expanded={qatOpen}
       title={t('自訂快速存取工具列','Customize quick access toolbar')} aria-label={t('自訂快速存取工具列','Customize quick access toolbar')}
       onClick={()=>{setMenu(null);setLayoutOpen(false);setQatOpen(o=>!o)}}><ChevronDown aria-hidden="true"/></button>
-     {qatOpen?<div className="olw-rb-qatpanel" role="dialog" aria-label={t('自訂快速存取工具列','Customize quick access toolbar')}
-      onKeyDown={e=>{if(e.key==='Escape'){e.preventDefault();setQatOpen(false)}}}>
+     {qatOpen?<div className="olw-rb-qatpanel" role="dialog" aria-label={t('自訂快速存取工具列','Customize quick access toolbar')}>
       <h4>{t('快速存取工具列','Quick access toolbar')}</h4>
       <ol>{qatItems.map((item,i)=><li key={item.id} data-qat-entry={item.id}><span>{text(item)}</span>
        <button type="button" aria-label={t('上移','Move up')+' · '+text(item)} disabled={i===0} onClick={()=>setQat(moveQat(qat,item.id,-1))}><ChevronUp aria-hidden="true"/></button>
@@ -661,12 +660,11 @@ export function Ribbon({t=(z)=>z,actions={},mode,editor=null,canPublish=false,bu
     <span className="olw-version" title={t('程式版本','App version')}>{appVersion.replace('-alpha.',' α')}</span>
     {quick.map(([k,Icon,z,e])=><button key={k} type="button" name={'ribbon-quick-'+k} title={t(z,e)} aria-label={t(z,e)}
      disabled={typeof actions[k]!=='function'} onClick={()=>actions[k]?.()}><Icon aria-hidden="true"/></button>)}
-    <span className="olw-rb-anchor" data-rb-keep="">
+    <span className="olw-rb-anchor" data-rb-keep="" onKeyDown={e=>{if(e.key==='Escape'&&layoutOpen){e.preventDefault();e.stopPropagation();setLayoutOpen(false);e.currentTarget.querySelector('button')?.focus()}}}>
      <button type="button" name="ribbon-customize" aria-haspopup="dialog" aria-expanded={layoutOpen}
       title={t('自訂功能區','Customize ribbon')} aria-label={t('自訂功能區','Customize ribbon')}
       onClick={()=>{setQatOpen(false);setLayoutOpen(open=>!open)}}><Settings aria-hidden="true"/></button>
-     {layoutOpen&&<div className="olw-rb-qatpanel olw-rb-layout" role="dialog" aria-label={t('自訂功能區','Customize ribbon')}
-      onKeyDown={e=>{if(e.key==='Escape'){e.stopPropagation();setLayoutOpen(false)}}}>
+     {layoutOpen&&<div className="olw-rb-qatpanel olw-rb-layout" role="dialog" aria-label={t('自訂功能區','Customize ribbon')}>
       <h4>{t(...tab.label)}</h4>
       {baseGroups.map(group=>{
        const {order,hidden}=commandLayout(group,tabLayout?.[group.id])
@@ -707,7 +705,7 @@ export function Ribbon({t=(z)=>z,actions={},mode,editor=null,canPublish=false,bu
    </div>:null}
   </div>:null}
   {menuItem?<div className="olw-rb-menu" role="menu" aria-label={text(menuItem)} data-rb-keep="" ref={node=>{if(node){const rect=node.getBoundingClientRect();node.style.left=Math.max(4,Math.min(menu.left,window.innerWidth-rect.width-6))+'px';node.style.top=Math.max(4,Math.min(menu.top,window.innerHeight-rect.height-6))+'px'}}} style={{left:menu.left,top:menu.top,maxHeight:'calc(100vh - 10px)',overflowY:'auto'}}
-   onKeyDown={e=>{if(e.key==='Escape'){e.preventDefault();setMenu(null)}}}>
+   onKeyDown={e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();setMenu(null);menu.from?.focus()}}}>
    <button type="button" role="menuitem" name="ribbon-qat-toggle" autoFocus disabled={!inQat&&qat.length>=QAT_LIMIT}
     onClick={()=>{setQat(toggleQat(qat,menu.id));setMenu(null)}}>
     {inQat?t('從快速存取工具列移除','Remove from quick access toolbar'):t('加入快速存取工具列','Add to quick access toolbar')}</button>
