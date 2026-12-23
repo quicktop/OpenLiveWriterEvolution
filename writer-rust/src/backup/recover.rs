@@ -186,6 +186,7 @@ pub fn restore_snapshot(root: &Path, name: &str) -> Result<Restored> {
     if !ok {
         return Err("integrity");
     }
+    let problems = absent_pictures(root, &dest);
     let suffix = Uuid::new_v4().simple().to_string();
     let target = parent.join(format!("restore-{}-{}", stamp(now()), &suffix[..6]));
     if target.exists() {
@@ -198,8 +199,32 @@ pub fn restore_snapshot(root: &Path, name: &str) -> Result<Restored> {
     }
     Ok(Restored {
         folder: target.join("Drafts").to_string_lossy().into_owned(),
-        check: Check { ok: true, drafts: d, history: h, bytes: size, ..Check::default() },
+        check: Check { ok: true, drafts: d, history: h, bytes: size, problems, ..Check::default() },
     })
+}
+
+/// Pictures used by a snapshot that the current attachment folder does not
+/// hold. A snapshot carries no files of its own, so `completeness` stays unset;
+/// only file names are compared here, not their content.
+/// 快照不含附件：只比對目前附件資料夾中是否有同名檔案。
+fn absent_pictures(root: &Path, database: &Path) -> Vec<String> {
+    let have: Vec<String> = fs::read_dir(crate::storage::images(root))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|item| plain(&item.path()).is_ok_and(|m| m.is_file()))
+        .filter_map(|item| item.file_name().to_str().map(|n| format!("attachments/{n}")))
+        .collect();
+    let Ok(c) = Connection::open_with_flags(database, OpenFlags::SQLITE_OPEN_READ_ONLY) else {
+        return vec!["bad-image-refs:drafts".into()];
+    };
+    let mut out = status::missing(&c, &have.iter().map(String::as_str).collect(), &[]);
+    let extra = out.len().saturating_sub(status::LISTED);
+    if extra > 0 {
+        out.truncate(status::LISTED);
+        out.push(format!("skipped-more:{extra}"));
+    }
+    out
 }
 
 /// A restored `Drafts` folder of this library: exactly

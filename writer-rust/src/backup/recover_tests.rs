@@ -471,3 +471,23 @@ fn request_from_an_older_build_still_applies() {
     assert_eq!(apply_pending(&root).unwrap().unwrap().drafts, 1);
     assert_eq!(titles(&root), ["文章 0"]);
 }
+
+#[test]
+fn snapshot_restore_lists_pictures_the_library_no_longer_has() {
+    let (_tmp, root, _) = library(1);
+    let held = fs::read_dir(root.join("attachments")).unwrap().next().unwrap().unwrap();
+    let held = held.file_name().to_string_lossy().into_owned();
+    let gone = format!("{}.png", sha(b"synthetic picture that was never written"));
+    let mut d = draft("pictures");
+    d.html = format!("<img src=\"attachments/{held}\"><img src=\"attachments/{gone}\">");
+    store::save(&root, d).unwrap();
+    settle(&root);
+    let name = "drafts-v1-to-v2-20261216-000000-abcdef.sqlite";
+    fs::create_dir_all(snapshot::folder(&root)).unwrap();
+    fs::copy(root.join(DATABASE), snapshot::folder(&root).join(name)).unwrap();
+
+    let restored = restore_snapshot(&root, name).unwrap();
+    assert!(restored.check.ok);
+    assert_eq!(restored.check.completeness, None, "a snapshot is never called complete");
+    assert_eq!(restored.check.problems, vec![format!("attachment-missing:{gone}")]);
+}

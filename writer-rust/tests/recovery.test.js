@@ -7,7 +7,7 @@ import {JSDOM} from 'jsdom'
 import {build} from 'esbuild'
 import {join,dirname} from 'node:path'
 import {fileURLToPath} from 'node:url'
-import {needsRecovery,databaseText,sourcesOf,recoveryStep,readyFolder,recoveryErrorText,storageNotices,canTrust,canReturnToDefaults,RECOVERY_STEPS} from '../recovery.js'
+import {needsRecovery,databaseText,sourcesOf,recoveryStep,readyFolder,recoveryErrorText,sourceHint,integrityOf,storageNotices,canTrust,canReturnToDefaults,RECOVERY_STEPS} from '../recovery.js'
 
 const en=(_,e)=>e,zh=z=>z
 const status=(over={})=>({database:'damaged',problems:['*** in database main ***'],schema:2,drafts:null,folder:'C:\\D\\Backups',
@@ -60,6 +60,24 @@ test('helpers: bilingual errors and storage notices',()=>{
  assert.ok(!canReturnToDefaults({offline:'readonly'}),'portable media is never switched away from')
  assert.ok(!canReturnToDefaults({offline:'missing',pending:{mode:'default'}}))
  assert.ok(!canReturnToDefaults({offline:null}))
+})
+
+test('helpers: a file name never counts as verification',()=>{
+ const named={kind:'archive',completeness:'complete'}
+ assert.match(sourceHint(en,named),/Named as complete · not verified/)
+ assert.match(sourceHint(zh,{...named,completeness:'partial'}),/檔名標示部分 · 尚待驗證/)
+ assert.match(sourceHint(en,{kind:'retired',completeness:'unknown'}),/not recorded · not verified/)
+ assert.equal(integrityOf(en,named,null).state,'pending')
+ assert.equal(integrityOf(en,{kind:'restored'},{folder:'x',unverified:true}).state,'pending')
+ const of=(completeness,problems=[])=>integrityOf(en,named,{check:{ok:true,completeness,problems}})
+ assert.equal(of('complete').state,'complete')
+ assert.equal(of('unknown').state,'unknown')
+ assert.equal(of(null).state,'unknown')
+ assert.equal(of('complete',['count-mismatch']).state,'unknown')
+ assert.equal(of('complete',['search-index:2']).state,'complete')
+ const lost=of('partial',['attachment-missing:a.png','search-index:2'])
+ assert.deepEqual([lost.state,lost.missing,lost.other],['partial',['attachment-missing:a.png'],['search-index:2']])
+ assert.match(integrityOf(zh,{...named,encrypted:true},null).steps[0],/需要密碼/)
 })
 
 // ---- components ----------------------------------------------------------------------------
@@ -203,5 +221,44 @@ test('banner: missing disk offers switching back to defaults without copy',async
  assert.deepEqual(calls.find(c=>c[0]==='storage_plan')[1].plan.copy,false)
  assert.equal(calls.find(c=>c[0]==='storage_plan')[1].plan.mode,'default')
  assert.match(box.textContent,/old setting is kept aside/)
+ await unmount()
+})
+
+test('wizard: switching sources drops the previous result, error and consent; arrows move focus',async()=>{
+ calls.length=0
+ const name='b'.repeat(8)+'.png'
+ handlers={
+  recovery_status:()=>status(),
+  recovery_snapshot_restore:()=>({folder:'C:\\D\\Restored\\restore-3\\Drafts',check:{ok:true,drafts:5,problems:['attachment-missing:'+name]}})
+ }
+ const {box,unmount}=await mount(M.Recovery,{})
+ const items=()=>[...box.querySelectorAll('.olw-backup-items li')]
+ const panel=()=>box.querySelector('.olw-recovery-integrity')
+ const key=(el,k)=>M.act(async()=>{el.dispatchEvent(new W.KeyboardEvent('keydown',{key:k,bubbles:true,cancelable:true}))})
+ assert.deepEqual(items().map(i=>i.tabIndex),[0,-1,-1,-1])
+ items()[0].focus()
+ await key(items()[0],'ArrowDown')
+ await key(items()[1],'ArrowDown')
+ assert.equal(document.activeElement,items()[2])
+ assert.equal(panel(),null,'moving the focus selects nothing')
+ await key(items()[2],'Enter')
+ assert.match(panel().textContent,/Not verified yet/)
+ await click(button(box,'Restore and verify'))
+ assert.ok(panel().classList.contains('partial'))
+ assert.ok(panel().textContent.includes(name))
+ await M.act(async()=>{box.querySelector('.olw-recovery input[type=checkbox]').click()})
+ await click(items()[2])
+ assert.ok(panel().classList.contains('partial'),'selecting the same source again keeps its result')
+ await click(items()[0])
+ assert.ok(panel().classList.contains('pending'))
+ assert.ok(!box.textContent.includes(name))
+ assert.doesNotMatch(box.textContent,/Verified:/)
+ assert.match(panel().textContent,/password is required/)
+ await click(items()[3])
+ assert.ok(panel().classList.contains('pending'),'an earlier restore is not verified')
+ assert.match(box.textContent,/has not been verified/)
+ assert.equal(box.querySelector('.olw-recovery input[type=checkbox]').checked,false)
+ await click(button(box,'Check again'))
+ assert.equal(panel(),null)
  await unmount()
 })

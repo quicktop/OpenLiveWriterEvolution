@@ -38,8 +38,8 @@ export function databaseText(t,status){
 export function sourcesOf(status){
  if(!status)return []
  const out=[]
- for(const a of status.archives||[])out.push({kind:'archive',key:'a:'+a.path,name:a.name,path:a.path,modified:a.modified,size:a.size,encrypted:!!a.encrypted})
- for(const a of status.retired||[])out.push({kind:'retired',key:'r:'+a.path,name:a.name,path:a.path,modified:a.modified,size:a.size,encrypted:!!a.encrypted})
+ for(const a of status.archives||[])out.push({kind:'archive',key:'a:'+a.path,name:a.name,path:a.path,modified:a.modified,size:a.size,encrypted:!!a.encrypted,completeness:a.completeness})
+ for(const a of status.retired||[])out.push({kind:'retired',key:'r:'+a.path,name:a.name,path:a.path,modified:a.modified,size:a.size,encrypted:!!a.encrypted,completeness:a.completeness})
  for(const s of status.snapshots||[])out.push({kind:'snapshot',key:'s:'+s.name,name:s.name,path:s.path,modified:s.modified,size:s.size,from:s.from})
  for(const r of status.restored||[])out.push({kind:'restored',key:'d:'+r.folder,name:r.name,path:r.folder,modified:r.modified,drafts:r.drafts})
  return out
@@ -47,6 +47,62 @@ export function sourcesOf(status){
 
 export function kindText(t,kind){
  return {archive:t('備份','Backup'),retired:t('已輪替備份','Retired backup'),snapshot:t('升級前快照','Pre-upgrade snapshot'),restored:t('先前還原','Earlier restore')}[kind]||kind
+}
+
+/**
+ * Short label for the source list. Nothing has been read yet at this point, so
+ * no source is ever called verified: an archive's verdict comes from its name.
+ * 清單上的標示：尚未讀取任何內容，備份的判定只來自檔名，一律註明尚未驗證。
+ */
+export function sourceHint(t,source){
+ if(source.kind==='snapshot')return t('僅資料庫，不含附件 · 尚待驗證','Database only, no attachments · not verified')
+ if(source.kind==='restored')return t('完整性未知 · 尚待驗證','Completeness unknown · not verified')
+ if(source.completeness==='complete')return t('檔名標示完整 · 尚待驗證','Named as complete · not verified')
+ if(source.completeness==='partial')return t('檔名標示部分 · 尚待驗證','Named as partial · not verified')
+ return t('未記錄是否完整 · 尚待驗證','Completeness not recorded · not verified')
+}
+
+/** Check.problems codes that mean content is absent. */
+const LOSS=/^(attachment-|state-unsafe:|skipped-more:|missing-blob|bad-image-refs:)/
+
+/**
+ * What is known about the selected source: `{state,title,missing,other,steps}`
+ * with `state` = pending | complete | partial | unknown. Only the `check`
+ * returned by a restore of this source can move it away from `pending`.
+ * 只有本次對這個來源實際還原所得的 check 才能脫離「尚待驗證」。
+ */
+export function integrityOf(t,source,restored){
+ if(!source)return null
+ const check=restored&&!restored.unverified?restored.check:null
+ const problems=check?.problems||[]
+ const missing=problems.filter(p=>LOSS.test(p)),other=problems.filter(p=>!LOSS.test(p))
+ const state=!check?'pending'
+  :check.completeness==='partial'||missing.length?'partial'
+  :check.completeness==='complete'&&!other.includes('count-mismatch')?'complete':'unknown'
+ const archive=source.kind==='archive'||source.kind==='retired'
+ const title={
+  pending:t('尚待驗證：還沒有檢查這個來源的內容。','Not verified yet: the contents of this source have not been checked.'),
+  complete:t('完整：備份記錄沒有略過任何項目，檔案雜湊與資料庫檢查通過。','Complete: the backup records nothing left out, and file hashes and the database check passed.'),
+  partial:t('部分：有內容缺少，還原無法找回下列項目。','Partial: some content is missing, and restoring cannot bring it back from this source.'),
+  unknown:source.kind==='snapshot'
+   ?t('完整性未知：資料庫檢查通過，但快照不含附件與發佈狀態。','Completeness unknown: the database check passed, but a snapshot holds no attachments or publish state.')
+   :t('完整性未知：可讀取的部分通過檢查，但沒有記錄能證明內容齊全。','Completeness unknown: what could be read passed the checks, but nothing proves that all content is there.')
+ }[state]
+ const steps=[]
+ if(state==='pending'){
+  if(source.encrypted)steps.push(t('需要密碼：輸入建立這份備份時使用的密碼。Writer 不儲存密碼；若已忘記，請改選其他來源。','A password is required: enter the one used to create this backup. Writer does not store it; if it is lost, choose another source.'))
+  if(archive){
+   steps.push(t('按「還原並驗證」檢查實際內容；只會寫入新資料夾。','Choose "Restore and verify" to check the actual contents; it only writes into a new folder.'))
+   if(source.completeness!=='complete')steps.push(t('清單中若有檔名標示完整的備份，可優先驗證那一份。','If the list has a backup named as complete, consider verifying that one first.'))
+  }else if(source.kind==='snapshot')steps.push(t('按「還原並驗證」檢查資料庫。需要附件時，請改用 .olwbak 備份。','Choose "Restore and verify" to check the database. If you need attachments, use an .olwbak backup instead.'))
+  else steps.push(t('先前還原不會在這裡重新檢查；排定替換時只檢查資料庫，不檢查附件。要確認附件，請改選原本的 .olwbak 備份重新驗證。','An earlier restore is not re-checked here; scheduling it checks only the database, not attachments. To check attachments, choose the original .olwbak backup and verify it.'))
+ }else if(state==='partial'){
+  steps.push(t('先改選其他備份並驗證，找出不缺這些項目的來源。','First verify another backup to find a source that does not lack these items.'))
+  steps.push(t('若仍使用這個來源，請找回原始圖片；重新啟動後，逐篇檢查文章並重新插入缺少的圖片。','If you still use this source, find the original pictures; after the restart, check the articles and insert the missing pictures again.'))
+ }else if(state==='unknown'){
+  steps.push(t('重新啟動後，請檢查含圖片的文章；確認無誤前保留備份與 Damaged 資料夾。','After the restart, check articles that contain pictures; keep your backups and the Damaged folder until you are satisfied.'))
+ }else steps.push(t('可在下方確認並排定替換。','You can confirm and schedule the replacement below.'))
+ return {state,title,missing,other,steps}
 }
 
 /** Current wizard step from the wizard state. */
@@ -77,7 +133,11 @@ export function recoveryErrorText(t,code){
   'volume-swapped':t('偵測到不同的資料磁碟，已停止寫入。','A different data disk was detected. Writing stopped.'),
   missing:t('找不到檔案或資料夾。','File or folder not found.'),
   exists:t('目的地已存在。','The destination already exists.'),
-  password:t('密碼不正確。','Wrong password.'),
+  password:t('密碼不正確，或備份開頭已損毀。請重新輸入，或改選其他來源。','Wrong password, or the start of the backup is damaged. Enter it again or choose another source.'),
+  'password-required':t('這份備份已加密，請輸入密碼。','This backup is encrypted; enter its password.'),
+  corrupt:t('備份內容已損毀或遭到修改，未使用任何資料。請改選其他來源。','The backup is damaged or was modified; nothing was used. Choose another source.'),
+  truncated:t('備份檔不完整（可能未複製完成）。請重新複製，或改選其他來源。','The backup file is incomplete (maybe not fully copied). Copy it again or choose another source.'),
+  format:t('這不是 Writer 備份檔。請改選其他來源。','This is not a Writer backup file. Choose another source.'),
   offline:t('離線模式只能改回 Windows 預設位置（不複製）。','In offline mode you can only switch back to the Windows defaults (without copying).'),
   confirm:t('請先勾選確認。','Please confirm first.'),
   mode:t('目前狀態不能執行此操作。','Not possible in the current state.'),
