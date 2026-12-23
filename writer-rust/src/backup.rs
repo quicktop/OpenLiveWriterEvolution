@@ -793,7 +793,13 @@ struct Source {
 fn collect(root: &Path, skipped: &mut Vec<String>) -> Result<Vec<Source>> {
     let mut out = Vec::new();
     let dir = crate::storage::images(root);
-    if let Ok(list) = fs::read_dir(&dir) {
+    // Only a missing folder means "no attachments"; an unreadable one must not
+    // end in a backup that silently lacks every picture.
+    let list = match fs::read_dir(&dir) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => None,
+        list => Some(list.map_err(code)?),
+    };
+    if let Some(list) = list {
         for item in list {
             let item = item.map_err(code)?;
             let Some(file) = item.file_name().to_str().map(str::to_owned) else { continue };

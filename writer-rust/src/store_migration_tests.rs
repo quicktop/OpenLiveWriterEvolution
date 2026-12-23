@@ -225,3 +225,99 @@ fn newer_schema_is_refused_and_missing_draft_is_not_found() {
         .unwrap();
     assert_eq!(list(root).unwrap_err().kind(), io::ErrorKind::Unsupported);
 }
+
+fn new(title: &str) -> Draft {
+    Draft { id: String::new(), title: title.into(), html: format!("<p>{title}</p>"), revision: 0, updated: 0 }
+}
+
+/// A legacy draft that another program (scanner, sync client) holds open during
+/// one start is only skipped that time; it must be imported once readable.
+#[cfg(windows)]
+#[test]
+fn briefly_locked_legacy_file_is_imported_later() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let (a, bytes) = legacy_file(root, "locked", 2, 1_000);
+    let path = root.join(format!("{}.json", a.id));
+    let lock = fs::OpenOptions::new().read(true).share_mode(0).open(&path).unwrap();
+    let first = list(root).unwrap();
+    assert_eq!((first.drafts.len(), first.skipped), (0, 1));
+    drop(lock);
+    let second = list(root).unwrap();
+    assert_eq!((second.drafts.len(), second.skipped), (1, 0));
+    same(&second.drafts[0], &a);
+    assert_eq!(fs::read(&path).unwrap(), bytes);
+}
+
+/// Several windows or start-up commands opening a library that is not in WAL
+/// mode yet (new, or just restored) must wait for each other, not fail.
+#[test]
+fn concurrent_first_opens_all_succeed() {
+    for round in 0..15 {
+        let dir = tempfile::tempdir().unwrap();
+        let root = Arc::new(dir.path().to_path_buf());
+        let restored = round % 3 == 0;
+        if restored {
+            // As a restore leaves it: complete, DELETE journal.
+            save(&root, new("old")).unwrap();
+            Connection::open(root.join(DATABASE)).unwrap().pragma_update(None, "journal_mode", "DELETE").unwrap();
+        }
+        let start = Arc::new(Barrier::new(8));
+        let all: Vec<_> = (0..8)
+            .map(|i| {
+                let (root, start) = (root.clone(), start.clone());
+                thread::spawn(move || {
+                    start.wait();
+                    save(&root, new(&i.to_string())).map(|_| ()).map_err(|e| e.to_string())
+                })
+            })
+            .collect();
+        let results: Vec<_> = all.into_iter().map(|t| t.join().unwrap()).collect();
+        assert!(results.iter().all(Result::is_ok), "round {round}: {results:?}");
+        assert_eq!(list(&root).unwrap().drafts.len(), 8 + usize::from(restored));
+    }
+}
+
+/// A save that never gets the lock fails without changing anything, and the
+/// same draft saves normally afterwards.
+#[test]
+fn save_blocked_by_a_long_lock_fails_cleanly_and_can_be_retried() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let mut d = save(root, new("one")).unwrap();
+    let hold = Connection::open(root.join(DATABASE)).unwrap();
+    hold.execute_batch("BEGIN IMMEDIATE").unwrap();
+    d.html = "<p>2</p>".into();
+    assert_eq!(save(root, d.clone()).unwrap_err().kind(), io::ErrorKind::WouldBlock);
+    assert_eq!(load(root, &d.id).unwrap().html, "<p>one</p>", "readers are not blocked");
+    hold.execute_batch("ROLLBACK").unwrap();
+    assert_eq!(save(root, d.clone()).unwrap().revision, 2);
+    assert_eq!(history(root, &d.id).unwrap().len(), 2);
+}
+
+/// Process killed in the middle of a write: committed articles stay, the
+/// half-written transaction disappears.
+#[test]
+fn half_written_transaction_is_rolled_back_on_the_next_start() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("live");
+    let kept = save(&root, new("kept")).unwrap();
+    let c = Connection::open(root.join(DATABASE)).unwrap();
+    // A tiny page cache spills uncommitted pages into the WAL.
+    c.execute_batch(
+        "PRAGMA cache_size=5; BEGIN IMMEDIATE;
+         UPDATE drafts SET title='half', html=hex(randomblob(2000000));",
+    )
+    .unwrap();
+    let wal = format!("{DATABASE}-wal");
+    assert!(fs::metadata(root.join(&wal)).unwrap().len() > 1_000_000, "pages were spilled");
+    let killed = dir.path().join("killed");
+    fs::create_dir(&killed).unwrap();
+    for name in [DATABASE, wal.as_str()] {
+        fs::copy(root.join(name), killed.join(name)).unwrap();
+    }
+    let all = list(&killed).unwrap().drafts;
+    assert_eq!(all.len(), 1);
+    same(&all[0], &kept);
+}

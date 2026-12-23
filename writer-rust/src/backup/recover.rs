@@ -52,6 +52,10 @@ pub struct Pending {
     pub folder: String,
     pub staged: u64,
     pub drafts: u64,
+    /// Quarantine folder name, recorded by [`apply_pending`] before it moves
+    /// anything so that an interrupted run can be undone or completed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub quarantine: Option<String>,
 }
 
 /// Outcome of [`apply_pending`].
@@ -230,26 +234,43 @@ pub fn pending(root: &Path) -> bool {
     root.join(PENDING).is_file()
 }
 
+fn write_pending(root: &Path, request: &Pending) -> Result<()> {
+    let mut tmp = tempfile::NamedTempFile::new_in(root).map_err(code)?;
+    serde_json::to_writer_pretty(&mut tmp, request).map_err(|_| "disk")?;
+    tmp.as_file().sync_all().map_err(code)?;
+    tmp.persist(root.join(PENDING)).map_err(|_| "disk")?;
+    Ok(())
+}
+
+/// Number of drafts in a restored copy that may replace the library. An empty
+/// file or one without the drafts table passes `integrity_check`, so the
+/// tables are required as well.
+fn usable(restored: &Path) -> Result<u64> {
+    if !inspect(&restored.join(DATABASE))?.0 {
+        return Err("integrity");
+    }
+    match diagnose(restored) {
+        ("ok", _, _, Some(drafts)) => Ok(drafts),
+        ("newer", ..) => Err("version"),
+        ("busy", ..) => Err("busy"),
+        _ => Err("integrity"),
+    }
+}
+
 /// Re-verifies a restored folder and records it for the next start.
 pub fn stage(root: &Path, raw: &str) -> Result<Pending> {
     let _guard = BUSY.lock().map_err(|_| "busy")?;
     crate::storage::guard(root).map_err(|_| "volume")?;
     let restored = restored_drafts(root, raw)?;
     let src = restored.join(DATABASE);
-    let (ok, drafts, _) = inspect(&src)?;
-    if !ok {
-        return Err("integrity");
-    }
+    let drafts = usable(&restored)?;
     let need = plain(&src)?.len().saturating_add(MARGIN);
     if crate::store::health::disk_space(root).is_some_and(|(free, _)| free < need) {
         return Err("space");
     }
     ensure_dir(root)?;
-    let request = Pending { folder: restored.to_string_lossy().into_owned(), staged: now(), drafts };
-    let mut tmp = tempfile::NamedTempFile::new_in(root).map_err(code)?;
-    serde_json::to_writer_pretty(&mut tmp, &request).map_err(|_| "disk")?;
-    tmp.as_file().sync_all().map_err(code)?;
-    tmp.persist(root.join(PENDING)).map_err(|_| "disk")?;
+    let request = Pending { folder: restored.to_string_lossy().into_owned(), staged: now(), drafts, quarantine: None };
+    write_pending(root, &request)?;
     Ok(request)
 }
 
@@ -275,7 +296,9 @@ fn live_names() -> [String; 4] {
 /// Applies the staged recovery. Called by `storage` at start, before any
 /// database connection exists, with the exclusive storage lock held. The
 /// request is consumed whether it succeeds or not (no start-up loops), except
-/// when the process stops half way, in which case the next start redoes it.
+/// when the process stops half way: the next start then first returns the
+/// original files and tries again, or only completes the copying of
+/// attachments when the replacement itself had finished.
 pub fn apply_pending(root: &Path) -> Result<Option<Applied>> {
     let file = root.join(PENDING);
     if !file.is_file() {
@@ -285,26 +308,52 @@ pub fn apply_pending(root: &Path) -> Result<Option<Applied>> {
         Some(request) => apply(root, &request),
         None => Err("config"),
     };
-    let _ = fs::remove_file(&file);
+    // Keep the request while the original database is still in quarantine only
+    // because moving it back failed; the next start returns it.
+    let stranded = result.is_err()
+        && !root.join(DATABASE).exists()
+        && read_pending(root).and_then(|r| recorded(root, &r)).is_some_and(|q| q.join(DATABASE).exists());
+    if !stranded {
+        let _ = fs::remove_file(&file);
+    }
     result.map(Some)
 }
 
+/// The quarantine folder an interrupted run recorded, if it exists.
+fn recorded(root: &Path, request: &Pending) -> Option<PathBuf> {
+    let name = request.quarantine.as_deref()?;
+    if !name.starts_with("damaged-") || !name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-') {
+        return None;
+    }
+    let dir = root.join(DAMAGED).join(name);
+    plain(&dir).is_ok_and(|m| m.is_dir()).then_some(dir)
+}
+
 fn apply(root: &Path, request: &Pending) -> Result<Applied> {
+    let incoming = root.join(format!(".{DATABASE}.recovering"));
+    // 0. An earlier run stopped half way. The incoming copy disappears exactly
+    //    when it becomes the live database: without it the replacement is done
+    //    and must not be repeated over newer work; with it, undo first.
+    if let Some(quarantine) = recorded(root, request) {
+        if !incoming.exists() {
+            let restored = restored_drafts(root, &request.folder)?;
+            return Ok(complete(root, &restored, &quarantine, request.drafts));
+        }
+        if !undo(root, &quarantine) {
+            return Err("disk");
+        }
+    }
+    if incoming.exists() {
+        fs::remove_file(&incoming).map_err(code)?; // ours, from an interrupted run
+    }
     let restored = restored_drafts(root, &request.folder)?;
     let src = restored.join(DATABASE);
-    let (ok, drafts, _) = inspect(&src)?;
-    if !ok {
-        return Err("integrity");
-    }
+    let drafts = usable(&restored)?;
     let size = plain(&src)?.len();
     if crate::store::health::disk_space(root).is_some_and(|(free, _)| free < size.saturating_add(MARGIN)) {
         return Err("space");
     }
     // 1. Bring the verified copy next to the live file under a private name.
-    let incoming = root.join(format!(".{DATABASE}.recovering"));
-    if incoming.exists() {
-        fs::remove_file(&incoming).map_err(code)?; // ours, from an interrupted run
-    }
     let copied = (|| -> Result<()> {
         if fs::copy(&src, &incoming).map_err(code)? != size {
             return Err("disk");
@@ -320,38 +369,48 @@ fn apply(root: &Path, request: &Pending) -> Result<Applied> {
         let _ = fs::remove_file(&incoming);
         return Err(e);
     }
-    // 2. Move every live database file into a new quarantine folder.
+    // 2. Move every live database file into a new, recorded quarantine folder.
     let suffix = Uuid::new_v4().simple().to_string();
-    let quarantine = root.join(DAMAGED).join(format!("damaged-{}-{}", stamp(now()), &suffix[..6]));
-    if let Err(e) = fs::create_dir_all(&quarantine) {
+    let name = format!("damaged-{}-{}", stamp(now()), &suffix[..6]);
+    let quarantine = root.join(DAMAGED).join(&name);
+    let ready = write_pending(root, &Pending { quarantine: Some(name), ..request.clone() })
+        .and_then(|_| fs::create_dir_all(&quarantine).map_err(code));
+    if let Err(e) = ready {
         let _ = fs::remove_file(&incoming);
-        return Err(code(e));
+        return Err(e);
     }
-    let mut moved: Vec<String> = Vec::new();
+    let roll_back = |e: io::Error| {
+        // Without the incoming copy the next start would take this run as done.
+        if undo(root, &quarantine) {
+            let _ = fs::remove_file(&incoming);
+        }
+        code(e)
+    };
     for name in live_names() {
         let from = root.join(&name);
         if !from.exists() {
             continue;
         }
         if let Err(e) = fs::rename(&from, quarantine.join(&name)) {
-            undo(root, &quarantine, &moved);
-            let _ = fs::remove_file(&incoming);
-            return Err(code(e));
+            return Err(roll_back(e));
         }
-        moved.push(name);
+        crash_point("moved");
     }
     // 3. Put the verified copy in place.
     if let Err(e) = fs::rename(&incoming, root.join(DATABASE)) {
-        undo(root, &quarantine, &moved);
-        let _ = fs::remove_file(&incoming);
-        return Err(code(e));
+        return Err(roll_back(e));
     }
+    crash_point("placed");
+    Ok(complete(root, &restored, &quarantine, drafts))
+}
+
+/// 4. Adds attachments and publish state the live library lacks.
+fn complete(root: &Path, restored: &Path, quarantine: &Path, drafts: u64) -> Applied {
     let mut out = Applied {
         quarantine: quarantine.to_string_lossy().into_owned(),
         drafts,
         ..Applied::default()
     };
-    // 4. Add attachments and publish state the live library lacks.
     let images = crate::storage::images(root);
     add_missing(
         &restored.join("attachments"),
@@ -360,7 +419,7 @@ fn apply(root: &Path, request: &Pending) -> Result<Applied> {
         &mut out.attachments,
         &mut out.skipped,
     );
-    add_missing(&restored, root, |n| kind_of(n) == Some(Kind::Remote), &mut out.files, &mut out.skipped);
+    add_missing(restored, root, |n| kind_of(n) == Some(Kind::Remote), &mut out.files, &mut out.skipped);
     add_missing(
         &restored.join("maintenance"),
         &root.join("maintenance"),
@@ -368,18 +427,31 @@ fn apply(root: &Path, request: &Pending) -> Result<Applied> {
         &mut out.files,
         &mut out.skipped,
     );
-    Ok(out)
+    out
 }
 
-/// Moves quarantined files back after a failed step.
-fn undo(root: &Path, quarantine: &Path, moved: &[String]) {
-    for name in moved {
-        let _ = fs::rename(quarantine.join(name), root.join(name));
+/// Where the tests stop the process half way (a crash or power loss).
+#[cfg(not(test))]
+fn crash_point(_: &str) {}
+#[cfg(test)]
+use tests::crash_point;
+
+/// Moves quarantined files back after a failed or interrupted step, main file
+/// first. Stops at the first problem: a WAL must never end up next to another
+/// database. Returns whether the quarantine is empty again (then removed).
+fn undo(root: &Path, quarantine: &Path) -> bool {
+    for name in live_names() {
+        let (from, to) = (quarantine.join(&name), root.join(&name));
+        if from.exists() && (to.exists() || fs::rename(&from, &to).is_err()) {
+            return false;
+        }
     }
+    fs::remove_dir(quarantine).is_ok()
 }
 
 /// Copies plain files `from/<name>` to `to/<name>` when `to` has none.
-/// Never overwrites; failures are counted, not fatal.
+/// Never overwrites; failures are counted, not fatal. A file gets its final
+/// name only when complete, so an interrupted copy is repeated.
 fn add_missing(from: &Path, to: &Path, wanted: impl Fn(&str) -> bool, added: &mut u64, skipped: &mut u64) {
     let Ok(items) = fs::read_dir(from) else { return };
     for item in items.flatten() {
@@ -393,16 +465,15 @@ fn add_missing(from: &Path, to: &Path, wanted: impl Fn(&str) -> bool, added: &mu
         }
         let copied = fs::create_dir_all(to).and_then(|_| {
             let mut input = File::open(item.path())?;
-            let mut output = File::create_new(&target)?;
-            io::copy(&mut input, &mut output)?;
-            output.sync_all()
+            let mut output = tempfile::NamedTempFile::new_in(to)?;
+            crash_point("attachment");
+            io::copy(&mut input, output.as_file_mut())?;
+            output.as_file().sync_all()?;
+            output.persist_noclobber(&target).map(|_| ()).map_err(|e| e.error)
         });
         match copied {
             Ok(()) => *added += 1,
-            Err(_) => {
-                let _ = fs::remove_file(&target);
-                *skipped += 1
-            }
+            Err(_) => *skipped += 1,
         }
     }
 }

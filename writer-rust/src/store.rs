@@ -26,7 +26,7 @@ use std::{
     io,
     path::Path,
     rc::Rc,
-    time::{Duration, SystemTime, UNIX_EPOCH},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 use uuid::Uuid;
 
@@ -80,6 +80,8 @@ pub struct DraftIndex {
 
 pub(crate) const DATABASE: &str = "drafts.sqlite";
 pub(crate) const SCHEMA: i64 = 2;
+/// How long an operation waits for another window or command.
+const BUSY_WAIT: Duration = Duration::from_secs(10);
 /// Default and maximum page size of [`search`].
 pub const PAGE: u64 = 50;
 pub const MAX_PAGE: u64 = 200;
@@ -416,6 +418,26 @@ fn ready(db: &Connection, files: &[Candidate]) -> io::Result<Option<usize>> {
     Ok(Some(skipped))
 }
 
+/// Switches a new or restored library to WAL. The switch needs an exclusive
+/// lock; skip it when already WAL so readers never wait for a writer. SQLite
+/// does not apply the busy timeout to the switch, so wait here while another
+/// window or command opens the same library for the first time.
+fn use_wal(db: &Connection) -> io::Result<()> {
+    let give_up = Instant::now() + BUSY_WAIT;
+    loop {
+        let mode: String = db.query_row("PRAGMA journal_mode", [], |r| r.get(0)).map_err(sql)?;
+        if mode.eq_ignore_ascii_case("wal") {
+            return Ok(());
+        }
+        match db.pragma_update(None, "journal_mode", "WAL").map_err(sql) {
+            Err(e) if e.kind() == io::ErrorKind::WouldBlock && Instant::now() < give_up => {
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            done => return done,
+        }
+    }
+}
+
 /// Opens the database, creates or upgrades the schema and imports new or
 /// changed legacy JSON files. Returns the connection and the number of
 /// unusable JSON files.
@@ -424,13 +446,8 @@ fn open(root: &Path) -> io::Result<(Connection, usize)> {
     crate::storage::guard(root)?;
     fs::create_dir_all(root)?;
     let mut db = Connection::open(root.join(DATABASE)).map_err(sql)?;
-    db.busy_timeout(Duration::from_secs(10)).map_err(sql)?;
-    // Switching the journal mode needs a lock; skip it when already WAL so
-    // readers never wait for a writer.
-    let mode: String = db.query_row("PRAGMA journal_mode", [], |r| r.get(0)).map_err(sql)?;
-    if !mode.eq_ignore_ascii_case("wal") {
-        db.pragma_update(None, "journal_mode", "WAL").map_err(sql)?;
-    }
+    db.busy_timeout(BUSY_WAIT).map_err(sql)?;
+    use_wal(&db)?;
     db.pragma_update(None, "synchronous", "FULL").map_err(sql)?;
     let files = candidates(root)?;
     if let Some(skipped) = ready(&db, &files)? {
@@ -516,8 +533,13 @@ fn import(tx: &Connection, files: &[Candidate]) -> io::Result<usize> {
                 }
                 "ok"
             }
-            Err(_) => {
+            Err(e) => {
                 skipped += 1;
+                // Only bad content is remembered. A file that could not be read
+                // now (locked by a scanner or sync client) is tried again.
+                if !matches!(e.kind(), io::ErrorKind::InvalidData | io::ErrorKind::UnexpectedEof) {
+                    continue;
+                }
                 "invalid"
             }
         };

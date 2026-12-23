@@ -296,3 +296,19 @@ fn backup_requires_existing_library() {
     assert_eq!(create(&root, None, None, false).unwrap_err(), "empty");
     assert!(!root.join(DATABASE).exists(), "must not create a database");
 }
+
+/// An attachment folder that exists but cannot be listed must fail the backup
+/// instead of producing a "verified" archive without any picture.
+#[test]
+fn backup_fails_when_attachments_cannot_be_listed() {
+    let (_tmp, root) = library(0);
+    let dir = root.join("attachments");
+    fs::rename(&dir, root.join("aside")).unwrap();
+    fs::write(&dir, b"not a folder").unwrap();
+    assert!(create(&root, None, None, false).is_err());
+    assert!(list(&root).unwrap().is_empty());
+    // No attachments at all is still a normal library.
+    fs::remove_file(&dir).unwrap();
+    let info = create(&root, None, None, false).unwrap();
+    assert_eq!(verify(Path::new(&info.path), None).unwrap().attachments, 0);
+}

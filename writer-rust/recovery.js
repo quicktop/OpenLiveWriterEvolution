@@ -68,6 +68,7 @@ export function recoveryErrorText(t,code){
  const c=String(code??'')
  const known={
   integrity:t('還原的資料未通過完整性檢查，已拒絕使用。','The restored data failed the integrity check and was refused.'),
+  version:t('還原的資料由較新版本的 Writer 建立，這個版本無法使用。','The restored data was written by a newer Writer and cannot be used by this version.'),
   space:t('磁碟空間不足。請釋放空間後再試。','Not enough free disk space. Free some space and try again.'),
   path:t('不是這個資料庫的還原資料夾或有效檔案。','Not a restore folder or valid file of this library.'),
   busy:t('另一項備份或還原正在進行，請稍候。','Another backup or restore is running. Please wait.'),

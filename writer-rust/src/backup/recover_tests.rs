@@ -290,3 +290,166 @@ fn ten_thousand_articles_recover_from_damage() {
     assert!(took.as_secs() < 600, "10k recovery cycle took {took:?}");
     eprintln!("10k upgrade + backup + recovery: {took:?}");
 }
+
+// ---- interrupted recovery ------------------------------------------------------------------
+
+thread_local! {
+    static CRASH: std::cell::Cell<&'static str> = const { std::cell::Cell::new("") };
+}
+
+/// Called by `recover.rs`: unwinds at the armed step, so none of the clean-up
+/// code after that step runs, exactly as if the process had been killed.
+pub(super) fn crash_point(step: &str) {
+    if CRASH.get() == step {
+        CRASH.set("");
+        panic!("simulated crash: {step}");
+    }
+}
+
+fn apply_and_crash(root: &Path, step: &'static str) {
+    CRASH.set(step);
+    let run = std::panic::catch_unwind(|| apply_pending(root).map(|a| a.is_some()));
+    assert!(run.is_err(), "the run must stop at {step}: {run:?}");
+}
+
+fn titles(root: &Path) -> Vec<String> {
+    let mut t: Vec<_> = store::list(root).unwrap().drafts.into_iter().map(|d| d.title).collect();
+    t.sort();
+    t
+}
+
+/// A library as a killed Writer leaves it: article `只在 WAL` is committed but
+/// exists only in `drafts.sqlite-wal`. Returns it with a staged recovery whose
+/// restored copy holds just the first article.
+fn killed_library_with_staged_recovery() -> (tempfile::TempDir, PathBuf, PathBuf) {
+    let (tmp, live, _) = library(1);
+    let archive = backup_now(&live);
+    settle(&live);
+    let hold = Connection::open(live.join(DATABASE)).unwrap(); // no checkpoint on close
+    hold.query_row("SELECT count(*) FROM drafts", [], |r| r.get::<_, i64>(0)).unwrap();
+    store::save(&live, draft("只在 WAL")).unwrap();
+    let root = tmp.path().join("Killed").join("Drafts");
+    fs::create_dir_all(&root).unwrap();
+    for name in [DATABASE.to_owned(), format!("{DATABASE}-wal")] {
+        fs::copy(live.join(&name), root.join(&name)).unwrap();
+    }
+    drop(hold);
+    let restored = restore(&root, &archive, None).unwrap();
+    stage(&root, &restored.folder).unwrap();
+    (tmp, root, PathBuf::from(restored.folder))
+}
+
+/// Power loss while the live files move to the quarantine, then the restored
+/// copy turns out to be unusable: the original library must come back, with
+/// the articles that were only in the WAL.
+#[test]
+fn interrupted_apply_that_cannot_be_repeated_returns_the_original_library() {
+    let (_tmp, root, restored) = killed_library_with_staged_recovery();
+    apply_and_crash(&root, "moved");
+    fs::write(restored.join(DATABASE), b"unreadable").unwrap();
+    assert!(apply_pending(&root).is_err());
+    assert!(!pending(&root), "no start-up loop");
+    assert_eq!(titles(&root), ["只在 WAL", "文章 0"]);
+    assert!(!root.join(format!(".{DATABASE}.recovering")).exists());
+}
+
+/// Same power loss, but the next start can finish: the quarantined database
+/// and its WAL must stay together, or its newest articles are unreadable.
+#[test]
+fn interrupted_apply_keeps_the_quarantined_database_and_wal_together() {
+    let (tmp, root, _) = killed_library_with_staged_recovery();
+    apply_and_crash(&root, "moved");
+    let done = apply_pending(&root).unwrap().unwrap();
+    assert_eq!(titles(&root), ["文章 0"]);
+    let copy = tmp.path().join("Check").join("Drafts");
+    fs::create_dir_all(&copy).unwrap();
+    for name in live_names() {
+        let _ = fs::copy(Path::new(&done.quarantine).join(&name), copy.join(&name));
+    }
+    assert_eq!(titles(&copy), ["只在 WAL", "文章 0"]);
+}
+
+/// The replacement finished but the request file stayed (crash, or a scanner
+/// held it open). Articles written since then must not be swapped out by a
+/// second replacement on the following start.
+#[test]
+fn finished_apply_is_not_repeated_over_newer_articles() {
+    let (_tmp, root, _) = killed_library_with_staged_recovery();
+    apply_and_crash(&root, "placed");
+    assert!(pending(&root));
+    store::save(&root, draft("復原後的新文章")).unwrap();
+    let done = apply_pending(&root).unwrap().unwrap();
+    assert!(!pending(&root));
+    assert_eq!(titles(&root), ["復原後的新文章", "文章 0"]);
+    assert!(Path::new(&done.quarantine).join(DATABASE).is_file());
+    assert_eq!(done.attachments, 1, "the interrupted remainder is completed");
+}
+
+/// A crash while an attachment is copied must not leave a truncated file under
+/// its final name: it would never be repaired afterwards.
+#[test]
+fn interrupted_attachment_copy_is_completed_on_the_next_start() {
+    let (_tmp, root, restored) = killed_library_with_staged_recovery();
+    apply_and_crash(&root, "attachment");
+    apply_pending(&root).unwrap().unwrap();
+    let from = fs::read_dir(restored.join("attachments")).unwrap().next().unwrap().unwrap();
+    assert_eq!(
+        fs::read(root.join("attachments").join(from.file_name())).unwrap(),
+        fs::read(from.path()).unwrap()
+    );
+}
+
+/// A restored copy truncated to nothing (or without the drafts table) passes
+/// `integrity_check`; staging it would replace the library with an empty one.
+#[test]
+fn restored_copy_without_a_drafts_table_is_refused() {
+    let (_tmp, root, _) = library(2);
+    let archive = backup_now(&root);
+    let restored = restore(&root, &archive, None).unwrap();
+    let copy = Path::new(&restored.folder).join(DATABASE);
+    let good = fs::read(&copy).unwrap();
+    // Truncated between staging and the next start.
+    stage(&root, &restored.folder).unwrap();
+    fs::write(&copy, b"").unwrap();
+    let applied = apply_pending(&root).map(|_| ());
+    assert_eq!(titles(&root), ["文章 0", "文章 1"]);
+    assert_eq!(applied, Err("integrity"));
+    // Already empty when staging.
+    assert_eq!(stage(&root, &restored.folder), Err("integrity"));
+    fs::remove_file(&copy).unwrap();
+    Connection::open(&copy).unwrap().execute_batch("CREATE TABLE other(x)").unwrap();
+    assert_eq!(stage(&root, &restored.folder), Err("integrity"));
+    fs::write(&copy, good).unwrap();
+    // A newer schema would replace a working library with an unusable one.
+    Connection::open(&copy).unwrap().pragma_update(None, "user_version", store::SCHEMA + 1).unwrap();
+    assert_eq!(stage(&root, &restored.folder), Err("version"));
+    Connection::open(&copy).unwrap().pragma_update(None, "user_version", store::SCHEMA).unwrap();
+    assert_eq!(stage(&root, &restored.folder).unwrap().drafts, 2);
+}
+
+/// A database file in use while it is being quarantined: everything already
+/// moved returns, and the same library keeps working.
+#[cfg(windows)]
+#[test]
+fn locked_wal_during_apply_rolls_back_the_moved_database() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let (_tmp, root, _) = killed_library_with_staged_recovery();
+    // No FILE_SHARE_DELETE: the WAL cannot be renamed, the main file can.
+    let wal = fs::OpenOptions::new().read(true).share_mode(3).open(root.join(format!("{DATABASE}-wal"))).unwrap();
+    assert!(apply_pending(&root).is_err());
+    drop(wal);
+    assert!(!pending(&root));
+    assert!(!root.join(format!(".{DATABASE}.recovering")).exists());
+    assert_eq!(fs::read_dir(root.join(DAMAGED)).unwrap().count(), 0);
+    assert_eq!(titles(&root), ["只在 WAL", "文章 0"]);
+}
+
+/// A request written by an earlier build still applies.
+#[test]
+fn request_from_an_older_build_still_applies() {
+    let (_tmp, root, restored) = killed_library_with_staged_recovery();
+    let old = serde_json::json!({"folder": restored, "staged": 1, "drafts": 1});
+    fs::write(root.join(PENDING), old.to_string()).unwrap();
+    assert_eq!(apply_pending(&root).unwrap().unwrap().drafts, 1);
+    assert_eq!(titles(&root), ["文章 0"]);
+}
