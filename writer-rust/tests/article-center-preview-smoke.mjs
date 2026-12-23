@@ -119,7 +119,9 @@ try{
  }
  assert.deepEqual(remote,[])
 }finally{
+ // Ask the browser to leave by itself: killing it lets its children keep the profile open.
+ if(ws?.readyState===1){ws.send(JSON.stringify({id:1e9,method:'Browser.close'}));if(app.exitCode===null)await Promise.race([once(app,'exit'),wait(8000)])}
  ws?.close();server?.close();server?.closeAllConnections?.()
  if(app&&app.exitCode===null){app.kill();await Promise.race([once(app,'exit'),wait(3000)])}
- for(let i=0;i<10;i++){try{rmSync(out,{recursive:true,force:true});break}catch{await wait(300)}}
+ for(let i=0;i<40;i++){try{rmSync(out,{recursive:true,force:true});break}catch(e){if(i===39)console.error('Left behind: '+out+' ('+e.code+')');await wait(300)}}
 }
