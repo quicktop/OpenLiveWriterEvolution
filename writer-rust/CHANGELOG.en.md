@@ -2,6 +2,19 @@
 
 Newest first. Historical features and limitations describe each release at the time.
 
+## 0.4.0-alpha.72
+
+### Performance
+
+- The Organizer is faster with large libraries. Measured with 5,000 drafts, opening went from about 0.8 to 0.3 seconds and searching from about 1.5 to 0.4 seconds.
+
+### Fixed
+
+- When the theme chosen in Writer differs from the Windows light or dark setting, windows such as Backup, Transfers, Maintenance, Restore and Source tools no longer mix in colours of the other theme.
+- Fixed nearly invisible text in the dark theme on the find bar buttons, SEO settings, Site manager, Transfers and the table of contents list.
+- Field labels, hints, times and input placeholders have more contrast in all windows, the settings and the main window, in both the light and the dark theme.
+- Removed the extra backslashes from the example backup file paths.
+
 ## 0.4.0-alpha.71
 
 ### Fixed

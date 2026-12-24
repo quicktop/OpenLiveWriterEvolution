@@ -5,46 +5,46 @@ dialog:has(.site-manager){width:min(1100px,96vw)}
 .site-manager h3{font-size:15px;margin:0 0 4px;overflow-wrap:anywhere}
 .site-manager .sm-row{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 .site-manager .sm-row select{flex:1;min-width:0}
-.site-manager .sm-row button,.site-manager .sm-actions button,.site-manager .sm-pane>button{display:inline-flex;align-items:center;gap:5px;border:1px solid #ccdcd9;color:#156c60;border-radius:6px;padding:5px 9px;background:white}
-.site-manager .sm-row button:hover:not(:disabled),.site-manager .sm-actions button:hover:not(:disabled){background:#e3f4ef}
+.site-manager .sm-row button,.site-manager .sm-actions button,.site-manager .sm-pane>button{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--dialog-border);color:var(--dialog-success);border-radius:6px;padding:5px 9px;background:var(--dialog-surface)}
+.site-manager .sm-row button:hover:not(:disabled),.site-manager .sm-actions button:hover:not(:disabled){background:var(--dialog-hover)}
 .site-manager .sm-actions{display:flex;gap:6px;flex-wrap:wrap}
 .site-manager .sm-actions button.primary{background:#137466;color:white;border-color:#137466}
 .site-manager .sm-actions button.danger{background:#b3261e;color:white;border-color:#b3261e}
 .site-manager .sm-row svg,.site-manager .sm-actions svg,.site-manager legend svg,.site-manager .sm-tabs svg{width:14px;height:14px}
-.site-manager .sm-meta,.site-manager .sm-empty{font-size:12px;color:#5b7472;margin:0;padding:0;overflow-wrap:anywhere}
-.site-manager .sm-tabs{display:flex;gap:4px;border-bottom:1px solid #e1e9e7}
+.site-manager .sm-meta,.site-manager .sm-empty{font-size:12px;color:var(--dialog-muted);margin:0;padding:0;overflow-wrap:anywhere}
+.site-manager .sm-tabs{display:flex;gap:4px;border-bottom:1px solid var(--dialog-border)}
 .site-manager .sm-tabs button{border-radius:6px 6px 0 0;padding:6px 12px}
-.site-manager .sm-tabs button.on{background:#e3f4ef;color:#12675b;font-weight:600}
+.site-manager .sm-tabs button.on{background:var(--dialog-hover);color:var(--dialog-success);font-weight:600}
 .site-manager .sm-panes{display:grid;grid-template-columns:minmax(260px,1fr) minmax(320px,1.4fr);gap:12px;min-height:0}
-.site-manager .sm-pane{display:flex;flex-direction:column;gap:8px;min-width:0;background:#f8faf9;border:1px solid #e1e9e7;border-radius:10px;padding:10px;max-height:64vh;overflow:hidden}
+.site-manager .sm-pane{display:flex;flex-direction:column;gap:8px;min-width:0;background:var(--dialog-field);border:1px solid var(--dialog-border);border-radius:10px;padding:10px;max-height:64vh;overflow:hidden}
 .site-manager .sm-detail{overflow:auto}
-.site-manager .sm-search{display:flex;align-items:center;gap:6px;margin:0;padding:0 8px;flex:1;min-width:120px;background:white;border:1px solid #ccd9d7;border-radius:6px}
-.site-manager .sm-search svg{width:14px;height:14px;color:#6c8784;flex:none}
+.site-manager .sm-search{display:flex;align-items:center;gap:6px;margin:0;padding:0 8px;flex:1;min-width:120px;background:var(--dialog-surface);border:1px solid var(--dialog-border);border-radius:6px}
+.site-manager .sm-search svg{width:14px;height:14px;color:var(--dialog-muted);flex:none}
 .site-manager .sm-search input{padding:6px 0}
 .site-manager .sm-list{list-style:none;margin:0;padding:0;display:grid;gap:4px;overflow:auto;min-height:0;flex:1;align-content:start}
-.site-manager .sm-list button{width:100%;text-align:left;display:grid;justify-content:stretch;gap:2px;padding:7px 9px;border:1px solid #e1e9e7;border-radius:7px;background:white;color:#203c3b}
-.site-manager .sm-list button.on{border-color:#15877a;background:#e3f4ef}
+.site-manager .sm-list button{width:100%;text-align:left;display:grid;justify-content:stretch;gap:2px;padding:7px 9px;border:1px solid var(--dialog-border);border-radius:7px;background:var(--dialog-surface);color:var(--dialog-text)}
+.site-manager .sm-list button.on{border-color:#15877a;background:var(--dialog-hover)}
 .site-manager .sm-list b{margin:0;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.site-manager .sm-list small{font-size:11px;color:#5b7472}
+.site-manager .sm-list small{font-size:11px;color:var(--dialog-muted)}
 .site-manager .sm-term{display:flex;gap:4px}
-.site-manager .sm-term .sm-icon{width:auto;flex:none;color:#8b2a1f;display:flex}
+.site-manager .sm-term .sm-icon{width:auto;flex:none;color:var(--dialog-danger);display:flex}
 .site-manager .sm-status{font-weight:600}
-.site-manager .sm-status.publish{color:#12675b}.site-manager .sm-status.draft,.site-manager .sm-status.pending{color:#8a6100}.site-manager .sm-status.private{color:#7a4b8f}.site-manager .sm-status.future{color:#1f5f9a}
+.site-manager .sm-status.publish{color:var(--dialog-success)}.site-manager .sm-status.draft,.site-manager .sm-status.pending{color:var(--dialog-warning)}.site-manager .sm-status.private{color:light-dark(#7a4b8f,#d9b8ea)}.site-manager .sm-status.future{color:light-dark(#1f5f9a,#a5cdf5)}
 .site-manager .sm-pager{justify-content:center;font-size:12px}
-.site-manager .sm-box{border:1px solid #e1e9e7;border-radius:8px;padding:8px 10px;margin:0;display:grid;gap:6px;background:white}
-.site-manager .sm-box legend{display:flex;align-items:center;gap:5px;font-size:12px;font-weight:600;color:#1d4644;padding:0 4px}
-.site-manager .sm-field{display:grid;gap:3px;margin:0 0 6px;padding:0;border:none;background:none;color:#445d5b;font-size:12px}
-.site-manager .sm-field input,.site-manager .sm-field textarea,.site-manager .sm-field select{border:1px solid #ccd9d7;border-radius:6px;padding:5px 7px;font:13px 'Segoe UI','Microsoft JhengHei UI',sans-serif;background:white;resize:vertical}
+.site-manager .sm-box{border:1px solid var(--dialog-border);border-radius:8px;padding:8px 10px;margin:0;display:grid;gap:6px;background:var(--dialog-surface)}
+.site-manager .sm-box legend{display:flex;align-items:center;gap:5px;font-size:12px;font-weight:600;color:var(--dialog-text);padding:0 4px}
+.site-manager .sm-field{display:grid;gap:3px;margin:0 0 6px;padding:0;border:none;background:none;color:var(--dialog-muted);font-size:12px}
+.site-manager .sm-field input,.site-manager .sm-field textarea,.site-manager .sm-field select{border:1px solid var(--dialog-border);border-radius:6px;padding:5px 7px;font:13px 'Segoe UI','Microsoft JhengHei UI',sans-serif;background:var(--dialog-surface);resize:vertical}
 .site-manager .sm-diff{display:grid;gap:6px}
-.site-manager .sm-ops{list-style:none;margin:0;padding:0;font:12px/1.45 Consolas,'Cascadia Mono',monospace;background:white;border:1px solid #e1e9e7;border-radius:6px;max-height:30vh;overflow:auto}
-.site-manager .sm-ops li{padding:1px 8px 1px 20px;white-space:pre-wrap;overflow-wrap:anywhere;position:relative;color:#445d5b}
-.site-manager .sm-ops li.add{background:#e6f6ec;color:#155d2c}
+.site-manager .sm-ops{list-style:none;margin:0;padding:0;font:12px/1.45 Consolas,'Cascadia Mono',monospace;background:var(--dialog-surface);border:1px solid var(--dialog-border);border-radius:6px;max-height:30vh;overflow:auto}
+.site-manager .sm-ops li{padding:1px 8px 1px 20px;white-space:pre-wrap;overflow-wrap:anywhere;position:relative;color:var(--dialog-muted)}
+.site-manager .sm-ops li.add{background:var(--dialog-hover);color:var(--dialog-success)}
 .site-manager .sm-ops li.add::before{content:'+';position:absolute;left:7px}
-.site-manager .sm-ops li.del{background:#fdecea;color:#8b2a1f}
+.site-manager .sm-ops li.del{background:var(--dialog-danger-bg);color:var(--dialog-danger)}
 .site-manager .sm-ops li.del::before{content:'−';position:absolute;left:7px}
-.site-manager .sm-ops li.skip{color:#8aa09d;font-style:italic;background:#f4f7f6}
-.site-manager .sm-confirm{position:absolute;inset:auto 0 0 0;margin:auto;max-width:520px;background:white;border:1px solid #d6a14a;border-radius:10px;box-shadow:0 8px 28px #11332b33;padding:14px;z-index:5}
-.site-manager .sm-confirm p{margin:0 0 10px;font-size:13px;color:#263c42}
+.site-manager .sm-ops li.skip{color:var(--dialog-muted);font-style:italic;background:var(--dialog-field)}
+.site-manager .sm-confirm{position:absolute;inset:auto 0 0 0;margin:auto;max-width:520px;background:var(--dialog-surface);border:1px solid #d6a14a;border-radius:10px;box-shadow:0 8px 28px #11332b33;padding:14px;z-index:5}
+.site-manager .sm-confirm p{margin:0 0 10px;font-size:13px;color:var(--dialog-text)}
 .site-manager .spin{animation:sm-spin 1s linear infinite}
 @keyframes sm-spin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.site-manager .spin{animation:none}}

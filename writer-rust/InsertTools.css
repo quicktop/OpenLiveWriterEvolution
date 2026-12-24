@@ -15,8 +15,8 @@
  max-height: 10rem;
  overflow: auto;
  padding: .5rem;
- background: #f8fafc;
- color: #111827;
+ background: var(--dialog-field);
+ color: var(--dialog-text);
 }
 .insert-tools-preview pre { margin: 0; }
 .insert-tools-symbols {

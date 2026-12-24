@@ -12,7 +12,7 @@
 .olw-find-pad{width:23px;flex:none}
 .olw-find-count{min-width:86px;text-align:right;font-variant-numeric:tabular-nums;color:#5d7378;white-space:nowrap}
 .olw-find-note{padding:2px 4px 0 27px;color:#5d7378}
-.olw-find-error{color:#b3261e}
+.olw-find-error{color:var(--dialog-danger)}
 
 .olw-painter-hint{position:sticky;top:0;z-index:16;display:flex;align-items:center;gap:8px;width:max-content;max-width:100%;margin:0 auto 6px;
  padding:4px 6px 4px 10px;border-radius:999px;background:#fff7dd;border:1px solid #f0d27a;color:#5b4500;font-size:12px}
@@ -34,12 +34,12 @@
 :root[data-theme=dark] .olw-painter-hint{background:#3b3315;border-color:#6d5a1c;color:#f6e3a4}
 :root[data-theme=dark] .olw-painter-hint button{background:#55491f}
 :root[data-theme=dark] .tiptap .olw-find-hit{background:#c7940066}
-@media (prefers-color-scheme:dark){
- :root:not([data-theme=light]) .olw-find{background:#203039;border-color:#354b55;color:#e1ecf2}
- :root:not([data-theme=light]) .olw-find input{background:#19252c;border-color:#354b55;color:inherit}
-}
+:root[data-theme=dark] .olw-find{background:#203039;border-color:#354b55;color:#e1ecf2}
+:root[data-theme=dark] .olw-find input{background:#19252c;border-color:#354b55;color:inherit}
 @media (max-width:760px){
  .olw-find{width:auto;margin-inline:8px}
  .olw-find-row{flex-wrap:wrap}
  .olw-find-count{min-width:0}
 }
+
+:root[data-theme=dark] .olw-find button:not([aria-pressed=true]){color:inherit}

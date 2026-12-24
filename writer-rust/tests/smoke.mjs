@@ -710,6 +710,7 @@ await withCleanup(async()=>{
  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,value)
  el.dispatchEvent(new Event('input',{bubbles:true}))}`)
  await wait(300)
+ for(let i=0;i<50&&!await evaluate("document.querySelector('dialog').innerText.includes('320×160')");i++)await wait(100)
  assert.equal(await evaluate("document.querySelector('dialog').innerText.includes('320×160')"),true)
  assert.ok(await evaluate("document.querySelector('dialog canvas').getContext('2d').getImageData(0,0,640,320).data.some((n,i)=>i%4===0&&n>100)"),'watermark pixels')
  await evaluate("document.querySelector('dialog .primary').click()")

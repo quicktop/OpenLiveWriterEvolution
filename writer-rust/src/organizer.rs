@@ -267,6 +267,34 @@ fn remote_rows(root: &Path, query: &str, snapshot: &mut Snapshot) -> Result<(), 
     Ok(())
 }
 
+/// Drafts with a publishing state, from one directory listing instead of one failed open per draft.
+fn published(root: &Path) -> BTreeSet<String> {
+    let Ok(entries) = fs::read_dir(root) else {
+        return BTreeSet::new();
+    };
+    entries
+        .flatten()
+        .filter_map(|e| Some(e.file_name().to_str()?.strip_suffix(".remote")?.to_owned()))
+        .collect()
+}
+
+/// Publishing states of the given drafts. Opening a file is slow (virus scanners look at each one),
+/// so a large library is read by a few threads.
+fn states<'a>(root: &Path, ids: impl Iterator<Item = &'a str>) -> BTreeMap<String, network::State> {
+    let published = published(root);
+    let ids: Vec<&str> = ids.filter(|id| published.contains(*id)).collect();
+    let read = |part: &[&str]| -> Vec<(String, network::State)> {
+        part.iter().map(|id| ((*id).to_owned(), network::state(root, id).unwrap_or_default())).collect()
+    };
+    std::thread::scope(|scope| {
+        let workers: Vec<_> = ids
+            .chunks(ids.len().div_ceil(4).max(64))
+            .map(|part| scope.spawn(move || read(part)))
+            .collect();
+        workers.into_iter().flat_map(|worker| worker.join().unwrap_or_default()).collect()
+    })
+}
+
 fn load(root: &Path, query: &str) -> Result<Snapshot, &'static str> {
     let metadata = read_metadata(root).map_err(|_| "disk")?;
     let mut snapshot = Snapshot {
@@ -276,20 +304,16 @@ fn load(root: &Path, query: &str) -> Result<Snapshot, &'static str> {
         unavailable: Vec::new(),
         sites: BTreeMap::new(),
     };
-    let mut offset = 0;
     let query: String = query.chars().take(200).collect();
-    loop {
-        let hits = store::search(root, &query, offset, store::MAX_PAGE).map_err(|_| "disk")?;
-        let count = hits.len() as u64;
-        snapshot.local.extend(hits.into_iter().map(|hit| {
-            let state = network::state(root, &hit.id).unwrap_or_default();
+    let hits = store::search_all(root, &query).map_err(|_| "disk")?;
+    let mut states = states(root, hits.iter().map(|hit| hit.id.as_str()));
+    snapshot.local = hits
+        .into_iter()
+        .map(|hit| {
+            let state = states.remove(&hit.id).unwrap_or_default();
             LocalRow { hit, site: state.site, pending: state.pending }
-        }));
-        if count < store::MAX_PAGE {
-            break;
-        }
-        offset += count;
-    }
+        })
+        .collect();
     remote_rows(root, &query, &mut snapshot)?;
     Ok(snapshot)
 }
@@ -392,6 +416,25 @@ mod tests {
         assert!(offline_cache(root.path(), "../account", SITE, "example").is_none());
         fs::write(path, "{broken").unwrap();
         assert!(offline_cache(root.path(), ID, SITE, "example").is_none());
+    }
+
+    #[test]
+    fn states_of_many_drafts_match_their_own_file() {
+        let root = std::env::temp_dir().join(format!("writer-organizer-states-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&root).unwrap();
+        let ids: Vec<String> = (0..300).map(|_| uuid::Uuid::new_v4().to_string()).collect();
+        for (n, id) in ids.iter().enumerate().filter(|(n, _)| n % 3 != 0) {
+            let state = serde_json::json!({"site": format!("https://s{n}.example/"), "post": 1, "version": "", "pending": false, "images": {}});
+            fs::write(root.join(format!("{id}.remote")), serde_json::to_vec(&state).unwrap()).unwrap();
+        }
+        let found = states(&root, ids.iter().map(String::as_str));
+        assert_eq!(found.len(), 200);
+        for (n, id) in ids.iter().enumerate() {
+            let expected = (n % 3 != 0).then(|| format!("https://s{n}.example/"));
+            assert_eq!(found.get(id).map(|state| state.site.clone()), expected);
+        }
+        assert!(states(&root, std::iter::empty()).is_empty());
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

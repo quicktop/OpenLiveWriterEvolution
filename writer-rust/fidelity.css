@@ -4,11 +4,9 @@
 .paper .olw-raw-source{display:block;font:12px/1.5 Consolas,'Cascadia Mono',monospace;white-space:pre-wrap;overflow-wrap:anywhere;max-height:4.5em;overflow:hidden;color:#6b7885;background:none;padding:0}
 .paper .olw-raw.ProseMirror-selectednode{outline:2px solid #2f80ed;outline-offset:2px;background:#eaf2fd}
 .fidelity-note{display:flex;align-items:center;gap:8px}
-@media (prefers-color-scheme:dark){
- .paper .olw-raw{background:#26303a;border-color:#4a5866;border-left-color:#6c7c8c;color:#b6c2ce}
- .paper .olw-raw-source{color:#93a1ae}
- .paper .olw-raw.ProseMirror-selectednode{background:#203347}
-}
+:where(:root[data-theme=dark]) .paper .olw-raw{background:#26303a;border-color:#4a5866;border-left-color:#6c7c8c;color:#b6c2ce}
+:where(:root[data-theme=dark]) .paper .olw-raw-source{color:#93a1ae}
+:where(:root[data-theme=dark]) .paper .olw-raw.ProseMirror-selectednode{background:#203347}
 
 .paper .olw-raw .existing-picture{display:flex;flex-direction:column;align-items:flex-start;gap:5px;max-width:100%;margin-block:4px}
 .paper .existing-picture img{cursor:pointer;max-width:100%;height:auto}
@@ -21,12 +19,10 @@
 .paper .olw-raw[data-olw-media] .olw-raw-source{max-height:1.5em;white-space:nowrap;text-overflow:ellipsis;opacity:.75}
 .paper .existing-picture .existing-actions{display:flex;flex-wrap:wrap;gap:6px}
 .paper .existing-picture .existing-caption{font-size:12px;color:#51606e;font-style:italic;max-width:60ch;overflow-wrap:anywhere}
-@media (prefers-color-scheme:dark){
- .paper .olw-raw[data-olw-media]{background:#1f2f30;border-left-color:#4fb3a6}
- .paper .existing-picture .existing-edit{background:#173b37;border-color:#3d7f77;color:#c5ece6}
- .paper .existing-picture .existing-edit:hover{background:#1f4b46}
- .paper .existing-picture .existing-caption{color:#b6c2ce}
-}
+:where(:root[data-theme=dark]) .paper .olw-raw[data-olw-media]{background:#1f2f30;border-left-color:#4fb3a6}
+:where(:root[data-theme=dark]) .paper .existing-picture .existing-edit{background:#173b37;border-color:#3d7f77;color:#c5ece6}
+:where(:root[data-theme=dark]) .paper .existing-picture .existing-edit:hover{background:#1f4b46}
+:where(:root[data-theme=dark]) .paper .existing-picture .existing-caption{color:#b6c2ce}
 
 .paper .olw-block-preview{width:100%;height:clamp(140px,26vh,300px);border:none;background:white;pointer-events:none}
 .paper .olw-raw:has(.olw-block-preview){cursor:pointer}

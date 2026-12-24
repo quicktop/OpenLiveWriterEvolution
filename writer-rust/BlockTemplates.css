@@ -22,9 +22,9 @@
   min-height: 3em;
   resize: vertical;
   padding: 6px;
-  border: 1px solid #ccd9d7;
+  border: 1px solid var(--dialog-border);
   border-radius: 5px;
-  color: #1e4140;
+  color: var(--dialog-text);
   font: inherit;
 }
 
@@ -32,7 +32,7 @@
   max-height: 12rem;
   overflow: auto;
   padding: 8px;
-  border: 1px solid #ccd9d7;
+  border: 1px solid var(--dialog-border);
   border-radius: 6px;
 }
 

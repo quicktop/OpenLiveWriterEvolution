@@ -1,7 +1,7 @@
 /* Ribbon (alpha12 #01). Everything is scoped under .olw-ribbon; theme follows :root[data-theme] from useTheme(). */
-.olw-ribbon{--rb-bg:#f7f9f9;--rb-panel:#ffffff;--rb-line:#dde6e5;--rb-text:#263c42;--rb-muted:#62777a;--rb-hover:#e1eeeb;--rb-on:#cfe6e0;--rb-accent:#136f63;--rb-accent-text:#ffffff;--rb-focus:#259782;--rb-shadow:0 6px 18px #11332b26;
+.olw-ribbon{--rb-bg:#f7f9f9;--rb-panel:#ffffff;--rb-line:#dde6e5;--rb-text:#263c42;--rb-muted:#566b6e;--rb-hover:#e1eeeb;--rb-on:#cfe6e0;--rb-accent:#136f63;--rb-accent-text:#ffffff;--rb-focus:#259782;--rb-shadow:0 6px 18px #11332b26;
  position:relative;background:var(--rb-bg);color:var(--rb-text);border-bottom:1px solid var(--rb-line);font:13px 'Segoe UI','Microsoft JhengHei UI',sans-serif;user-select:none;flex-shrink:0;z-index:5}
-:root[data-theme=dark] .olw-ribbon{--rb-bg:#1c2426;--rb-panel:#222c2f;--rb-line:#34444a;--rb-text:#dbe6e6;--rb-muted:#93a7aa;--rb-hover:#2d3d40;--rb-on:#21524a;--rb-accent:#35ab99;--rb-accent-text:#0b1a17;--rb-focus:#58c4b0;--rb-shadow:0 6px 18px #0009}
+:root[data-theme=dark] .olw-ribbon{--rb-bg:#1c2426;--rb-panel:#222c2f;--rb-line:#34444a;--rb-text:#dbe6e6;--rb-muted:#93a7aa;--rb-hover:#2d3d40;--rb-on:#21524a;--rb-accent:#6bd3c1;--rb-accent-text:#0b1a17;--rb-focus:#58c4b0;--rb-shadow:0 6px 18px #0009}
 .olw-ribbon button{font:inherit;color:inherit;border:none;background:none;border-radius:5px;cursor:pointer;display:flex;align-items:center;gap:6px;margin:0}
 .olw-ribbon button:hover:not(:disabled){background:var(--rb-hover)}
 .olw-ribbon button:disabled{opacity:.45;cursor:default}

@@ -4,6 +4,7 @@
   --dialog-field: #f8faf9;
   --dialog-text: #203c3b;
   --dialog-muted: #526968;
+  --dialog-placeholder: #617775;
   --dialog-border: #b6cbc7;
   --dialog-control-border: #758d89;
   --dialog-hover: #e1eeeb;
@@ -14,6 +15,7 @@
   --dialog-warning: #795000;
   --dialog-warning-bg: #fff4d9;
   --dialog-danger: #a3261b;
+  --dialog-danger-bg: #fdecea;
   --dialog-padding: clamp(12px, 3vmin, 24px);
 }
 
@@ -23,6 +25,7 @@
   --dialog-field: #16252b;
   --dialog-text: #e1ecf2;
   --dialog-muted: #b4cbcd;
+  --dialog-placeholder: #97adb0;
   --dialog-border: #526c75;
   --dialog-control-border: #728e98;
   --dialog-hover: #29515b;
@@ -33,6 +36,7 @@
   --dialog-warning: #ffe0a0;
   --dialog-warning-bg: #49391e;
   --dialog-danger: #ffb1a8;
+  --dialog-danger-bg: #4a2321;
 }
 
 :root dialog,

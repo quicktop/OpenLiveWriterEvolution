@@ -437,3 +437,21 @@ fn scale_benchmark_ten_thousand_articles() {
         }
     }
 }
+
+#[test]
+fn scale_search_all_matches_every_page() {
+    let (_tmp, root) = fixture(450);
+    for q in ["", "關鍵字", "59", "ordinary text"] {
+        let mut paged = Vec::new();
+        loop {
+            let page = search(&root, q, paged.len() as u64, MAX_PAGE).unwrap();
+            let last = page.len() < MAX_PAGE as usize;
+            paged.extend(page);
+            if last {
+                break;
+            }
+        }
+        let json = |hits: &Vec<Hit>| serde_json::to_string(hits).unwrap();
+        assert_eq!(json(&search_all(&root, q).unwrap()), json(&paged), "{q}");
+    }
+}

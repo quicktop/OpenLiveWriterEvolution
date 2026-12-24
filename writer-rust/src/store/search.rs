@@ -208,17 +208,21 @@ pub(crate) fn excerpt(body: &str, terms: &[String]) -> String {
     const BEFORE: usize = 40;
     const LENGTH: usize = 160;
     let chars: Vec<char> = body.chars().collect();
-    let folded: Vec<char> = chars.iter().copied().map(fold).collect();
-    let hit = terms
+    let terms: Vec<Vec<char>> = terms
         .iter()
-        .filter_map(|t| {
-            let t: Vec<char> = t.chars().map(fold).collect();
-            if t.is_empty() {
-                return None;
-            }
-            folded.windows(t.len()).position(|w| w == t.as_slice())
+        .map(|t| t.chars().map(fold).collect())
+        .filter(|t: &Vec<char>| !t.is_empty())
+        .collect();
+    // Stops at the first hit; long articles are not folded to the end.
+    let hit = if terms.is_empty() {
+        None
+    } else {
+        (0..chars.len()).find(|&i| {
+            terms.iter().any(|t| {
+                chars.len() - i >= t.len() && t.iter().zip(&chars[i..]).all(|(&a, &b)| a == fold(b))
+            })
         })
-        .min();
+    };
     let start = hit.map_or(0, |h| h.saturating_sub(BEFORE));
     let end = (start + LENGTH).min(chars.len());
     let start = end.saturating_sub(LENGTH).min(start);

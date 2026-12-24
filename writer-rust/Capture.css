@@ -17,7 +17,7 @@ dialog:has(.cap){width:min(760px,95vw)}
 .cap .cap-check input{width:auto}
 .cap-note{margin:0;font-size:12px;color:#5b706e}
 .cap-status{margin:0;font-weight:600;color:#12675b}
-.cap-error{margin:0;color:#a32b23}
+.cap-error{margin:0;color:var(--dialog-danger)}
 .cap-stage{position:relative;display:block;width:fit-content;max-width:100%;margin:0 auto;cursor:crosshair;user-select:none;touch-action:none;background:#e6ebea;border-radius:6px;overflow:hidden}
 .cap-stage:focus-visible{outline:2px solid #15877a;outline-offset:2px}
 .cap-stage img{display:block;max-width:100%;max-height:52vh;pointer-events:none}

@@ -90,7 +90,7 @@ test('original links and display images both enter the upload queue',()=>{
  assert.equal(parts[3],path)
 })
 
-import {readFileSync} from 'node:fs'
+import {readFileSync,readdirSync} from 'node:fs'
 test('dialog dark colours follow the app theme, not only the OS',()=>{
  const css=readFileSync(new URL('../ThemePreview.css',import.meta.url),'utf8')
  assert.ok(!/prefers-color-scheme/.test(css))
@@ -112,4 +112,9 @@ test('CSS capacity is UTF-8 bytes, matches Rust and never splits a character',as
  }
  const exact=await run('中'.repeat((MAX_CSS-1)/3)+'a')
  assert.deepEqual([Buffer.byteLength(exact.css),exact.truncated],[MAX_CSS,false])
+})
+
+test('every stylesheet follows the app theme instead of the Windows theme',()=>{
+ for(const file of readdirSync(new URL('..',import.meta.url)).filter(name=>name.endsWith('.css')))
+  assert.ok(!/prefers-color-scheme/.test(readFileSync(new URL('../'+file,import.meta.url),'utf8')),file)
 })

@@ -114,8 +114,8 @@
 .tt-pair > button{flex:1 1 0}
 .tt-text{display:flex;flex-direction:column;gap:2px;flex:1 1 auto;min-width:0}
 .tt-text input{width:100%;min-width:0}
-.tt-bar input[aria-invalid=true]{border-color:#c0392b}
-.tt-bar .tt-error{color:#c0392b}
+.tt-bar input[aria-invalid=true]{border-color:var(--dialog-danger)}
+.tt-bar .tt-error{color:var(--dialog-danger)}
 :root[data-theme=dark] .tt-bar .tt-error{color:#ff9a8c}
 .tt-bar textarea{width:100%;min-width:0;min-height:5.5em;resize:vertical;padding:5px 7px;border-radius:5px;
  border:1px solid var(--tt-line);background:var(--tt-field);color:inherit;font:12px/1.4 ui-monospace,Consolas,monospace;white-space:pre-wrap}

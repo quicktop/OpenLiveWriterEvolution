@@ -14,7 +14,7 @@
 .article-batch .ab-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1 1 14ch;min-width:0}
 .article-batch .ab-state{flex:0 1 auto;max-width:100%;overflow-wrap:anywhere;color:var(--quiet,#506868)}
 .article-batch .ab-ok .ab-state{color:#16704f}
-.article-batch .ab-fail .ab-state,.article-batch .ab-warn{color:#a3342b}
+.article-batch .ab-fail .ab-state,.article-batch .ab-warn{color:var(--dialog-danger)}
 .article-batch .ab-skipped .ab-name{color:var(--quiet,#506868)}
 .article-batch .ab-summary,.article-batch .ab-progress,.article-batch .ab-warn{margin:0;font-size:13px}
 .article-batch .ab-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;position:sticky;bottom:calc(-1 * clamp(12px,3vmin,20px));margin-bottom:calc(-1 * clamp(12px,3vmin,20px));padding-block:8px clamp(12px,3vmin,20px);background:var(--panel,#fff)}

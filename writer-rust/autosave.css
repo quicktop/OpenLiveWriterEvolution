@@ -1,34 +1,34 @@
 .autosave{display:flex;align-items:center;gap:6px}
 .autosave svg{width:14px;height:14px}
-.autosave.warn-state{color:#9a5b00}
+.autosave.warn-state{color:var(--dialog-warning)}
 .autosave .spin{animation:autosave-spin 1s linear infinite}
 @keyframes autosave-spin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.autosave .spin{animation:none}}
 
 .autosave-conflict{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
 .autosave-conflict span{flex:1;min-width:200px}
-.autosave-conflict button{border:1px solid #e2cf9c;background:#fffaf0;padding:5px 10px}
-.autosave-conflict button:hover{background:#fdecc4;color:#6b4300}
+.autosave-conflict button{border:1px solid #e2cf9c;background:var(--dialog-warning-bg);padding:5px 10px}
+.autosave-conflict button:hover{background:var(--dialog-warning-bg);color:var(--dialog-warning)}
 
 .overlay .autosave-recovery,.overlay .autosave-history{width:min(720px,94vw);max-height:88vh;display:flex;flex-direction:column;gap:6px;overflow:hidden}
 .overlay .autosave-recovery div,.overlay .autosave-history div{padding:0;background:none;border-radius:0}
 .autosave-recovery h3,.autosave-history h3{display:flex;align-items:center;gap:8px;margin:0 0 6px}
-.autosave-recovery p{font-size:13px;color:#4f6669;line-height:1.55;margin:0 0 8px}
+.autosave-recovery p{font-size:13px;color:var(--dialog-muted);line-height:1.55;margin:0 0 8px}
 .autosave-recovery ul{list-style:none;margin:0;padding:0;overflow:auto}
-.autosave-recovery li{display:flex;align-items:center;gap:4px;border-top:1px solid #e6eceb;padding:8px 0}
+.autosave-recovery li{display:flex;align-items:center;gap:4px;border-top:1px solid var(--dialog-border);padding:8px 0}
 .autosave-recovery li>div{flex:1;min-width:0;display:grid}
 .autosave-recovery strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.autosave-recovery time,.autosave-history time{font-size:12px;color:#708489}
+.autosave-recovery time,.autosave-history time{font-size:12px;color:var(--dialog-muted)}
 .overlay .autosave-recovery li button,.overlay .autosave-history .row button{display:inline-flex;margin:0}
 
 .autosave-history h3 .close{margin:0 0 0 auto;padding:6px}
 .overlay .autosave-history .autosave-versions{display:grid;grid-template-columns:200px 1fr;gap:12px;min-height:0;flex:1}
 .autosave-versions ol{list-style:none;margin:0;padding:0;overflow:auto;max-height:66vh}
 .overlay .autosave-versions ol button{display:grid;justify-items:start;gap:2px;width:100%;margin:0 0 2px;text-align:left}
-.autosave-versions small{color:#62777a;max-width:170px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.autosave-versions small{color:var(--dialog-muted);max-width:170px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .overlay .autosave-versions section{display:flex;flex-direction:column;gap:8px;min-width:0}
 .autosave-versions iframe{flex:1;min-height:45vh;border:1px solid #e1e8e7;border-radius:8px;background:white}
-.overlay .autosave-history .row{display:flex;align-items:center;justify-content:space-between;font-size:12px;color:#62777a}
+.overlay .autosave-history .row{display:flex;align-items:center;justify-content:space-between;font-size:12px;color:var(--dialog-muted)}
 
 :root .overlay :is(.autosave-recovery,.autosave-history){overflow:auto}
 .autosave-recovery li{flex-wrap:wrap}

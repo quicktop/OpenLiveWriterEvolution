@@ -742,33 +742,35 @@ pub fn save(root: &Path, mut draft: Draft) -> io::Result<Draft> {
 /// An empty query lists every draft, newest first. `limit` is clamped to
 /// `1..=MAX_PAGE`.
 pub fn search(root: &Path, query: &str, offset: u64, limit: u64) -> io::Result<Vec<Hit>> {
+    hits(root, query, offset, limit.clamp(1, MAX_PAGE))
+}
+
+/// Every match of [`search`] in one pass; paging through them would run the
+/// whole search again for each page.
+pub(crate) fn search_all(root: &Path, query: &str) -> io::Result<Vec<Hit>> {
+    hits(root, query, 0, u64::MAX)
+}
+
+fn hits(root: &Path, query: &str, offset: u64, limit: u64) -> io::Result<Vec<Hit>> {
     let terms = search::terms(query);
-    let (sql_text, values) = search::statement(&terms, offset, limit.clamp(1, MAX_PAGE));
+    let (sql_text, values) = search::statement(&terms, offset, limit);
     let (db, _) = open(root)?;
     let mut q = db.prepare(&sql_text).map_err(sql)?;
+    // Only the excerpt of each body is kept, so one body is in memory at a time.
     let hits = q
         .query_map(params_from_iter(values), |r| {
-            Ok((
-                r.get::<_, String>(0)?,
-                r.get::<_, String>(1)?,
-                r.get::<_, i64>(2)? as u64,
-                r.get::<_, i64>(3)? as u64,
-                r.get::<_, String>(4)?,
-            ))
+            Ok(Hit {
+                id: r.get(0)?,
+                title: r.get(1)?,
+                updated: r.get::<_, i64>(2)? as u64,
+                revision: r.get::<_, i64>(3)? as u64,
+                excerpt: search::excerpt(r.get_ref(4)?.as_str()?, &terms),
+            })
         })
         .map_err(sql)?
         .collect::<rusqlite::Result<Vec<_>>>()
         .map_err(sql)?;
-    Ok(hits
-        .into_iter()
-        .map(|(id, title, updated, revision, body)| Hit {
-            excerpt: search::excerpt(&body, &terms),
-            id,
-            title,
-            updated,
-            revision,
-        })
-        .collect())
+    Ok(hits)
 }
 
 /// Paged summaries (same filter and order as [`search`]) plus the total

@@ -133,5 +133,5 @@ test('stylesheet provides subtle hover outlines and implicit paragraph spacing',
  const css=readFileSync(new URL('../layout-blocks.css',import.meta.url),'utf8')
  assert.match(css,/\[data-olw-layout\]:hover\{outline-color:rgba\(/)
  assert.match(css,/p\[data-olw-implicit\]\{margin:0\}/)
- assert.match(css,/prefers-color-scheme:dark/)
+ assert.match(css,/\[data-theme=dark\]\) \.ProseMirror \[data-olw-layout\]:hover/)
 })

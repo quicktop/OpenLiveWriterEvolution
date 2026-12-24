@@ -8,10 +8,8 @@
 /* Bare text inside a div: no paragraph spacing, so it looks like the published page. */
 .ProseMirror p[data-olw-implicit]{margin:0}
 .ProseMirror [data-olw-layout]:empty,.ProseMirror p[data-olw-implicit]:only-child:empty{min-height:1em}
-@media (prefers-color-scheme:dark){
- .ProseMirror [data-olw-layout]:hover{outline-color:rgba(122,176,255,.36)}
- .ProseMirror [data-olw-layout]:has([data-olw-layout]:hover){outline-color:rgba(122,176,255,.16)}
- .ProseMirror [data-olw-layout]:focus-within{outline-color:rgba(122,176,255,.5)}
- .ProseMirror [data-olw-layout].ProseMirror-selectednode{outline-color:#7ab0ff}
-}
+:where(:root[data-theme=dark]) .ProseMirror [data-olw-layout]:hover{outline-color:rgba(122,176,255,.36)}
+:where(:root[data-theme=dark]) .ProseMirror [data-olw-layout]:has([data-olw-layout]:hover){outline-color:rgba(122,176,255,.16)}
+:where(:root[data-theme=dark]) .ProseMirror [data-olw-layout]:focus-within{outline-color:rgba(122,176,255,.5)}
+:where(:root[data-theme=dark]) .ProseMirror [data-olw-layout].ProseMirror-selectednode{outline-color:#7ab0ff}
 @media (prefers-reduced-motion:reduce){.ProseMirror [data-olw-layout]{transition:none}}

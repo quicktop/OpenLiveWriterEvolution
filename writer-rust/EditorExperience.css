@@ -2,21 +2,21 @@
    :root by applyVisual(). Defaults match style.css (17px / 1.85), so nothing changes until the
    user picks something. */
 .olw-exp-bar{position:relative;display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-height:30px;padding:2px 4%;
- border-top:1px solid #e6eceb;font-size:12px;color:#5d7378;background:inherit}
+ border-top:1px solid var(--dialog-border);font-size:12px;color:var(--dialog-muted);background:inherit}
 .olw-exp-bar button{padding:3px 7px;border-radius:5px;font-size:12px;min-width:26px;font-weight:500}
-.olw-exp-bar button[aria-pressed=true],.olw-exp-bar button[aria-expanded=true]{background:#dbece8;color:#126f64}
-.olw-exp-cursor{color:#136f63;font-variant-numeric:tabular-nums;white-space:nowrap}
+.olw-exp-bar button[aria-pressed=true],.olw-exp-bar button[aria-expanded=true]{background:var(--dialog-hover);color:var(--dialog-success)}
+.olw-exp-cursor{color:var(--dialog-success);font-variant-numeric:tabular-nums;white-space:nowrap}
 .olw-exp-counts{font-variant-numeric:tabular-nums;white-space:nowrap}
 .olw-exp-gap{flex:1}
-.olw-exp-tools{display:flex;gap:1px;align-items:center;border-right:1px solid #dce5e4;padding-right:6px}
+.olw-exp-tools{display:flex;gap:1px;align-items:center;border-right:1px solid var(--dialog-border);padding-right:6px}
 .olw-exp-tools button{font-family:Consolas,'Cascadia Mono',monospace}
 .olw-exp-panel{position:absolute;right:4%;bottom:calc(100% + 4px);z-index:15;display:grid;grid-template-columns:repeat(2,minmax(150px,1fr));gap:8px 12px;
- padding:12px;background:white;border:1px solid #d5e0de;border-radius:10px;box-shadow:0 8px 28px #11332b26;width:min(420px,92vw)}
+ padding:12px;background:var(--dialog-surface);border:1px solid var(--dialog-border);border-radius:10px;box-shadow:0 8px 28px #11332b26;width:min(420px,92vw)}
 .olw-exp-panel label{display:grid;gap:3px;margin:0;padding:0;border:none;background:none;color:inherit;font-size:12px}
-.olw-exp-panel select{font:inherit;padding:4px 6px;border:1px solid #ccd9d7;border-radius:6px;background:white;color:inherit}
+.olw-exp-panel select{font:inherit;padding:4px 6px;border:1px solid var(--dialog-border);border-radius:6px;background:var(--dialog-surface);color:inherit}
 .olw-exp-panel .olw-exp-check{grid-column:1/-1;display:flex;align-items:center;gap:6px}
 .olw-exp-panel .olw-exp-check input{width:auto}
-.olw-exp-panel>button{grid-column:1/-1;justify-self:start;background:#eef3f2}
+.olw-exp-panel>button{grid-column:1/-1;justify-self:start;background:var(--dialog-hover)}
 
 /* Visual surface. The extra [data-olw-exp] keeps these above the dark-theme rule in style.css. */
 :root[data-olw-exp] .paper{font-size:var(--olw-font-size,17px);line-height:var(--olw-line,1.85)}
@@ -27,14 +27,14 @@
 :root[data-olw-exp][data-olw-bg=night] .paper blockquote{color:#a9c7c1}
 
 /* Invisible characters in the visual editor (CSS-only line ends so IME composition is untouched). */
-:root[data-olw-invisibles] .tiptap :is(p,h1,h2,h3,h4,h5,h6,pre)::after{content:'¶';color:#8aa0a6;opacity:.6;pointer-events:none;user-select:none;margin-left:1px}
+:root[data-olw-invisibles] .tiptap :is(p,h1,h2,h3,h4,h5,h6,pre)::after{content:'¶';color:var(--dialog-muted);opacity:.6;pointer-events:none;user-select:none;margin-left:1px}
 :root[data-olw-invisibles] .tiptap .olw-inv-nbsp{background:#f2b70040;border-radius:2px}
 :root[data-olw-invisibles] .tiptap .olw-inv-ideo{box-shadow:inset 0 0 0 1px #2a8c7c99;border-radius:2px}
 :root[data-olw-invisibles] .tiptap :is(.olw-inv-zw,.olw-inv-shy){background:#d9302533;padding:0 1px}
 :root[data-olw-invisibles] .tiptap .olw-inv-tab{background:#2f80ed1f}
 .tiptap .olw-inv-break{display:none}
 :root[data-olw-invisibles] .tiptap .olw-inv-break{display:inline}
-:root[data-olw-invisibles] .tiptap .olw-inv-break::before{content:'↵';color:#8aa0a6;opacity:.6;user-select:none}
+:root[data-olw-invisibles] .tiptap .olw-inv-break::before{content:'↵';color:var(--dialog-muted);opacity:.6;user-select:none}
 
 :root[data-theme=dark] .olw-exp-bar{border-color:#354b55;color:#a9bfc7}
 :root[data-theme=dark] .olw-exp-cursor{color:#7fd3c5}
@@ -42,10 +42,8 @@
 :root[data-theme=dark] .olw-exp-panel select{background:#19252c;border-color:#354b55}
 :root[data-theme=dark] .olw-exp-panel>button{background:#2a3d47}
 :root[data-theme=dark] .olw-exp-bar button[aria-pressed=true],:root[data-theme=dark] .olw-exp-bar button[aria-expanded=true]{background:#2a4a47;color:#bdf0e6}
-@media (prefers-color-scheme:dark){
- :root:not([data-theme=light]) .olw-exp-panel{background:#203039;border-color:#354b55;color:#e1ecf2}
- :root:not([data-theme=light]) .olw-exp-panel select{background:#19252c;border-color:#354b55;color:inherit}
-}
+:root[data-theme=dark] .olw-exp-panel{background:#203039;border-color:#354b55;color:#e1ecf2}
+:root[data-theme=dark] .olw-exp-panel select{background:#19252c;border-color:#354b55;color:inherit}
 @media (max-width:760px){
  .olw-exp-bar{padding:2px 10px}
  .olw-exp-counts{display:none}

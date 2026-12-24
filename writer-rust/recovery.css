@@ -1,9 +1,9 @@
 /* Recovery wizard: backup completeness of the selected source. 復原精靈的備份完整性提示。 */
-.olw-recovery .olw-recovery-hint{color:#557371}
+.olw-recovery .olw-recovery-hint{color:var(--dialog-muted)}
 .olw-recovery .olw-backup-items li:focus-visible{outline:2px solid #178579;outline-offset:-2px}
-.olw-recovery-integrity{display:grid;gap:6px;min-width:0;border-left:3px solid #c98a1a;background:#fff7e6;color:#5c3d00;padding:8px 10px;border-radius:4px;font-size:12px;overflow-wrap:anywhere}
-.olw-recovery-integrity.complete{border-color:#3f8f80;background:#eef7f4;color:#173f39}
-.olw-recovery-integrity.partial{border-color:#a3261b;background:#fdeeec;color:#5c140d}
+.olw-recovery-integrity{display:grid;gap:6px;min-width:0;border-left:3px solid #c98a1a;background:var(--dialog-warning-bg);color:var(--dialog-warning);padding:8px 10px;border-radius:4px;font-size:12px;overflow-wrap:anywhere}
+.olw-recovery-integrity.complete{border-color:#3f8f80;background:var(--dialog-hover);color:var(--dialog-success)}
+.olw-recovery-integrity.partial{border-color:#a3261b;background:var(--dialog-danger-bg);color:var(--dialog-danger)}
 .olw-recovery-integrity p,.olw-recovery-integrity ul,.olw-recovery-integrity ol{margin:0}
 .olw-recovery-integrity ul,.olw-recovery-integrity ol{padding-left:18px}
 .olw-recovery-source{font-weight:600}
@@ -15,13 +15,11 @@
  .olw-recovery .row{flex-wrap:wrap}
  .olw-recovery .olw-backup-check{align-items:flex-start}
 }
-@media (prefers-color-scheme:dark){
- .olw-recovery .olw-recovery-hint{color:#9fb8b5}
- .olw-recovery .olw-backup-items li:focus-visible{outline-color:#5fb3a2}
- .olw-recovery-integrity{background:#3a2e14;border-color:#e0a83a;color:#f3dfb5}
- .olw-recovery-integrity.complete{background:#1f3937;border-color:#5fb3a2;color:#e4f4f0}
- .olw-recovery-integrity.partial{background:#3a1d1a;border-color:#ff8f84;color:#ffd9d4}
-}
+:where(:root[data-theme=dark]) .olw-recovery .olw-recovery-hint{color:#9fb8b5}
+:where(:root[data-theme=dark]) .olw-recovery .olw-backup-items li:focus-visible{outline-color:#5fb3a2}
+:where(:root[data-theme=dark]) .olw-recovery-integrity{background:#3a2e14;border-color:#e0a83a;color:#f3dfb5}
+:where(:root[data-theme=dark]) .olw-recovery-integrity.complete{background:#1f3937;border-color:#5fb3a2;color:#e4f4f0}
+:where(:root[data-theme=dark]) .olw-recovery-integrity.partial{background:#3a1d1a;border-color:#ff8f84;color:#ffd9d4}
 @media (forced-colors:active){
  .olw-recovery-integrity{border-left-color:CanvasText}
 }

@@ -1,9 +1,9 @@
 .related-dialog {width:min(720px,94vw)}
 .related-dialog .related-actions {display:flex;align-items:end;gap:8px;flex-wrap:wrap;margin-bottom:12px}
-.related-dialog button[aria-pressed="true"] {background:#e1eeeb;color:#126f64}
+.related-dialog button[aria-pressed="true"] {background:var(--dialog-hover);color:var(--dialog-success)}
 .related-dialog .related-list {padding:0;margin:12px 0;list-style:none;max-height:40vh;overflow:auto}
-.related-dialog .related-list li {display:flex;align-items:center;gap:4px;padding:8px 0;border-bottom:1px solid #e6ebe9}
+.related-dialog .related-list li {display:flex;align-items:center;gap:4px;padding:8px 0;border-bottom:1px solid var(--dialog-border)}
 .related-dialog .related-list li > div {flex:1;min-width:0;overflow-wrap:anywhere}
-.related-dialog .related-list li small {display:block;margin-top:4px;color:#52696c}
+.related-dialog .related-list li small {display:block;margin-top:4px;color:var(--dialog-muted)}
 .related-dialog .related-form {display:grid;gap:8px;margin-top:10px}
-.related-dialog textarea {resize:vertical;width:100%;font:inherit;color:inherit;border:1px solid #ccd9d7;border-radius:5px;padding:6px}
+.related-dialog textarea {resize:vertical;width:100%;font:inherit;color:inherit;border:1px solid var(--dialog-border);border-radius:5px;padding:6px}
