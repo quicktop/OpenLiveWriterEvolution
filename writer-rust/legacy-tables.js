@@ -28,9 +28,9 @@ import DOMPurify from 'dompurify'
 // Use stripLegacyMarkers(html) on HTML of tables that were NOT restored (e.g. a legacy table copied
 // and pasted as a new table) so the ids never reach the published post.
 //
-// An inner table that is copied or moved out of its outer table is restored from its own source too
-// (restoreInnerTables, and restore() with a lookup), minus what cleaning a paste would remove. Ids in
-// pasted HTML count only when it is what this editor copied; see markerGuard().
+// A table that is copied or moved elsewhere, also to another post, is restored from its own source too
+// (restoreCopiedTable, restoreInnerTables, and restore() with a lookup), minus what cleaning a paste
+// would remove. Ids in pasted HTML count only when it is what an editor of this app copied; see markerGuard().
 //
 // Sections: Tiptap has one flat list of rows, so "below the last header row" and "above the first
 // body row" are the same place. The rules for a new row (see destination()):
@@ -193,29 +193,76 @@ function outline(html){
  }
  return JSON.stringify(walk(parseFragment(html).childNodes).filter(n=>typeof n!=='string'||!WS.test(n)))
 }
+// Models of the tables in open posts by id prefix; their session keeps them alive.
+const live=new Map()
+const gone=new FinalizationRegistry(prefix=>{if(!live.get(prefix)?.deref())live.delete(prefix)})
+const everyModel=model=>[model,...model.cells.flatMap(c=>c.tables.flatMap(everyModel))]
+// Tables pasted from another post. Kept while the app runs: undo and redo can bring a paste back at any time.
+const adopted=new Map()
+/** Model of a table that was pasted into this post from another one. */
+export const adoptedTable=prefix=>adopted.get(prefix)
+
+// The latest copies with existing tables, shared by all posts: {slice (JSON), tables: [{source,names,wrap}]}.
+const copies=[]
+const keep=copy=>{copies.unshift(copy);copies.length=Math.min(copies.length,4)}
+let channel
+// Posts in a window of their own have a memory of their own.
+function connect(){
+ if(channel!==undefined)return
+ channel=null
+ if(typeof BroadcastChannel!=='function')return
+ channel=new BroadcastChannel('olw-table-copies')
+ channel.onmessage=({data})=>{if(data?.slice&&Array.isArray(data.tables))keep(data)}
+ channel.unref?.()
+}
+function remember(slice){
+ const tables=[],known=new Set()
+ slice.content.descendants(node=>{
+  const prefix=node.type.spec.tableRole==='table'&&TABLE_ID.exec(node.attrs.olwLegacy||'')?.[1]
+  const model=prefix&&!known.has(prefix)&&(live.get(prefix)?.deref()||adopted.get(prefix))
+  if(!model)return
+  const names=everyModel(model).map(m=>m.prefix)
+  names.forEach(name=>known.add(name))
+  tables.push({source:model.source,names,wrap:model.wrap||null})
+ })
+ const copy={slice:slice.toJSON(),tables}
+ keep(copy)
+ try{channel?.postMessage(copy)}catch{}
+}
+// Rebuilt from its source under the same ids, so it does not depend on the post it came from.
+function adopt({tables},extensions){
+ for(const {source,names,wrap} of tables){
+  if(names.every(name=>adopted.has(name)))continue
+  try{
+   const {model}=build(source,extensions,names)
+   model.wrap=wrap
+   for(const m of everyModel(model))if(!adopted.has(m.prefix))adopted.set(m.prefix,m)
+  }catch{}
+ }
+}
 // The clipboard is open to every program, so ids in it prove nothing. They are kept only when the HTML
-// equals one of the latest copies from this editor after the same cleaning.
-function markerGuard(){
- const copies=[]
+// equals one of the latest copies from this app after the same cleaning.
+function markerGuard(extensions){
+ connect()
  let probing=false,cleaned='',trusted=true
  const copied=(slice,view)=>{
   probing=true
   try{
-   let html=view.serializeForClipboard(slice).dom.innerHTML
+   let html=view.serializeForClipboard(Slice.fromJSON(view.state.schema,slice)).dom.innerHTML
    view.someProp('transformPastedHTML',f=>{html=f(html,view)})
    return cleaned
-  }finally{probing=false}
+  }catch{return null}finally{probing=false}
  }
  return new Plugin({props:{
   transformCopied(slice){
-   if(!probing&&marked(slice.content)){copies.unshift(slice);copies.length=Math.min(copies.length,4)} // a drag also counts as a copy
+   if(!probing&&marked(slice.content))remember(slice) // a drag also counts as a copy
    return slice
   },
   transformPastedHTML(html,view){
    if(probing)cleaned=html
    else{
     trusted=true
-    if(MARKED.test(html)){const pasted=outline(html);trusted=copies.some(slice=>outline(copied(slice,view))===pasted)}
+    if(MARKED.test(html)){const pasted=outline(html);const copy=copies.find(({slice})=>{const own=copied(slice,view);return own!=null&&outline(own)===pasted});trusted=!!copy;if(copy)adopt(copy,extensions)}
    }
    return html
   },
@@ -332,7 +379,7 @@ export const legacyTableExtensions=[Extension.create({
   return [new Plugin({
    filterTransaction:tr=>!tr.docChanged||!crossesSections(tr.doc),
    appendTransaction:(trs,oldState,state)=>trs.some(tr=>tr.docChanged)?stampRows(oldState,state):null
-  }),markerGuard(),mergeHint(),protectedTables(this.editor.options.extensions)]
+  }),markerGuard(this.editor.options.extensions),mergeHint(),protectedTables(this.editor.options.extensions)]
  },
  addGlobalAttributes:()=>[{
   types:['table','tableRow','tableCell','tableHeader'],
@@ -633,8 +680,9 @@ function analyse(source,extensions,depth=0){
 }
 
 // Numbers the rows and cells of a model and its inner tables. family: prefix -> inner table model.
-function identify(model,schema,family){
- const prefix=model.prefix='L'+(++seq).toString(36)+Math.random().toString(36).slice(2,6)
+// names: ids to use again, in the order of everyModel().
+function identify(model,schema,family,names){
+ const prefix=model.prefix=names?.shift()||'L'+(++seq).toString(36)+Math.random().toString(36).slice(2,6)
  model.family=family
  model.advanced=!!schema?.nodes.table.spec.attrs?.dir
  model.formatting=!!schema?.nodes.tableCell.spec.attrs?.style
@@ -642,7 +690,7 @@ function identify(model,schema,family){
  model.rows.forEach((r,i)=>{r.id=`${prefix}-r${i}.${2*r.section.index}`})
  model.cells.forEach((c,i)=>{
   c.id=`${prefix}-c${i}`
-  for(const t of c.tables){identify(t,schema,family);family.set(t.prefix,t)}
+  for(const t of c.tables){identify(t,schema,family,names);family.set(t.prefix,t)}
  })
 }
 // The table as the editor gets it.
@@ -655,25 +703,30 @@ function present(model){
    c.parts.map((part,i)=>(c.tables.length?part.replace(/^[ \t\n\r\f]+|[ \t\n\r\f]+$/g,''):part)+(c.tables[i]?present(c.tables[i]):'')).join('')+`</${c.tag}>`
   ).join('')+'</tr>').join('')+'</tbody></table>'
 }
-function build(source,extensions){
+function build(source,extensions,names){
  const model=analyse(source,extensions),schema=extensions&&getSchema(extensions)
- identify(model,schema,new Map())
+ identify(model,schema,new Map(),names&&[...names])
  const html=present(model)
  if(model.nested){
   const doc=schema.nodeFromJSON(generateJSON(html,extensions))
   if(restoreTable(model,getHTMLFromFragment(doc.content,schema))!==source)refuse('roundtrip')
  }
- return {html,restore:(edited,find)=>restoreTable(model,edited,find),inner:model.family}
+ return {html,restore:(edited,find)=>restoreTable(model,edited,find),inner:model.family,model}
 }
 
 /**
- * prepareTable(source, {extensions}?) -> null | {html, restore(editedHtml, find?), inner}.
- * inner maps the id prefixes of the inner tables to their models; find(prefix) looks up those of other tables.
+ * prepareTable(source, {extensions, wrap}?) -> null | {html, restore(editedHtml, find?), inner, model}.
+ * wrap: the Gutenberg delimiters {prefix, suffix} around the source. inner maps the id prefixes of the inner tables to their models; find(prefix) looks up those of other tables.
  * Pass the editor's extensions to check each cell for an exact round trip (allows more markup);
  * without them a conservative whitelist of cell markup is accepted.
  */
 export function prepareTable(source,options={}){
- try{return build(source,options?.extensions)}catch{return null}
+ try{
+  const table=build(source,options?.extensions)
+  table.model.wrap=options?.wrap||null
+  for(const m of everyModel(table.model)){live.set(m.prefix,new WeakRef(m));gone.register(m,m.prefix)}
+  return table
+ }catch{return null}
 }
 
 /**
@@ -806,7 +859,7 @@ function dropAttributes(html,drop){
   html=splice(html,0,edits)
  }
 }
-const PARTS=new Set(['table','caption','colgroup','col','thead','tbody','tfoot','tr','th','td'])
+const PARTS=new Set(['figure','div','figcaption','table','caption','colgroup','col','thead','tbody','tfoot','tr','th','td'])
 let purifier,purifierWindow
 function purify(){
  const win=globalThis.window
@@ -815,18 +868,23 @@ function purify(){
  return win&&purifier.isSupported?purifier:null
 }
 // Pasted HTML is sanitized, but the source put back in its place is not. Cell content was compared with
-// the paste; this cleans the rest: the tags of the table's parts, and captions.
+// the paste; this cleans the rest: the tags of the table's parts and wrappers, and captions.
 function safeTable(html,cleaner){
  const edits=[]
  const walk=nodes=>{for(const n of nodes){
   if(!n.tagName)continue
-  if(n.tagName!=='caption'||!loc(n)){walk(kids(n));continue}
+  if(!/caption$/.test(n.tagName)||!loc(n)){walk(kids(n));continue}
   const [start,end]=innerRange(n),text=html.slice(start,end)
   const clean=cleaner.sanitize(text,{FORBID_TAGS:['style','iframe','object','svg','math','form']})
   if(outline(clean)!==outline(text)||/<!--/.test(text))edits.push({start,end,text:clean})
  }}
  walk(parseFragment(html,{sourceCodeLocationInfo:true}).childNodes)
  return dropAttributes(splice(html,0,edits),(n,name,value)=>PARTS.has(n.tagName)&&!cleaner.isValidAttribute(n.tagName,name,value))
+}
+// Without the wrapper of its source: a table in a cell or quote stands on its own.
+function restoreBare(model,edited,find){
+ const text=restoreTable(model,edited,find),{startOffset,endOffset}=loc(model.table)
+ return text.slice(startOffset,text.length-(model.source.length-endOffset))
 }
 // Editor HTML without hidden ids. Inner tables get their own source back wherever they are now (merged or
 // moved to another cell, duplicated, put in a quote): those in own as they are, others found by find() cleaned.
@@ -841,7 +899,7 @@ function restoreInner(html,own,find){
  if((own?.size||cleaner)&&html.includes(ATTR))walk(parseFragment(html,{sourceCodeLocationInfo:true}).childNodes)
  let out='',from=0
  for(const {start,end,inner,mine} of found){
-  const text=restoreTable(inner,html.slice(start,end),find)
+  const text=restoreBare(inner,html.slice(start,end),find)
   out+=stripLegacyMarkers(tidyList(html.slice(from,start)))+(mine?text:safeTable(text,cleaner))
   from=end
  }
@@ -849,6 +907,14 @@ function restoreInner(html,own,find){
 }
 /** Editor HTML outside existing tables: restores inner tables copied or moved there and removes hidden ids. */
 export const restoreInnerTables=(html,find)=>restoreInner(html,null,find)
+/** Editor HTML of a new top-level table: a copy gets its source back with its wrapper and, for Gutenberg, its delimiters. */
+export function restoreCopiedTable(html,find,gutenberg){
+ const prefix=TABLE_ID.exec(readEdited(html).node.attrs.find(a=>a.name===ATTR)?.value||'')?.[1]
+ const model=prefix&&find(prefix),cleaner=model&&purify()
+ if(!cleaner)return restoreInnerTables(html,find)
+ const text=safeTable(restoreTable(model,html,find),cleaner)
+ return gutenberg&&model.wrap?model.wrap.prefix+text+model.wrap.suffix:text
+}
 
 function restoreTable(model,edited,find){
  const src=model.source

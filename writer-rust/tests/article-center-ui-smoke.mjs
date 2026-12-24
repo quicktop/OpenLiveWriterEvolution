@@ -50,7 +50,7 @@ try{
   await shot(`all-columns-${lang}-${width}`)
  }
 
- // Text stays readable at rest and under the pointer. Disabled controls are exempt; light secondary text is only held at 3:1.
+ // Text stays readable at rest and under the pointer. Disabled controls are exempt.
  const faint=(scope,least)=>evaluate(`(()=>{
   const parse=c=>{const n=c.match(/[\\d.]+/g).map(Number);return c.startsWith('color(')?[n[0]*255,n[1]*255,n[2]*255,n[3]??1]:[n[0],n[1],n[2],n[3]??1]}
   const over=(a,b)=>[0,1,2].map(i=>a[i]*a[3]+b[i]*(1-a[3])).concat(1)
@@ -64,7 +64,7 @@ try{
    if(ratio<${least})bad.add((e.closest('button')?'button ':'')+e.className+' "'+walk.currentNode.data.trim().slice(0,14)+'" '+ratio.toFixed(2))
   }
   return [...bad]})()`)
- for(const [theme,least] of [['dark',4.5],['light',3]]){
+ for(const [theme,least] of [['dark',4.5],['light',4.5]]){
   const readable=async(name,scope='.article-center')=>{for(const line of await faint(scope,least))check(false,theme+' '+name+': '+line);checks++;await shot(theme+'-'+name)}
   await browser.open({width:860,height:560,theme})
   await click('.ac-filter-toggle');await click('.ac-columns summary');await readable('site-columns')

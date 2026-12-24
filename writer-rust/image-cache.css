@@ -3,7 +3,7 @@
 .ic-dialog.wide{max-width:min(920px,86vw);width:86vw}
 .ic-dialog fieldset{display:grid;gap:8px;border:1px solid #c8d8d6;border-radius:6px;padding:10px 12px}
 .ic-dialog legend{font-weight:600;padding:0 4px}
-.ic-dialog small,.ic-note{color:var(--quiet,#627979);font-size:12px;margin:0}
+.ic-dialog small,.ic-note{color:var(--quiet,#506868);font-size:12px;margin:0}
 .ic-warn{color:#8a4b00}
 .ic-tabs{display:flex;gap:6px;border-bottom:1px solid #c8d8d6}
 .ic-tabs button{border:0;border-bottom:2px solid transparent;background:none;padding:6px 10px;border-radius:0}

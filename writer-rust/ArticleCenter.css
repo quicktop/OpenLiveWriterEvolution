@@ -20,7 +20,7 @@
 .ac-actions{display:flex;flex-wrap:wrap;gap:6px}
 .ac-actions button.primary{background:#137466;color:white;border-color:#137466}
 dialog:has(>.article-center){width:min(1440px,96vw);height:min(912px,94vh);max-height:94vh;padding:0;overflow:hidden}
-.article-center,.ac-detail{--line:#dde7e5;--quiet:#607878;--soft:#f5f9f8;--paper:white;--selected:#e1f5ef;--ink:#106b61;display:flex;flex-direction:column;position:relative;height:100%;font-size:14px}
+.article-center,.ac-detail{--line:#dde7e5;--quiet:#506868;--soft:#f5f9f8;--paper:white;--selected:#e1f5ef;--ink:#106b61;display:flex;flex-direction:column;position:relative;height:100%;font-size:14px}
 /* Dark theme: readable plain buttons. Low specificity, placed first, so the coloured buttons below keep their own colors. */
 :where(:root[data-theme=dark]) :is(.article-center,.ac-detail) button:where(:not(.primary,.danger)){color:var(--dialog-text)}
 :where(:root[data-theme=dark]) :is(.article-center,.ac-detail) button:where(:not(.primary,.danger)):hover{background:var(--selected);color:var(--ink)}
@@ -36,13 +36,14 @@ dialog:has(>.article-center){width:min(1440px,96vw);height:min(912px,94vh);max-h
 .ac-main{min-height:0;display:flex;flex-direction:column;gap:12px;padding:18px 22px;overflow:auto}
 .ac-top,.ac-filters,.ac-pages,.ac-sync,.ac-images,.ac-dates{display:flex;align-items:center;gap:10px}
 .ac-top h3{font-size:18px;margin:0 auto 0 0;min-width:0}
-.ac-meta,.ac-empty,.ac-pages,.ac-images{font-size:13px;color:var(--quiet,#627979);margin:0}
+.ac-meta,.ac-empty,.ac-pages,.ac-images{font-size:13px;color:var(--quiet,#506868);margin:0}
 .ac-top .ac-meta{white-space:nowrap}
 .ac-sync{position:relative;gap:0}
 .ac-sync button{border:1px solid var(--ink);color:var(--ink);padding:8px 12px;border-radius:7px 0 0 7px}
 .ac-sync button+button{border-radius:0 7px 7px 0;border-left:none;padding-inline:6px}
 .ac-sync>div,.ac-menu{position:absolute;background:var(--paper);z-index:10;box-shadow:0 5px 22px #001e2030;border-radius:9px;border:1px solid var(--line);padding:6px}
 .ac-sync>div{top:100%;right:0;white-space:nowrap}
+.article-center label{color:var(--quiet)}
 .ac-sync label{display:flex;align-items:center;gap:6px;padding:8px}
 .ac-main select,.ac-main input[type=search]{margin:0;min-width:0;max-width:100%;height:37px;font:inherit;padding-block:5px}
 .ac-top{flex-wrap:wrap}

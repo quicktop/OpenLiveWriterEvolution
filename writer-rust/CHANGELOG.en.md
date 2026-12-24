@@ -2,6 +2,13 @@
 
 Newest first. Historical features and limitations describe each release at the time.
 
+## 0.4.0-alpha.71
+
+### Fixed
+
+- A whole existing table that is copied or cut keeps its legacy HTML attributes, such as borders, background, caption and column widths, when pasted into another post, the same post or a post in another window. A WordPress table block stays a table block in a block-based post.
+- Secondary text and field labels in the Article Center are darker and easier to read in the light theme.
+
 ## 0.4.0-alpha.70
 
 ### Fixed

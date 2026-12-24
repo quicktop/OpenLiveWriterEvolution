@@ -201,3 +201,84 @@ test('含內嵌圖片的複本在圖片改存附件後仍可辨認',t=>{
  assert.match(save(),/<img[^>]*attachments\/a{64}\.png/)
  reopens(t,save())
 })
+
+// ---- 最外層表格與跨文章 ----
+const outer=article.slice(article.indexOf('<table class="a"'),article.indexOf('\n<p>中'))
+const figure='<figure class="wp-block-table is-style-stripes" data-x=1><table class="has-fixed-layout" border=2 bgcolor=#eee><thead><tr><th nowrap>g1</th></tr></thead><tbody><tr valign=top><td height=30>g2</td></tr></tbody></table><figcaption class="wp-element-caption">說明</figcaption></figure>'
+const block='<!-- wp:table {"className":"is-style-stripes"} -->\n'+figure+'\n<!-- /wp:table -->'
+function moved(t,from,text,to,target,type='copy'){
+ const a=open(t,from)
+ selectTable(a.editor,text);const data=wrapped(fire(a.editor,type))
+ a.editor.destroy() // 切換分頁會關閉原編輯器
+ const b=open(t,to)
+ caret(b.editor,target);fire(b.editor,'paste',data)
+ return b
+}
+
+for(const type of ['copy','cut'])test('最外層與內層表格貼到其他文章：原文完整，復原與重開一致（'+type+'）',t=>{
+ for(const [text,part] of [['a2',outer],['i3',inner]]){
+  const {editor,save}=moved(t,article,text,'<p>他文</p>','他文',type),out=save()
+  assert.equal(times(out,part),1,out)
+  reopens(t,out)
+  undoAll(editor);assert.equal(save(),'<p>他文</p>')
+  redoAll(editor);assert.equal(save(),out)
+ }
+})
+
+test('同一篇文章內複製最外層表格也保留原文',t=>{
+ const {editor,save}=open(t,article)
+ selectTable(editor,'a2');const data=fire(editor,'copy');caret(editor,'末');fire(editor,'paste',data)
+ assert.equal(times(save(),outer),2,save())
+ reopens(t,save())
+})
+
+test('貼到其他文章後編輯與插列，只改動該處',t=>{
+ const {editor,save}=moved(t,article,'a2','<p>他文</p>','他文')
+ editor.view.dispatch(editor.state.tr.insertText('改',find(editor,'a2')))
+ assert.equal(times(save(),outer.replace('<td>a2','<td>改a2')),1,save())
+ caret(editor,'改a2');editor.commands.addRowAfter()
+ assert.match(save(),/<table class="a"><tr>[\s\S]*<\/tr><tr><td><\/td><td><\/td><\/tr><\/table>/)
+ reopens(t,save())
+})
+
+test('Gutenberg 表格：貼到區塊文章保留區塊，貼到傳統文章保留外框，貼進引言只帶表格',t=>{
+ const from='<!-- wp:paragraph -->\n<p>頭</p>\n<!-- /wp:paragraph -->\n\n'+block
+ const wp=moved(t,from,'g2','<!-- wp:paragraph -->\n<p>他文</p>\n<!-- /wp:paragraph -->','他文').save()
+ assert.equal(times(wp,block),1,wp);reopens(t,wp)
+ const classic=moved(t,from,'g2','<p>他文</p>','他文').save()
+ assert.equal(times(classic,figure),1,classic);assert.doesNotMatch(classic,/wp:table/);reopens(t,classic)
+ const quote=moved(t,from,'g2','<blockquote><p>c1</p></blockquote>','c1').save()
+ assert.ok(quote.includes(figure.slice(figure.indexOf('<table'),figure.indexOf('<figcaption'))),quote)
+ assert.doesNotMatch(quote,/figure|figcaption|data-olw/)
+})
+
+test('跨文章的原文仍受清理，外部改過的內容不還原',t=>{
+ const evil='<figure class="wp-block-table" onclick="a()"><table border=1 onclick=b()><tbody><tr onclick=c()><td nowrap>e1</td></tr></tbody></table><figcaption onmouseover=d()>說<img src=x onerror=e()><script>f()</script></figcaption></figure>'
+ const out=moved(t,evil,'e1','<p>他文</p>','他文').save()
+ assert.match(out,/<table border=1><tbody><tr><td nowrap>e1/)
+ assert.doesNotMatch(out,/on\w+=|script/)
+ const a=open(t,article),b=open(t,'<p>他文</p>')
+ selectTable(a.editor,'i3');const data=fire(a.editor,'copy')
+ data.set('text/html',data.get('text/html').replace('i3','外部'))
+ caret(b.editor,'他文');fire(b.editor,'paste',data)
+ assert.match(b.save(),/外部/);assert.doesNotMatch(b.save(),/cellpadding|data-olw/)
+})
+
+test('另開的視窗：從廣播的複本重建原文',async t=>{
+ const sent=new Promise(done=>{const c=new BroadcastChannel('olw-table-copies');c.unref();c.onmessage=e=>{c.close();done(e.data)}})
+ const a=open(t,article)
+ selectTable(a.editor,'a2');const data=fire(a.editor,'copy')
+ const copy=await sent
+ // 另一個視窗有自己的模組記憶體；載入第二份模組模擬
+ const other=await import('../legacy-tables.js?window=2')
+ const target=[...extensions.filter(e=>!legacyTableExtensions.includes(e)),...other.legacyTableExtensions]
+ const editor=new Editor({extensions:target,content:'<p>他文</p>',editorProps:{transformPastedHTML:s=>DOMPurify.sanitize(cleanOfficePaste(s),{FORBID_TAGS:['style','iframe','object','svg','math','form']})}})
+ t.after(()=>editor.destroy())
+ const c=new BroadcastChannel('olw-table-copies');c.postMessage(copy);await new Promise(r=>setTimeout(r,100));c.close()
+ caret(editor,'他文');fire(editor,'paste',data)
+ let html;editor.state.doc.forEach(n=>{if(n.type.name==='table')html=n.attrs.olwLegacy})
+ assert.ok(html,'識別碼保留')
+ const model=other.adoptedTable(html.split('.')[0])
+ assert.equal(model.source,outer)
+ assert.ok([...model.family.keys()].every(k=>other.adoptedTable(k)))
+})
