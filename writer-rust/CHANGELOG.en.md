@@ -2,6 +2,23 @@
 
 Newest first. Historical features and limitations describe each release at the time.
 
+## 0.4.0-alpha.74
+
+### Improved
+
+- In WordPress block posts, plain lists, quotes and pictures made in the WordPress editor can be edited directly in the visual editor and keep the WordPress format when saved. Blocks with settings the editor does not know stay protected and unchanged.
+
+### Fixed
+
+- Lists, quotes, code, separators, pictures and tables added or converted in a WordPress block post were saved without block markers. They are now saved as the matching WordPress block. Content without a matching block, such as a new table with column widths or cell colours, is saved as a Custom HTML block.
+- Block templates inserted into a WordPress block post now have block markers.
+- A code block changed to a heading or paragraph no longer keeps the code style.
+- A paragraph that starts with a formatted space, such as a bold one, can be edited in the visual editor after reopening.
+
+### Known issues
+
+- After setting column widths or cell colours in an existing WordPress table block, or inserting another table in one of its cells, the site shows it correctly but the WordPress editor may report unexpected content in that block.
+
 ## 0.4.0-alpha.73
 
 ### Added

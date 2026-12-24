@@ -657,7 +657,7 @@ export function Ribbon({t=(z)=>z,actions={},mode,editor=null,canPublish=false,bu
    <div className="olw-rb-quick">
     {dirty?<span className="olw-rb-status">{t('未儲存','Unsaved')}</span>:null}
     {busy?<span className="olw-rb-status" role="status">{t('處理中…','Working…')}</span>:null}
-    <span className="olw-version" title={t('程式版本','App version')}>{appVersion.replace('-alpha.',' α')}</span>
+    <span className="olw-version" title={t('程式版本','App version')}>{appVersion.replace('-alpha.',' α').replace('-beta.',' β')}</span>
     {quick.map(([k,Icon,z,e])=><button key={k} type="button" name={'ribbon-quick-'+k} title={t(z,e)} aria-label={t(z,e)}
      disabled={typeof actions[k]!=='function'} onClick={()=>actions[k]?.()}><Icon aria-hidden="true"/></button>)}
     <span className="olw-rb-anchor" data-rb-keep="" onKeyDown={e=>{if(e.key==='Escape'&&layoutOpen){e.preventDefault();e.stopPropagation();setLayoutOpen(false);e.currentTarget.querySelector('button')?.focus()}}}>

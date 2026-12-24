@@ -16,8 +16,8 @@ export function releases(text){
  return versions
 }
 export function matchesRelease(release,search){
- const q=search.normalize('NFKC').trim().toLowerCase().replace(/^α\s*/,'alpha.')
- if(/^(?:\d+\.\d+\.\d+-)?(?:alpha\.?)?\d+$/.test(q))
-  return release.name===q||release.name.endsWith('alpha.'+q.match(/\d+$/)[0])
+ const q=search.normalize('NFKC').trim().toLowerCase().replace(/^α\s*/,'alpha.').replace(/^β\s*/,'beta.')
+ if(/^(?:\d+\.\d+\.\d+-)?(?:(?:alpha|beta)\.?)?\d+$/.test(q))
+  return release.name===q||new RegExp('-'+(/alpha|beta/.exec(q)?.[0]||'(?:alpha|beta)')+'\\.'+q.match(/\d+$/)[0]+'$').test(release.name)
  return [release.name,...release.groups.flatMap(g=>[g.name,...g.items])].some(s=>s.normalize('NFKC').toLowerCase().includes(q))
 }

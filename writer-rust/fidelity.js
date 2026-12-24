@@ -2,6 +2,7 @@ import {Node as TiptapNode,Extension,getSchema,generateJSON,getHTMLFromFragment}
 import {tidyLayoutHtml} from './layout-blocks.js'
 import {adoptedTable,restoreCopiedTable,restoreInnerTables} from './legacy-tables.js'
 import {patchText,TAG} from './source-text.js'
+import {toBlock,fromBlock} from './gutenberg-blocks.js'
 import {parseFragment} from 'parse5'
 
 // HTML fidelity for the visual editor.
@@ -186,6 +187,8 @@ function tidy(nodes,inPre){
    if(text)result.push({text})
   }else if(n.tag){
    let children=tidy(n.children,inPre||n.tag==='pre')
+   // <p><b> </b>x: the browser never shows a space at the start of a line, and the editor drops it
+   if(BLOCK_TAGS.has(n.tag))while(FORMATTING.has(children[0]?.tag)&&!children[0].attrs.length&&!children[0].children.length)children.shift()
    if(n.tag==='li'){
     const real=children.filter(c=>!(c.text!=null&&!c.text.trim()))
     if(real.length===1&&real[0].tag==='p'&&!real[0].attrs.length)children=real[0].children
@@ -337,6 +340,18 @@ function keepsDropped(source,seg,node){
  return tags.every(harmless)&&!(tags.length&&seg.kind==='bare'&&!node.content.size)
 }
 
+// Lists, quotes and pictures of the WordPress editor open as plain HTML when writing them again
+// gives the same block; any other one stays protected.
+function openBlock(source,schema,extensions){
+ const markup=fromBlock(source)
+ if(markup===null||unclosedFormatting(source)||droppedTags(source).length)return null
+ try{
+  const nodes=schema.nodeFromJSON(generateJSON(markup,extensions)).content
+  const back=nodes.childCount===1?toBlock(serializeNode(nodes.child(0),schema)):null
+  return back!==null&&sameMarkup(source,back)?nodes:null
+ }catch{return null}
+}
+
 // ---- public API --------------------------------------------------------------------------
 // prepare(html, extensions) -> session. Use session.content as the editor content and
 // serialize(session, editor.state.doc) instead of editor.getHTML().
@@ -359,8 +374,10 @@ export function prepare(html,extensions,adapters={}){
   if(seg.kind==='gap'){lead+=source;gaps.push(source);continue}
   if(seg.kind==='raw'){protect(source,seg.reason||(source.trim().startsWith('<!--')?null:'raw'),seg.run);continue}
   const outer=seg.outer?html.slice(seg.outer[0],seg.outer[1]):source
-  let nodes,table
+  let nodes,table,block=false
+  const plain=seg.wrap?openBlock(outer,schema,extensions):null
   try{
+   if(plain){nodes=plain;block=true}else{
    if(schema.nodes.table&&/<table\b/i.test(source))table=adapters.prepareTable?.(source,{extensions,wrap:seg.wrap})
    if(adapters.prepareTable&&/<table\b/i.test(source)&&!table)throw Error("unsupported table")
    const markup=table?table.html:seg.kind==='bare'?'<p>'+source+'</p>':source
@@ -368,13 +385,14 @@ export function prepare(html,extensions,adapters={}){
    const back=nodes.childCount===1?serializeNode(nodes.child(0),schema):null
    const ok=back!=null&&nodes.child(0).type.name!=='olwRaw'&&(table?nodes.child(0).type.name==='table':sameMarkup(markup,back)&&!unclosedFormatting(source)&&keepsDropped(source,seg,nodes.child(0)))
    if(!ok||(seg.kind==='bare'&&nodes.child(0).type.name!=='paragraph'))nodes=null
+   }
   }catch{nodes=null}
   if(!nodes){protect(outer,'unsupported',seg.run);continue}
   const key=nextKey()
   // Gutenberg aligns with a class. Show it as the alignment so the toolbar can see and change it.
   const align=seg.wrap&&FLOW.has(nodes.child(0).type.name)&&nodes.child(0).attrs.textAlign===null&&nodes.child(0).attrs.class?.match(/(?:^|\s)has-text-align-(left|center|right|justify)(?!\S)/)?.[1]
   const node=nodes.child(0).type.create({...nodes.child(0).attrs,...(align?{textAlign:align}:{}),olwKey:key},nodes.child(0).content,nodes.child(0).marks)
-  entries.set(key,{lead,table,original:node,source:outer,print:fingerprint(node),bare:seg.kind==='bare',run:seg.run,wrap:seg.wrap,alignClass:!!align,type:node.type.name,level:node.attrs.level})
+  entries.set(key,{lead,table,original:node,source:outer,print:fingerprint(node),bare:seg.kind==='bare',run:seg.run,wrap:block?undefined:seg.wrap,block,alignClass:!!align,type:node.type.name,level:node.attrs.level})
   content.push(node.toJSON());lead=''
  }
  const tail=lead
@@ -477,10 +495,13 @@ function regenerate(node,schema,from,own,wrapped){
 // from: see regenerate(). own tells whether it is the block's own entry.
 function gutenbergWrap(node,html,from,own){
  const type=node.type.name,wrap=from?.wrap
+ const plain=!FLOW.has(type)?toBlock(html):null
  const level=node.attrs.level,align=node.attrs.textAlign??null
  const realign=FLOW.has(type)&&(from?from.alignClass||from.original.attrs.textAlign==null:true)&&align!==(from?.original.attrs.textAlign??null)
  if(own&&wrap&&!realign&&type===from.type&&!(type==='heading'&&level!==from.level))return wrap.prefix+html+wrap.suffix
- if(!FLOW.has(type))return html
+ if(!FLOW.has(type))return plain??html
+ // the look of the code or list block it was converted from
+ if(from&&!FLOW.has(from.type))html=html.replace(/^(<\w+) class="wp-block-[^"]*"/,'$1')
  const kept=delimiterAttrs(from,type)
  // half of a split block: same look, but not the same named or bound block
  if(!own){delete kept.metadata;delete kept.anchor}
@@ -523,7 +544,7 @@ export function serialize(session,doc){
   const entry=key&&!seen.has(key)?session.entries.get(key):null
   if(key)seen.add(key)
   // A new block that looks exactly like the one before it is the other half of a split.
-  if(entry)origin=entry.original&&!entry.table?entry:null
+  if(entry)origin=entry.original&&!entry.table&&!entry.block?entry:null
   else if(!origin||origin.type!==node.type.name||!(node.attrs.class||node.attrs.style||node.attrs.id)||ownAttrs(origin.original)!==ownAttrs(node))origin=null
   let lead=entry?entry.lead:first?'':session.separator
   // Classic paragraphs are separated only by a blank line. When what stood between two of them was
@@ -533,19 +554,22 @@ export function serialize(session,doc){
   first=false
   const trailing=entry?.trailing||''
   if(entry&&fingerprint(node)===entry.print){out+=lead+entry.source+trailing;return}
-  if(node.type.name==='olwRaw'){out+=lead+node.attrs.source+trailing;return}
+  if(node.type.name==='olwRaw'){
+   const own=node.attrs.source
+   out+=lead+(!entry&&session.gutenberg&&/^\s*<[a-z]/i.test(own)?'<!-- wp:html -->\n'+own+'\n<!-- /wp:html -->':own)+trailing;return
+  }
   if(entry?.original){
    const patched=patchText(entry.source,entry.original,node)
    if(patched!==null){out+=lead+patched+trailing;return}
   }
   // an existing classic (freeform) block stays classic when edited
-  const wrapped=!!entry?.wrap||(session.gutenberg&&(!entry||!!entry.bare))
-  let html=regenerate(node,schema,origin,!!entry,wrapped&&FLOW.has(node.type.name))
-  if(entry?.table&&node.type.name==='table')html=entry.table.restore(html,findTable)
+  const wrapped=!!entry?.wrap||!!entry?.block||(session.gutenberg&&(!entry||!!entry.bare))
+  let html=entry?.block?serializeNode(node,schema):regenerate(node,schema,origin,!!entry,wrapped&&FLOW.has(node.type.name))
+  if(entry?.table&&node.type.name==='table')html=entry.table.restore(html,findTable).replace(/(<t[dh](?:\s[^<>]*)?>)(?:<p><\/p>){2,}(?=<\/t[dh]>)/g,'$1')
   else if(html.includes("data-olw-legacy"))html=node.type.name==='table'?restoreCopiedTable(html,findTable,session.gutenberg):restoreInnerTables(html,findTable)
   if(html.includes('data-olw-raw'))html=restoreProtectedBlocks(node,html)
   if(entry?.bare&&/^<p>(?:(?!<\/?p[\s>]).)*<\/p>$/s.test(html))html=html.slice(3,-4)
-  else if(wrapped)html=gutenbergWrap(node,html,entry||origin,!!entry)
+  else if(wrapped&&!/^\s*<!--/.test(html))html=gutenbergWrap(node,html,entry?.block?null:entry||origin,!!entry)
   out+=lead+html+trailing
  })
  return out+session.tail

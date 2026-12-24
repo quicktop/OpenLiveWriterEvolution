@@ -27,6 +27,9 @@ test('both changelogs include this release, with matching ordered versions and c
  for(let i=1;i<=51;i++)assert.ok(versions.includes('0.4.0-alpha.'+i))
 })
 test('release search handles short and full versions, Chinese and English',()=>{
+ const beta={name:'0.4.0-beta.4',groups:[]}
+ for(const query of ['β4','beta.4','4','0.4.0-beta.4'])assert.ok(matchesRelease(beta,query),query)
+ for(const query of ['α4','alpha.4','β5','14'])assert.ok(!matchesRelease(beta,query),query)
  for(const query of ['α4','alpha.4','4','0.4.0-alpha.4'])assert.deepEqual(zh.filter(r=>matchesRelease(r,query)).map(r=>r.name),['0.4.0-alpha.4'])
  assert.ok(zh.some(r=>matchesRelease(r,'表格')))
  assert.ok(en.some(r=>matchesRelease(r,'TABLE')))

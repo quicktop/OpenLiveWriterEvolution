@@ -178,13 +178,26 @@ async function gutenberg() {
   await wait(500)
   await app.click("document.querySelector('header .primary')")
   let saved
-  for (let i = 0; i < 50 && !saved?.html.includes('補字'); i++) { await wait(200); saved = await app.invoke('load_draft', {id: draft.id}) }
-  check('編輯器改一個字，其他區塊標記不變', saved.html === BLOCKS.replace('置中段落', '置中段落，Writer 補字'))
+  const stored = async text => { for (let i = 0; i < 50 && !saved?.html.includes(text); i++) { await wait(200); saved = await app.invoke('load_draft', {id: draft.id}) } }
+  await stored('補字')
+  const edited = BLOCKS.replace('置中段落', '置中段落，Writer 補字')
+  check('編輯器改一個字，其他區塊標記不變', saved.html === edited)
+  // Enter, Ctrl+Shift+8, as a user would
+  const key = (name, extra = '') => app.ev(`document.querySelector('.tiptap').dispatchEvent(new KeyboardEvent('keydown',{key:'${name}',bubbles:true,cancelable:true${extra}}))`)
+  await key('Enter')
+  await key('8', ",code:'Digit8',keyCode:56,ctrlKey:true,shiftKey:true")
+  await app.type('Writer 新清單')
+  await wait(500)
+  await app.click("document.querySelector('header .primary')")
+  await stored('新清單')
+  const list = saved.html.match(/<!-- wp:list -->\n<ul class="wp-block-list"><!-- wp:list-item -->\n<li[^>]*>.*?Writer 新清單.*?<\/li>\n<!-- \/wp:list-item --><\/ul>\n<!-- \/wp:list -->/)?.[0]
+  check('新增的清單是 WordPress 清單區塊，其他區塊不變', !!list && saved.html.replace(new RegExp('\\s*' + list.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')), '').replace(/\s/g, '') === edited.replace(/\s/g, ''), saved.html)
   await publishDialog()
   await confirmPublish()
   await app.until("!!document.querySelector('.publish-dialog .success')", 30)
   await app.shot('published')
   check('從發布視窗更新成功', (await read(remote.id)).content.raw === saved.html)
+  check('網站以清單區塊顯示', /<ul class="wp-block-list">\s*<li[^>]*>.*?Writer 新清單/.test((await read(remote.id)).content.rendered))
   await app.click(app.button('關閉', '.publish-dialog') + "||document.querySelector('.publish-dialog button[aria-label=關閉]')||document.querySelector('dialog button[aria-label]')")
 }
 

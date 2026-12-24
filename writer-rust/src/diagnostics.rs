@@ -238,6 +238,18 @@ mod tests {
                 .is_none()
         );
         assert!(version("0.4.0").unwrap() > version("0.4.0-rc.999").unwrap());
+        // An alpha user is offered the first beta, never the other way round.
+        let beta = r#"[
+          {"tag_name":"writer-rust-v0.4.0-alpha.999","draft":false,"prerelease":true},
+          {"tag_name":"writer-rust-v0.4.0-beta.1","draft":false,"prerelease":true}
+        ]"#;
+        let update = |current| {
+            check_releases(current, |_| Ok(serde_json::from_str(beta).unwrap()))
+                .unwrap()
+                .update
+        };
+        assert_eq!(update("0.4.0-alpha.74").as_deref(), Some("0.4.0-beta.1"));
+        assert_eq!(update("0.4.0-beta.1"), None);
     }
 
     #[test]

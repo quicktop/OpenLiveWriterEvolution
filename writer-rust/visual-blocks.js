@@ -1,6 +1,7 @@
 import {closeHistory} from '@tiptap/pm/history'
 import {Fragment} from '@tiptap/pm/model'
 import {prepare,serialize} from './fidelity.js'
+import {toBlocks} from './gutenberg-blocks.js'
 
 // Keep the original session alive for undo. New keys are unique across sessions.
 export function blockAt(editor,session,pos){
@@ -48,6 +49,7 @@ export function replaceBlock(editor,session,extensions,target,html){
 
 export function insertBlock(editor,session,extensions,html){
  if(editor.isDestroyed||!editor.isEditable||editor.view.composing||!html.trim())return false
+ if(session.gutenberg&&!/<!--\s*\/?wp:/.test(html))html=toBlocks(html)
  const {next,fragment}=parse(editor,session,extensions,html)
  const first=next.entries.get(fragment.firstChild.attrs.olwKey)
  if(!first)return false
