@@ -2,8 +2,8 @@
 
 [English](FEATURES.en.md) · 繁體中文
 
-適用版本：**0.4.0-alpha.72 · Windows x64 公開測試版（Public Preview）**
-下載：[writer-rust-v0.4.0-alpha.72 發行頁](https://github.com/quicktop/OpenLiveWriterEvolution/releases/tag/writer-rust-v0.4.0-alpha.72)
+適用版本：**0.4.0-alpha.73 · Windows x64 公開測試版（Public Preview）**
+下載：[writer-rust-v0.4.0-alpha.73 發行頁](https://github.com/quicktop/OpenLiveWriterEvolution/releases/tag/writer-rust-v0.4.0-alpha.73)
 
 Writer Rust 是為 WordPress 作者打造的 Windows 桌面寫作工具。你可以離線寫作、視覺編輯或直接改 HTML、處理圖片，確認無誤後再送到自己的網站。它是獨立程式，不使用 C# 版 Open Live Writer 的帳號與設定。
 
@@ -132,10 +132,10 @@ Writer Rust 是為 WordPress 作者打造的 Windows 桌面寫作工具。你可
 - **進階**：表格 ID 與 class、行內 CSS（不接受 `url()`、`expression()`、`!important`）、編輯整張表格 HTML。
 - **響應式**：手機橫向捲動或符合寬度、固定首欄與標題列，並以桌機、平板、手機預覽。
 - **貼上 Excel 資料**：以定位字元分隔的資料可自動擴充表格。
-- **舊表格**：相容的舊表格與 WordPress 表格可直接編輯。
+- **舊表格**：相容的舊表格與 WordPress 表格可直接編輯，各列欄數不同也可以。沒有儲存格的位置以斜線虛框標示，輸入內容後才會加入。
 
 > [!NOTE]
-> 規則的巢狀表格可直接編輯，內層表格須直接放在儲存格內，最多支援 8 層。無法完整保留原文的表格會顯示原因，可雙擊保留區塊編輯 HTML。選取範圍跨越表頭、內文或表尾時，合併功能會停用並提示原因。
+> 巢狀表格可直接編輯，內層表格須直接放在儲存格內，最多支援 8 層。無法完整保留原文的表格會顯示原因，可雙擊保留區塊編輯 HTML。選取範圍跨越表頭、內文或表尾時，合併功能會停用並提示原因。
 
 ### 版面區塊
 
@@ -331,7 +331,7 @@ Writer Rust 是為 WordPress 作者打造的 Windows 桌面寫作工具。你可
 - 僅支援 **Windows x64**，需要 WebView2 Runtime。
 - 發布對象為 **WordPress REST API**（HTTPS 與應用程式密碼），不支援其他部落格平台。
 - 測試版且**未簽章**。
-- 不規則表格、超出支援範圍的巢狀表格及部分複雜 HTML 只能以原始 HTML 編輯。
+- 儲存格互相重疊的表格、超出支援範圍的巢狀表格及部分複雜 HTML 只能以原始 HTML 編輯。
 - 草稿、版本歷史、帳號名稱與網址、快取內容和排程備份**沒有加密**。
 - 一般 FTP 不加密。
 - 上傳的圖片可能在文章公開前即可被存取。

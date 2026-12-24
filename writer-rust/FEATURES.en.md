@@ -2,8 +2,8 @@
 
 English · [繁體中文](FEATURES.md)
 
-Version covered: **0.4.0-alpha.72 · Windows x64 Public Preview**
-Download: [writer-rust-v0.4.0-alpha.72 release page](https://github.com/quicktop/OpenLiveWriterEvolution/releases/tag/writer-rust-v0.4.0-alpha.72)
+Version covered: **0.4.0-alpha.73 · Windows x64 Public Preview**
+Download: [writer-rust-v0.4.0-alpha.73 release page](https://github.com/quicktop/OpenLiveWriterEvolution/releases/tag/writer-rust-v0.4.0-alpha.73)
 
 Writer Rust is a Windows desktop writing tool for WordPress authors. You can write offline, edit visually or directly in HTML, work on pictures, and send the post to your site when it is ready. It is a standalone application and does not use the accounts or settings of the C# edition of Open Live Writer.
 
@@ -132,10 +132,10 @@ Older or pasted articles often contain markup a visual editor cannot fully repre
 - **Advanced**: table ID and class, inline CSS (`url()`, `expression()` and `!important` are rejected), and editing the whole table HTML.
 - **Responsive**: horizontal scrolling on phones or fit to width, sticky first column and header row, with desktop, tablet and phone previews.
 - **Excel data**: pasting tab-separated data expands the table as needed.
-- **Older tables**: compatible legacy and WordPress tables can be edited directly.
+- **Older tables**: compatible legacy and WordPress tables can be edited directly, even when rows have different numbers of cells. Places without a cell have a hatched dashed frame; a cell is added when you type there.
 
 > [!NOTE]
-> Edit regular nested tables up to eight levels deep. Inner tables must sit directly inside a cell. Writer explains when it needs to protect the original HTML. Double-click the protected block to edit its source. Selecting across header, body or footer sections disables merging and shows the reason.
+> Edit nested tables up to eight levels deep. Inner tables must sit directly inside a cell. Writer explains when it needs to protect the original HTML. Double-click the protected block to edit its source. Selecting across header, body or footer sections disables merging and shows the reason.
 
 ### Layout blocks
 
@@ -331,7 +331,7 @@ New post, Publish, Article center, Preflight, Site manager, Focus mode, Source t
 - **Windows x64** only, and WebView2 Runtime is required.
 - Publishing targets the **WordPress REST API** (HTTPS and an application password). Other blog platforms are not supported.
 - This is an **unsigned** preview.
-- Irregular tables, unsupported nesting and some complex HTML require source editing.
+- Tables with overlapping cells, unsupported nesting and some complex HTML require source editing.
 - Drafts, version history, account names and URLs, cached content and scheduled backups are **not encrypted**.
 - Plain FTP is unencrypted.
 - Uploaded pictures may be reachable before the post is public.

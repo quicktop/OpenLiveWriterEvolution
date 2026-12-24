@@ -13,7 +13,7 @@ import DOMPurify from 'dompurify'
 // caption, colgroup, thead/tbody/tfoot, every untouched attribute, inline style, whitespace and
 // cell byte stays as it was; only edited cells, changed styles/alignment/spans and structural
 // changes (rows/columns added, removed, merged, split, header toggled) are rewritten.
-// Tables that cannot be edited without loss (comments, unknown cell markup, ragged grids, rowspans
+// Tables that cannot be edited without loss (comments, unknown cell markup, overlapping cells, rowspans
 // crossing sections, unclosed markup ...) return null: keep them raw. explainTable() tells why.
 //
 // Nested tables: a table that is a direct child of a cell gets a model of its own (its source is its
@@ -21,6 +21,12 @@ import DOMPurify from 'dompurify'
 // survive like those of the outer table. The text around it is compared and rewritten per piece.
 // Every inner table must itself be regular, and an outer table with inner ones is accepted only when
 // a render of the untouched editor content restores the source byte for byte.
+//
+// Irregular tables: Tiptap needs a full grid, so places where a row has no cell are shown as placeholder
+// cells (id "<prefix>-p"). They always follow the row's own cells. restore() leaves them out again while
+// they are empty and nothing real comes after them; filled ones are written as new cells. A colspan
+// that reaches past the last column where any cell starts is shown cut off there, as browsers draw it,
+// and keeps its source value until the columns change.
 //
 // Hidden identities: rows and cells carry data-olw-legacy ids so restore() can match edited rows
 // and cells to the source after rows/columns are inserted or deleted. Add legacyTableExtensions to
@@ -48,6 +54,7 @@ const ATTR='data-olw-legacy'
 
 const LETTER={thead:'h',tbody:'b',tfoot:'f'}
 const TABLE_ID=/^(\w+)\.([hbf]+)$/
+const isPad=(id,prefix)=>id===prefix+'-p'
 const slotOf=(id,prefix)=>{
  const m=/^(\w+)-(?:r\d+|n)\.(-?\d+)$/.exec(id||'')
  return m&&m[1]===prefix?Number(m[2]):null
@@ -287,7 +294,7 @@ const REASONS={
  structure:['表格結構不完整或夾雜其他元素','the table structure is incomplete or mixed with other elements'],
  span:['colspan 或 rowspan 的值無效','a colspan or rowspan value is invalid'],
  section:['rowspan 超出所在的表頭、內文或表尾','a rowspan leaves its header, body or footer'],
- grid:['各列欄數不一致','the rows do not have the same number of columns'],
+ grid:['儲存格互相重疊','cells overlap each other'],
  markup:['儲存格內有編輯器無法完整保留的標記','a cell contains markup the editor cannot keep exactly'],
  nesting:['內層表格不是直接放在儲存格內','an inner table is not placed directly in a cell'],
  depth:['巢狀層數過多','the tables are nested too deeply'],
@@ -313,6 +320,24 @@ function protectedTables(extensions){
    }
    return !node.isTextblock&&node.type.spec.tableRole!=='table'
   })
+  return found.length?DecorationSet.create(doc,found):DecorationSet.empty
+ }
+ return new Plugin({
+  state:{init:(_,state)=>decorate(state.doc),apply:(tr,set)=>tr.docChanged?decorate(tr.doc):set},
+  props:{decorations(state){return this.getState(state)}}
+ })
+}
+
+// Marks the places of an irregular table where its source has no cell.
+function placeholders(){
+ const decorate=doc=>{
+  const found=[],title=tr('原始 HTML 在這裡沒有儲存格。輸入內容後才會加入。','The HTML has no cell here. One is added when you type.')
+  eachLegacyTable(doc,(table,pos,prefix)=>table.descendants((node,off)=>{
+   if(node.type.spec.tableRole==='row')return true
+   if(isPad(node.attrs.olwLegacy,prefix)&&node.childCount===1&&node.firstChild.isTextblock&&!node.firstChild.childCount&&node.attrs.colspan===1&&node.attrs.rowspan===1&&!node.attrs.style)
+    found.push(Decoration.node(pos+1+off,pos+1+off+node.nodeSize,{class:'olw-table-gap',title}))
+   return false
+  }))
   return found.length?DecorationSet.create(doc,found):DecorationSet.empty
  }
  return new Plugin({
@@ -379,7 +404,7 @@ export const legacyTableExtensions=[Extension.create({
   return [new Plugin({
    filterTransaction:tr=>!tr.docChanged||!crossesSections(tr.doc),
    appendTransaction:(trs,oldState,state)=>trs.some(tr=>tr.docChanged)?stampRows(oldState,state):null
-  }),markerGuard(this.editor.options.extensions),mergeHint(),protectedTables(this.editor.options.extensions)]
+  }),markerGuard(this.editor.options.extensions),mergeHint(),placeholders(),protectedTables(this.editor.options.extensions)]
  },
  addGlobalAttributes:()=>[{
   types:['table','tableRow','tableCell','tableHeader'],
@@ -648,18 +673,17 @@ function analyse(source,extensions,depth=0){
  if(!rows.length)refuse('structure')
  if(countTables(els)!==1+nested)refuse('nesting') // e.g. in a caption
 
- // the grid must be rectangular and no rowspan may leave its section (Tiptap has one grid)
- let width=null
+ // cells may not overlap and no rowspan may leave its section (Tiptap has one grid)
+ let width=0
  for(const sec of sections){
   const filled=sec.grid=[]
   sec.rows.forEach((row,r)=>{
    row.index=r
-   // A row with no cells is valid only when covered by earlier rowspans.
-   // The width and gap checks below verify that coverage is complete.
-   if(!row.cells.length&&!filled[r])refuse('grid')
+   filled[r]||=[]
    let col=0
    for(const c of row.cells){
     while(filled[r]?.[col])col++
+    c.col=col
     if(r+c.rowspan>sec.rows.length)refuse('section')
     for(let dr=0;dr<c.rowspan;dr++)for(let dc=0;dc<c.colspan;dc++){
      const line=filled[r+dr]||(filled[r+dr]=[])
@@ -669,14 +693,19 @@ function analyse(source,extensions,depth=0){
     col+=c.colspan
    }
   })
-  for(const line of filled){
-   const w=line.length
-   for(let i=0;i<w;i++)if(!line[i])refuse('grid')
-   if(width!=null&&w!==width)refuse('grid')
-   width=w
-  }
+  for(const line of filled)width=Math.max(width,line.length)
  }
- return {source,table:el,sections,rows,cells,width,nested}
+ if(!width)refuse('structure')
+ const lines=sections.flatMap(sec=>sec.grid),starts=new Set(cells.map(c=>c.col))
+ while(!starts.has(width-1)&&lines.some(line=>!line[width-1]))width--
+ for(const c of cells)c.shown=Math.min(c.colspan,width-c.col)
+ let irregular=cells.some(c=>c.shown!==c.colspan)
+ for(const row of rows){
+  row.gaps=0
+  for(let i=0;i<width;i++)if(!row.section.grid[row.index][i])row.gaps++
+  if(row.gaps)irregular=true
+ }
+ return {source,table:el,sections,rows,cells,width,nested,irregular}
 }
 
 // Numbers the rows and cells of a model and its inner tables. family: prefix -> inner table model.
@@ -696,18 +725,19 @@ function identify(model,schema,family,names){
 // The table as the editor gets it.
 function present(model){
  const carry=(node,keys)=>keys.map(k=>at(k,attrOf(node,k))).join('')
+ const gap=r=>{const tag=(r.cells.length?r.cells.every(c=>c.tag==='th'):r.section.tag==='thead')?'th':'td';return `<${tag}${at(ATTR,model.prefix+'-p')}></${tag}>`}
  return `<table${at(ATTR,model.prefix+'.'+model.tags)}${carry(model.table,model.advanced?['id','class','dir']:[])}${at('style',attrOf(model.table,'style'))}><tbody>`+
   model.rows.map(r=>`<tr${at(ATTR,r.id)}${at('style',r.style)}>`+r.cells.map(c=>
-   `<${c.tag}${at(ATTR,c.id)}${carry(c.node,['dir','colwidth'])}${c.colspan>1?at('colspan',c.colspan):''}${c.rowspan>1?at('rowspan',c.rowspan):''}${at('style',c.style)}${at('align',c.align)}>`+
+   `<${c.tag}${at(ATTR,c.id)}${carry(c.node,['dir','colwidth'])}${c.shown>1?at('colspan',c.shown):''}${c.rowspan>1?at('rowspan',c.rowspan):''}${at('style',c.style)}${at('align',c.align)}>`+
    // the parser keeps a space next to a table that the page does not show; rewrite() puts the source's back
    c.parts.map((part,i)=>(c.tables.length?part.replace(/^[ \t\n\r\f]+|[ \t\n\r\f]+$/g,''):part)+(c.tables[i]?present(c.tables[i]):'')).join('')+`</${c.tag}>`
-  ).join('')+'</tr>').join('')+'</tbody></table>'
+  ).join('')+gap(r).repeat(r.gaps)+'</tr>').join('')+'</tbody></table>'
 }
 function build(source,extensions,names){
  const model=analyse(source,extensions),schema=extensions&&getSchema(extensions)
  identify(model,schema,new Map(),names&&[...names])
  const html=present(model)
- if(model.nested){
+ if(schema&&(model.nested||model.irregular)){
   const doc=schema.nodeFromJSON(generateJSON(html,extensions))
   if(restoreTable(model,getHTMLFromFragment(doc.content,schema))!==source)refuse('roundtrip')
  }
@@ -938,8 +968,20 @@ function restoreTable(model,edited,find){
   })
  })
 
- // inline styles only count when the editor carries them (TableFormatting); otherwise ignore them
+ // Placeholders that are still empty are left out while no cell of the row follows them. A row that lost
+ // all its own cells keeps one, so that it does not collapse.
  const meaningful=s=>decls(s).some(([p])=>p!=='text-align')
+ const blank=model.irregular&&canonCell('')
+ if(model.irregular)for(const r of ed.rows){
+  const own=r.orig?.cells.length??0
+  const empty=(c,j)=>(anyIds?isPad(c.id,model.prefix):r.orig&&j>=own&&j<own+r.orig.gaps)&&
+   c.colspan===1&&c.rowspan===1&&!meaningful(c.style)&&canonCell(c.inner)===blank
+  let n=r.cells.length
+  while(n&&empty(r.cells[n-1],n-1))n--
+  r.cells.length=n||(own&&r.cells.length?1:0)
+ }
+
+ // inline styles only count when the editor carries them (TableFormatting); otherwise ignore them
  const styled=model.formatting||ed.rows.some(r=>meaningful(r.style)||r.cells.some(c=>meaningful(c.style)))||
   !model.rows.some(r=>meaningful(r.style)||r.cells.some(c=>meaningful(c.style)))
  const total=model.cells.length,inlineCells=model.cells.filter(c=>c.inline).length
@@ -954,7 +996,9 @@ function restoreTable(model,edited,find){
    const value=attrOf(c.node,k)
    if(value!==attrOf(o?.node||{},k))changes[k]=value??null
   }
-  if(c.colspan!==(o?.colspan??1))changes.colspan=c.colspan>1?String(c.colspan):null
+  // a colspan shown cut off is written only when the columns changed
+  const kept=o&&o.shown!==o.colspan&&c.colspan===o.shown&&c.col===o.col&&width===model.width
+  if(!kept&&c.colspan!==(o?.colspan??1))changes.colspan=c.colspan>1?String(c.colspan):null
   if(c.rowspan!==(o?.rowspan??1))changes.rowspan=c.rowspan>1?String(c.rowspan):null
   const edAlign=decls(c.style).find(([p])=>p==='text-align')?.[1]?.trim().toLowerCase()||null
   const styleAlign=decls(presentedStyle).find(([p])=>p==='text-align')?.[1]?.trim().toLowerCase()
@@ -1034,7 +1078,8 @@ function restoreTable(model,edited,find){
    for(let k=i-1;k>=0;k--)if(r.cells[k].orig)return r.cells[k].orig
    for(let k=i+1;k<r.cells.length;k++)if(r.cells[k].orig)return r.cells[k].orig
    const base=o||template
-   if(base&&width===model.width)return base.section.grid[base.index][c.col]
+   const above=base&&width===model.width&&base.section.grid[base.index][c.col]
+   if(above)return above
    return base?.cells[Math.min(i,base.cells.length-1)]||prevRowCells?.[0]||null
   }
   if(o){

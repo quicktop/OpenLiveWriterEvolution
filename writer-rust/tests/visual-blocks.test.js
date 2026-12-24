@@ -92,8 +92,8 @@ test('legacy Gutenberg table accepts text and column edits, reopens with no inte
  const again=open(t,html)
  assert.equal(again.editor.state.doc.firstChild.firstChild.childCount,3)
 })
-test('irregular nested table remains intact in sandbox preview',t=>{
- const {editor}=open(t,'<table><tr><td><table><tr><td>nested</td><td>2</td></tr><tr><td>ragged</td></tr></table></td></tr></table>')
+test('nested table with overlapping cells remains intact in sandbox preview',t=>{
+ const {editor}=open(t,'<table><tr><td><table><tr><td>a</td><td rowspan="2">b</td></tr><tr><td colspan="2">c</td></tr></table></td></tr></table>')
  assert.equal(editor.state.doc.firstChild.type.name,'olwRaw')
  assert.equal(editor.view.dom.querySelector('iframe').getAttribute('sandbox'),'')
 })

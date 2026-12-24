@@ -127,6 +127,12 @@
  .tt-pair > button{flex:1 1 100%}
 }
 
+/* places of an irregular table without a cell in its HTML */
+.olw-table-gap{
+ background-image:repeating-linear-gradient(135deg,rgba(128,128,128,.22) 0 1px,transparent 1px 7px)!important;
+ outline:1px dashed rgba(128,128,128,.55);outline-offset:-2px
+}
+
 /* why cells of different sections cannot be merged; why a table block stays protected */
 .olw-table-hint{
  position:fixed;z-index:60;max-width:min(340px,calc(100vw - 16px));box-sizing:border-box;padding:6px 10px;

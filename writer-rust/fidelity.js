@@ -545,7 +545,7 @@ export function serialize(session,doc){
   else if(html.includes("data-olw-legacy"))html=node.type.name==='table'?restoreCopiedTable(html,findTable,session.gutenberg):restoreInnerTables(html,findTable)
   if(html.includes('data-olw-raw'))html=restoreProtectedBlocks(node,html)
   if(entry?.bare&&/^<p>(?:(?!<\/?p[\s>]).)*<\/p>$/s.test(html))html=html.slice(3,-4)
-  else if(wrapped)html=gutenbergWrap(node,html,origin,!!entry)
+  else if(wrapped)html=gutenbergWrap(node,html,entry||origin,!!entry)
   out+=lead+html+trailing
  })
  return out+session.tail

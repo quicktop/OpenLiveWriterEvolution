@@ -56,7 +56,7 @@ test('a full-width merge reopens and can be split again',t=>{
  const again=reopens(t,save())
  assert.ok(at(again.editor,'A').splitCell().run())
  reopens(t,again.save())
- assert.equal(open(t,'<table><tr><td>A</td></tr><tr></tr></table>').editor.state.doc.firstChild.type.name,'olwRaw')
+ assert.equal(open(t,'<table><tr><td>A</td></tr><tr></tr></table>').editor.state.doc.firstChild.childCount,2)
 })
 
 function reopens(t,html,index=0){
@@ -223,7 +223,7 @@ test('無法保真的表格維持隔離，並說明原因與原始碼入口',t=>
  const wrap=x=>'<table><tr><td>'+x+'</td></tr></table>'
  const cases=[
   ['comment',true,wrap('<table><tr><td>a<!-- n --></td></tr></table>')],
-  ['grid',true,wrap('<table><tr><td>a</td><td>b</td></tr><tr><td>c</td></tr></table>')],
+  ['grid',true,wrap('<table><tr><td>a</td><td rowspan="2">b</td></tr><tr><td colspan="2">c</td></tr></table>')],
   ['section',true,wrap('<table><thead><tr><td rowspan=2>a</td></tr></thead><tbody><tr><td>b</td></tr></tbody></table>')],
   ['markup',true,wrap('<table><tr><td><span class="x">a</span></td></tr></table>')],
   ['unclosed',true,wrap('<table><tr><td><b>a</td></tr></table>')],

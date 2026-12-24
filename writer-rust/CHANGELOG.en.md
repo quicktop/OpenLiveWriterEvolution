@@ -2,6 +2,16 @@
 
 Newest first. Historical features and limitations describe each release at the time.
 
+## 0.4.0-alpha.73
+
+### Added
+
+- Existing tables whose rows have different numbers of cells can be edited directly in the visual editor, including tables with empty rows or a colspan wider than the table. Places without a cell in the HTML have a hatched dashed frame. A cell is added only when you type there, and the rest of the original HTML is kept. Tables with overlapping cells remain protected as source.
+
+### Fixed
+
+- Adding or deleting rows or columns in a WordPress table block no longer drops the block markers, which made WordPress stop treating it as a table block.
+
 ## 0.4.0-alpha.72
 
 ### Performance
