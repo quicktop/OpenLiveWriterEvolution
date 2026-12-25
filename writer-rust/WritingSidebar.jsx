@@ -2,7 +2,10 @@ import {DialogClose} from './DialogClose.jsx'
 import {ResizeHandle} from './Workspace.jsx'
 import React, {useEffect, useId, useMemo, useRef, useState} from 'react'
 import {defaultShortcuts, loadShortcuts, saveShortcuts, shortcutActions, shortcutChord, writingStats} from './writing.js'
+import {ListChecks,Globe,Send} from 'lucide-react'
 import './WritingSidebar.css'
+
+const actionIcons = {preflight:ListChecks,site:Globe,publish:Send}
 
 export {matchShortcut} from './writing.js'
 
@@ -33,8 +36,12 @@ export function WritingSidebar({t, draft, actions = {}}) {
    </ol> : <p>{t('尚無標題', 'No headings yet')}</p>}
   </nav>
   <div className="writing-actions">
-   {shortcutActions.filter(([action]) => ['preflight', 'site', 'publish'].includes(action)).map(([action, zh, en]) =>
-    <button type="button" key={action} disabled={!actions[action]} onClick={() => actions[action]()}>{t(zh, en)}</button>)}
+   {shortcutActions.filter(([action]) => Object.hasOwn(actionIcons,action)).map(([action, zh, en]) => {
+    const Icon = actionIcons[action]
+    return <button type="button" key={action} className="sidebar-command" disabled={!actions[action]} onClick={() => actions[action]()}>
+     <Icon aria-hidden="true"/>{t(zh, en)}
+    </button>
+   })}
   </div>
  </aside>
 }

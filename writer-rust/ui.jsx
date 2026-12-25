@@ -48,7 +48,8 @@ import {blockAt,replaceBlock,insertBlock} from './visual-blocks.js'
 import './dialog.css'
 import './workspace-layout.css'
 import {Modal,Picture,autoPaste,originalStore,readFile,loadImage} from './Picture.jsx'
-import {Settings,Columns2} from 'lucide-react'
+import {Settings,Columns2,Files,LayoutGrid,History,Library,Images,ImageDown,Database,FolderPen,ChevronDown,
+ FileInput,ArchiveRestore,KeyRound,Activity,Scaling,CloudUpload,SlidersHorizontal} from 'lucide-react'
 import {Preferences} from './Preferences.jsx'
 import {PictureEffects} from './PictureEffects.jsx'
 import {preferences,imagePreferences,exportStem,clipboardOptions,exportClipboardCopy} from './preferences.js'
@@ -442,6 +443,19 @@ function Visual({value,change,t,toSource,bind,web,articleBatch}){
    picture(null)
  }}/>}</>
 }
+function ToolDialog({title,tools,close}){
+ return <Modal close={close}>
+  <h2>{title}</h2>
+  <div className="writer-tool-grid">
+   {tools.map(({id,icon:Icon,color,label,disabled,onClick})=>
+    <button type="button" key={id} data-tool={id} disabled={disabled} onClick={onClick}>
+     <span className="tool-icon" style={{backgroundColor:color}}><Icon aria-hidden="true"/></span>
+     <span>{label}</span>
+    </button>)}
+  </div>
+ </Modal>
+}
+
 function App({initial}){
  const detached=!!initial
  const [panel,show]=useState(''), [pref,update]=useState(preferences)
@@ -468,6 +482,7 @@ function App({initial}){
  },[mode,draft.html,pref.wrap])
  function load(d){readingSnapshot.current=null;setProperties(false);setDraft(d);newKey(k=>k+1);error('');setMode(0);search('');setPage(0)}
  const [total,setTotal]=useState(0),[page,setPage]=useState(0)
+ const [draftsOpen,setDraftsOpen]=useState(false)
  const generation=useRef(0)
  async function refresh(){
    const token=++generation.current
@@ -621,18 +636,22 @@ function App({initial}){
  <div className="writing-area">
  {left&&!focus&&<aside><ResizeHandle side="left" t={t}/><div className="brand"><img src={cloudIcon} alt="" width="36" height="36"/>Writer <small>RUST</small></div>
  <button className="primary" onClick={tabs.newPost}><Plus/>{t('新增文章','New post')}</button>
- <button className="center-button" onClick={()=>show('center')}>{t('文章中心','Article center')}</button>
- <button onClick={()=>show('workspaceTools')} data-workspace-tools>{t('更多工具…','More tools…')}</button>
- <label><Search/><input placeholder={t('搜尋草稿','Search drafts')} value={query} onChange={e=>{setPage(0);search(e.target.value)}}/></label>
- <h4>{t('本機草稿','Local drafts')} <b>{total}</b></h4>
- <section>{matches.map(d=><button className={'item '+(draft.id===d.id?'current':'')} key={d.id} onClick={()=>{tabs.select(d)}}><FileText/><div><strong>{d.title||untitled}</strong><time>{new Date(d.updated).toLocaleString(en?'en-US':'zh-TW',{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'})}</time></div></button>)}
+ <button className="center-button sidebar-command" aria-haspopup="dialog" onClick={()=>show('center')}><Files aria-hidden="true"/>{t('文章中心','Article center')}</button>
+ <button onClick={()=>show('workspaceTools')} data-workspace-tools className="sidebar-command" aria-haspopup="dialog"><LayoutGrid aria-hidden="true"/>{t('更多工具…','More tools…')}</button>
+ <button className="sidebar-command drafts-toggle" aria-expanded={draftsOpen} aria-controls="local-drafts"
+  onClick={()=>{setDraftsOpen(!draftsOpen);if(draftsOpen){search('');setPage(0)}}}>
+  <FolderPen aria-hidden="true"/>{t('本機草稿','Local drafts')}<b>{total}</b><ChevronDown aria-hidden="true"/>
+ </button>
+ <section id="local-drafts" hidden={!draftsOpen}>{draftsOpen&&<>
+ <label><Search/><input aria-label={t('搜尋草稿','Search drafts')} placeholder={t('搜尋草稿','Search drafts')} value={query} onChange={e=>{setPage(0);search(e.target.value)}}/></label>
+ {matches.map(d=><button className={'item '+(draft.id===d.id?'current':'')} key={d.id} onClick={()=>{tabs.select(d)}}><FileText/><div><strong>{d.title||untitled}</strong><time>{new Date(d.updated).toLocaleString(en?'en-US':'zh-TW',{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'})}</time></div></button>)}
  {!matches.length&&<p>{query?t('沒有符合的草稿','No results'):t('儲存後，文章會出現在這裡。','Saved drafts appear here.')}</p>}
  {total>50&&<div style={{display:'flex',alignItems:'center',justifyContent:'space-between'}}>
  <button disabled={!page} onClick={()=>setPage(page-1)}>{t('上一頁','Prev')}</button>{page+1}/{Math.ceil(total/50)}
  <button disabled={(page+1)*50>=total} onClick={()=>setPage(page+1)}>{t('下一頁','Next')}</button></div>}
- {!!skipped&&<p>{t('無法讀取的草稿','Unreadable drafts')} · {skipped}</p>}</section>
+ {!!skipped&&<p>{t('無法讀取的草稿','Unreadable drafts')} · {skipped}</p>}</>}</section>
  <button id="settings" onClick={settings}><Settings/>{t('設定…','Settings…')}</button>
- <button disabled={!draft.id} onClick={()=>show('log')}>{t('發布紀錄','Publishing log')}</button>
+ <button disabled={!draft.id} onClick={()=>show('log')}><History aria-hidden="true"/>{t('發布紀錄','Publishing log')}</button>
  </aside>}
  <article>{!focus&&<DraftTabs tabs={tabs} t={t}/>}<header>{focus&&<button onClick={actions.focus}>{t('離開專注模式','Exit focus')}</button>}<div className="modes">{[[PenLine,'編輯','Edit'],[CodeXml,'原始碼','HTML'],[Eye,'預覽','Preview'],[Columns2,'並排','Split']].map(([Icon,z,e],i)=><button key={i} className={i===mode?'selected':''} onClick={()=>switchMode(i)}><Icon/>{t(z,e)}</button>)}</div>
  <div className="row">{(mode===1||mode===3)&&<button className="source-layout" aria-pressed={readable} title={t('長篇單行 HTML 自動分行，僅影響顯示。切換後可復原至先前的快照。','Display long single-line HTML in blocks. Earlier snapshots remain available after switching.')} onClick={()=>{
@@ -660,14 +679,18 @@ function App({initial}){
   {t('離線編輯','Offline')}　·　<button onClick={actions.shortcuts}>{t('快捷鍵','Shortcuts')}</button></span></footer></article>
  {properties&&visual&&!focus?<Properties editor={visual.editor} t={t} close={()=>setProperties(false)} editImage={visual.editImage}/>:right&&!focus&&<WritingSidebar draft={draft} actions={actions} t={t}/>}</div>
  <React.Suspense fallback={<div role="status" className="overlay">{t('載入工具中…','Loading tools…')}</div>}>
- {panel==='workspaceTools'&&<Modal close={close}><h2>{t('更多工具','More tools')}</h2>
- <div className="writer-tool-list" style={{display:'grid',gap:10}}>
- {[
- ['siteLibrary','多站文章庫','Site library'],['workflow','圖片工作流程','Image workflows'],['articleOriginals','下載本文原圖','Download article originals'],['imageCache','網站圖片快取','Website image cache'],
- ['legacy','匯入 .wpost','Import .wpost'],['backup','備份與還原','Backups and restore'],
- ['accountTransfer','加密搬移帳號','Transfer encrypted account'],['diagnostics','診斷與更新','Diagnostics and updates']
- ].map(([id,z,e])=><button key={id} data-tool={id} disabled={busy} onClick={()=>{if(id==='backup'){close();actions.backup()}else show(id)}}>{t(z,e)}</button>)}
- <button onClick={close}>{t('關閉','Close')}</button></div></Modal>}
+ {panel==='workspaceTools'&&<ToolDialog close={close} title={t('更多工具','More tools')} tools={[
+  {id:'siteLibrary',icon:Library,color:'#1768b3',label:t('多站文章庫','Site library')},
+  {id:'workflow',icon:Images,color:'#7651be',label:t('圖片工作流程','Image workflows')},
+  {id:'articleOriginals',icon:ImageDown,color:'#00796b',label:t('下載本文原圖','Download article originals')},
+  {id:'imageCache',icon:Database,color:'#b45415',label:t('網站圖片快取','Website image cache')},
+  {id:'legacy',icon:FileInput,color:'#477139',label:t('匯入 .wpost','Import .wpost')},
+  {id:'backup',icon:ArchiveRestore,color:'#4358b6',label:t('備份與還原','Backups and restore')},
+  {id:'accountTransfer',icon:KeyRound,color:'#a73c70',label:t('加密搬移帳號','Transfer encrypted account')},
+  {id:'diagnostics',icon:Activity,color:'#206e91',label:t('診斷與更新','Diagnostics and updates')}
+ ].map(tool=>({...tool,disabled:busy,onClick:()=>{
+  if(tool.id==='backup'){close();actions.backup()}else show(tool.id)
+ }}))}/>}
  {panel==='imageCache'&&<ImageCache accountId={web.profile?.accountId||localStorage.writerAccount||null} t={t} close={close}/>}
  {panel==='articleOriginals'&&<ArticleOriginals t={t} close={close} html={draft.html} draftId={draft.id} accountId={web.profile?.accountId||localStorage.writerAccount||null}/>}
  {panel==='workflow'&&<ImageWorkflow t={t} close={close}/>}
@@ -685,12 +708,16 @@ function App({initial}){
  {panel==='previewTheme'&&<ThemePreview draft={draft} resolveHtml={resolveHtml} t={t} close={close}/>}
  {panel==='site'&&<SiteManager t={t} open={imported} close={close}/>}
  {panel==='transfer'&&<TransferManager t={t} draft={draft} close={close}/>}
- {panel==='media'&&<Modal close={close}><h2>{t('圖片與傳輸','Images and transfers')}</h2>
- <button disabled={busy||!draft.html} onClick={()=>show('articleBatch')}>{t('批次調整本文圖片','Resize or convert article images')}</button>
- <button disabled={busy||mode===2} onClick={()=>show('browse')}>{t('瀏覽 WordPress 媒體庫','Browse WordPress media')}</button>
- <button disabled={!draft.id||dirty||busy||auto.status.conflict} onClick={()=>show('stage')}>{t('預先上傳已儲存的圖片','Stage saved images')}</button>
- <button disabled={!canPublish} onClick={()=>{close();showPublish(true)}}>{t('發布設定與精選圖片媒體庫','Publish options and featured media')}</button>
- <button onClick={close}>{t('關閉','Close')}</button></Modal>}
+ {panel==='media'&&<ToolDialog close={close} title={t('圖片與傳輸','Images and transfers')} tools={[
+  {id:'articleBatch',icon:Scaling,color:'#7651be',label:t('批次調整本文圖片','Resize or convert article images'),
+   disabled:busy||!draft.html,onClick:()=>show('articleBatch')},
+  {id:'browse',icon:Images,color:'#1768b3',label:t('瀏覽 WordPress 媒體庫','Browse WordPress media'),
+   disabled:busy||mode===2,onClick:()=>show('browse')},
+  {id:'stage',icon:CloudUpload,color:'#00796b',label:t('預先上傳已儲存的圖片','Stage saved images'),
+   disabled:!draft.id||dirty||busy||auto.status.conflict,onClick:()=>show('stage')},
+  {id:'publishOptions',icon:SlidersHorizontal,color:'#b45415',label:t('發布設定與精選圖片媒體庫','Publish options and featured media'),
+   disabled:!canPublish,onClick:()=>{close();showPublish(true)}}
+ ]}/>}
  {panel==='browse'&&<MediaBrowser t={t} close={close} insert={html=>{const done=insert(html);if(done&&mode===0)leavePicture(visual?.editor);return done}}/>}
  {panel==='log'&&<PublicationLog id={draft.id} t={t} close={close}/>}
  {panel==='blockTemplates'&&<BlockTemplates t={t} close={close} insert={html=>mode===0?(visual?.insertBlock(html)??false):insert(html)}/>}

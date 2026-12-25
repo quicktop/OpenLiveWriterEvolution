@@ -63,8 +63,11 @@ await withCleanup(async()=>{
  await evaluate(`Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(document.querySelector('.title'),'${marker}');document.querySelector('.title').dispatchEvent(new Event('input',{bubbles:true}))`)
  await wait(150)
  await evaluate("document.querySelector('header .primary').click()")
+ assert.ok(await evaluate("document.querySelector('#local-drafts').hidden && !document.querySelector('#local-drafts .item')"))
+ await evaluate("document.querySelector('.drafts-toggle').click()")
  for(let i=0;i<300&&!await evaluate("!!document.querySelector('.current')");i++)await wait(100)
  assert.ok(await evaluate("!!document.querySelector('.current')"),await evaluate("document.body.innerText.slice(-500)"))
+ assert.ok(await evaluate("document.querySelector('.drafts-toggle').ariaExpanded==='true' && !!document.querySelector('#local-drafts input')"))
  assert.ok(existsSync(join(sandbox,'Drafts')), 'Expected a sandboxed draft store')
  const invoke=(name,args={})=>evaluate('window.__TAURI_INTERNALS__.invoke('+JSON.stringify(name)+','+JSON.stringify(args)+')')
  assert.equal(await evaluate("document.querySelectorAll('.olw-ribbon [role=tab]').length"),8)
@@ -457,6 +460,7 @@ await withCleanup(async()=>{
  const draft=(await invoke('draft_index',{query:marker})).drafts[0]
  await evaluate('location.reload()')
  await wait(1200)
+ await click('.drafts-toggle')
  await evaluate("Array.from(document.querySelectorAll('.item')).find(b=>b.innerText.includes('Writer test')).click()")
  await wait(600)
  const type=async (sel,val)=>{await evaluate("(()=>{let el=document.querySelector('"+sel+"');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,'"+val+"');el.dispatchEvent(new Event('input',{bubbles:true}))})()");await wait(120)}
@@ -566,6 +570,7 @@ await withCleanup(async()=>{
  assert.equal((await invoke('accounts')).length,0)
  await evaluate('location.reload()')
  await wait(1000)
+ await click('.drafts-toggle')
  await evaluate(`Array.from(document.querySelectorAll('.item')).find(b=>b.innerText.includes('${marker}')).click()`)
  await wait(250)
  assert.equal(await evaluate("document.querySelector('.tiptap').textContent"),'測試 Writer')
@@ -724,6 +729,7 @@ await withCleanup(async()=>{
  assert.ok(await evaluate("document.querySelectorAll('.draft-tabs-select').length>=2"))
  const latest=(await invoke('history',{id:post.id}))[0].html
  assert.ok(!latest.includes('loading=')&&!latest.includes('decoding=')&&latest.includes('attachments/')&&!latest.includes('base64'),'saved HTML must be file backed')
+ await evaluate("document.querySelector('.drafts-toggle[aria-expanded=false]')?.click()")
  await evaluate("document.querySelector('aside .item').click()")
  await wait(800)
  assert.equal(await evaluate("document.querySelector('.tiptap img[src$=png]')?.naturalWidth"),320,'reopened file')

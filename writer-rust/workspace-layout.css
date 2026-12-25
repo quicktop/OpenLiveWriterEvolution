@@ -21,8 +21,46 @@
 dialog:has(>.dialog-corner){padding-inline-end:48px}
 dialog>.dialog-corner{margin-inline-end:-37px}
 dialog .terms>.row:first-child{justify-content:space-between}
-dialog :is(.writer-tool-list,.link) button,dialog :has(>.link)>button:not(.primary){border:1px solid var(--dialog-border,#ccd9d7);border-radius:6px;padding:6px 10px;margin-block:3px}
-dialog .writer-tool-list button{justify-content:flex-start}
+dialog .link button,dialog :has(>.link)>button:not(.primary){border:1px solid var(--dialog-border,#ccd9d7);border-radius:6px;padding:6px 10px;margin-block:3px}
+.writing-area aside .sidebar-command{
+ flex:none;justify-content:flex-start;gap:10px;padding:9px 12px;
+ border:1px solid var(--dialog-border);background:var(--dialog-surface);
+ color:var(--dialog-text);font-weight:600;box-shadow:0 1px 2px #102c3810
+}
+.writing-area aside>.sidebar-command{margin-top:7px}
+.writing-area aside>.drafts-toggle b{margin-inline-start:auto;font-size:12px;font-variant-numeric:tabular-nums}
+.writing-area aside>.drafts-toggle[aria-expanded=false] svg:last-child{transform:rotate(-90deg)}
+.writing-area aside>.drafts-toggle[aria-expanded=true]{background:var(--dialog-hover)}
+.writing-area aside>#settings{margin-top:auto}
+#local-drafts>label{margin:8px 0;position:sticky;top:0;z-index:1}
+#local-drafts .item{scroll-margin-top:52px}
+@container (max-width:190px){
+ .writing-area aside>.sidebar-command{padding-inline:7px;gap:5px}
+}
+.writing-area aside .sidebar-command svg{color:var(--dialog-focus);width:19px;height:19px}
+.writing-sidebar .writing-actions{display:grid;grid-template-columns:minmax(0,1fr)}
+.writer-tool-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+dialog .writer-tool-grid button{
+ display:flex;flex-direction:column;justify-content:flex-start;align-items:center;
+ gap:10px;min-width:0;min-height:118px;padding:15px 8px 12px;
+ border:1px solid var(--dialog-border);border-radius:10px;background:var(--dialog-surface);
+ color:var(--dialog-text);font-weight:600;line-height:1.4;text-align:center;
+ overflow-wrap:anywhere;text-wrap:balance;box-shadow:0 2px 4px #102c380a
+}
+.writer-tool-grid .tool-icon{
+ display:grid;place-items:center;width:42px;height:42px;border-radius:11px;color:white;
+ box-shadow:inset 0 1px 0 #ffffff38,0 2px 4px #102c381a
+}
+.writer-tool-grid .tool-icon svg{width:24px;height:24px;stroke-width:1.8}
+:is(dialog .writer-tool-grid button,.writing-area aside .sidebar-command):enabled:hover{
+ background:var(--dialog-hover);border-color:var(--dialog-focus);color:var(--dialog-text)
+}
+:is(.writer-tool-grid button,aside .sidebar-command):focus-visible{outline:2px solid var(--dialog-focus);outline-offset:2px}
+:is(.writer-tool-grid button,aside .sidebar-command):enabled:active{box-shadow:inset 0 2px 4px #102c3826}
+@media(max-width:640px){
+ .writer-tool-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(forced-colors:active){.writer-tool-grid .tool-icon{color:ButtonText}}
 dialog .link{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 dialog .link code{overflow-wrap:anywhere}
 dialog .accounts li button{overflow-wrap:anywhere;text-align:start}

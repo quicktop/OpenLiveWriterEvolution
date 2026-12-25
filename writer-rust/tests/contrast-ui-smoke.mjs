@@ -132,7 +132,9 @@ await withCleanup(async()=>{
  }
  for(const theme of process.argv[3]?[process.argv[3]]:['light','dark']){
   await page.evaluate(`localStorage.setItem('olw.theme','${theme}');localStorage.setItem('lang','zh');localStorage.setItem('writerAccount',${JSON.stringify(account.id)});window.stale=1;setTimeout(()=>location.reload(),0);0`)
-  await page.until("!window.stale&&!!document.querySelector('.tiptap')&&document.querySelectorAll('.item').length>1")
+  await page.until("!window.stale&&!!document.querySelector('.tiptap')&&!!document.querySelector('.drafts-toggle[aria-expanded=false]')")
+  await page.evaluate("document.querySelector('.drafts-toggle').click()")
+  await page.until("document.querySelectorAll('#local-drafts .item').length>1")
   await page.send('Emulation.setDeviceMetricsOverride',{width:1700,height:1000,deviceScaleFactor:1,mobile:false})
   await page.evaluate(HELPERS)
   if(await page.evaluate('document.documentElement.dataset.theme')!==theme)throw Error('Theme not applied: '+theme)
@@ -153,7 +155,12 @@ await withCleanup(async()=>{
   for(const tool of EXTRA){
    await page.evaluate("document.querySelector('[data-workspace-tools]').click()")
    await page.until(`!!document.querySelector('[data-tool="${tool}"]')`)
-   if(tool===EXTRA[0])await record(theme+' more tools')
+   if(tool===EXTRA[0]){
+    await record(theme+' more tools')
+    if(!await page.evaluate(`document.querySelectorAll('.writer-tool-grid button svg').length===8 &&
+     getComputedStyle(document.querySelector('.writer-tool-grid')).gridTemplateColumns.split(' ').length===4`))
+     throw Error('Expected eight tool icons in four columns')
+   }
    await page.evaluate(`document.querySelector('[data-tool="${tool}"]').click()`)
    await page.until(`!document.querySelector('[data-tool="${tool}"]')`)
    await sweep(theme+' '+tool)

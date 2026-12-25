@@ -1,6 +1,8 @@
 // Run on the isolated seeded WebView after reloading it with mockd attached.
 (async()=>{
  const wait=ms=>new Promise(r=>setTimeout(r,ms))
+ document.querySelector('.drafts-toggle[aria-expanded=false]')?.click()
+ await wait(100)
  const open=async title=>{const field=document.querySelector('aside input');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(field,title);field.dispatchEvent(new Event('input',{bubbles:true}));await wait(600);const b=[...document.querySelectorAll('aside button.item')].find(b=>b.textContent.includes(title));if(!b)throw Error(title);b.click();await wait(450)}
  for(const title of ['非常非常','Supercal','短標題','表格屬性測試文章','模擬已發布'])await open(title)
  const q=s=>document.querySelector(s)
