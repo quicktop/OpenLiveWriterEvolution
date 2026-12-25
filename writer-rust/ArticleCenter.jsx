@@ -3,7 +3,7 @@ import {invoke} from '@tauri-apps/api/core'
 import {Search,RefreshCw,Link2,FileText,HardDrive,Cloud,GitCompare,Files,X,Globe,Eye,SquarePen,Copy,ExternalLink,ArrowDown,ArrowUp,ChevronLeft,ChevronRight,ChevronDown} from 'lucide-react'
 import {Modal} from './Picture'
 import {useArticleImages,useCachedImages} from './ArticleImages.jsx'
-import {searchArgs,serverSearchArgs,localRows,remoteRows,facets,filterRemote,textOf,when,compare,hunks,linkState,canReconcile,statusLabel,errorText,code,syncNotes,mergePage,editValues,quickChanges,columns,columnPrefs,COLUMN_PREFS,defaultSort,sortRows} from './article-center.js'
+import {searchArgs,serverSearchArgs,localRows,remoteRows,facets,filterRemote,textOf,when,stamp,clock,countText,compare,hunks,linkState,canReconcile,statusLabel,errorText,code,syncNotes,mergePage,editValues,quickChanges,columns,columnPrefs,COLUMN_PREFS,defaultSort,sortRows} from './article-center.js'
 import './ArticleCenter.css'
 
 // Separate session lists by account, content kind, cache mode and batch size.
@@ -25,13 +25,7 @@ const cacheKey=(a,kind,cached,limit)=>JSON.stringify([a?.id,a?.settings?.site,a?
 const previewText=html=>html.split(/<\/(?:p|h[1-6]|li|blockquote|pre|div)>|<br\s*\/?>/i).map(textOf).filter(Boolean).join('\n\n')
 const SHOWN=600, SIZE=12
 // Smallest usable column widths for the compact (narrow or short window) table.
-const compactWidth={title:130,status:104,updated:126,id:86}
-function stamp(value){
- const d=new Date(value)
- if(!value||!Number.isFinite(+d))return ''
- const pad=n=>String(n).padStart(2,'0')
- return d.getFullYear()+'/'+pad(d.getMonth()+1)+'/'+pad(d.getDate())+' '+pad(d.getHours())+':'+pad(d.getMinutes())
-}
+const compactWidth={title:130,status:104,updated:176,id:86}
 function Body({t,item,Preview,accountId}){
  const web=useArticleImages(item.html,item.html,t,accountId?null:item.id,accountId)
  return <>{web.notice}<div className="ac-preview">{Preview?<Preview html={item.html} images={web.images} web={web}/>:previewText(item.html)}</div></>
@@ -421,8 +415,8 @@ export function ArticleCenter({t,close,open,current,flush,Preview,downloadImages
    if(alive.current){
     bumpImages(n=>n+1)
     say(result.failed?'error':'ok',result.failed
-    ?t(`已儲存 ${result.saved} 張，${result.failed} 張下載失敗。請確認連線後重試。`,`Saved ${result.saved}; ${result.failed} failed. Check your connection and retry.`)
-    :t(`已儲存 ${result.saved} 張圖片供離線使用。`,`Saved ${result.saved} images for offline use.`))
+    ?t(`已儲存 ${countText(result.saved,en)} 張，${countText(result.failed,en)} 張下載失敗。請確認連線後重試。`,`Saved ${countText(result.saved,en)}; ${countText(result.failed,en)} failed. Check your connection and retry.`)
+    :t(`已儲存 ${countText(result.saved,en)} 張圖片供離線使用。`,`Saved ${countText(result.saved,en)} images for offline use.`))
    }
   })
  }
@@ -445,8 +439,8 @@ export function ArticleCenter({t,close,open,current,flush,Preview,downloadImages
    if(!alive.current)return
    bumpImages(n=>n+1)
    say(failed||unavailable?'error':'ok',t(
-    `已快取 ${saved} 張圖片，${failed} 張失敗，${unavailable} 篇無法處理。`,
-    `Cached ${saved} images. ${failed} images failed and ${unavailable} items could not be processed.`))
+    `已快取 ${countText(saved,en)} 張圖片，${countText(failed,en)} 張失敗，${countText(unavailable,en)} 篇無法處理。`,
+    `Cached ${countText(saved,en)} images. ${countText(failed,en)} images failed and ${countText(unavailable,en)} items could not be processed.`))
   })
  }
  const locked=!!busy||(!local&&syncing)
@@ -498,7 +492,7 @@ export function ArticleCenter({t,close,open,current,flush,Preview,downloadImages
  <div className="ac-panes">
  <div className="ac-sources" role="navigation">
   <strong>{t('本機','Local')}</strong>
-  <button aria-pressed={local} className="ac-local" disabled={!accounts||!!busy||syncing} onClick={()=>pickAccount('')}><HardDrive/>{localLabel}{!query&&<small>{total}</small>}</button>
+  <button aria-pressed={local} className="ac-local" disabled={!accounts||!!busy||syncing} onClick={()=>pickAccount('')}><HardDrive/>{localLabel}{!query&&<small>{countText(total,en)}</small>}</button>
   <strong>{t('網站','Sites')}</strong>
   {accounts?.map(a=><button key={a.id} data-account={a.id} title={a.name} aria-pressed={accountId===a.id} disabled={!!busy||syncing} onClick={()=>pickAccount(a.id)}><Globe/><span>{a.name}</span></button>)}
   {accounts&&!accounts.length&&<p>{remoteError?errorText(t,remoteError):t('請先新增網站帳號。','Add a site account first.')}</p>}
@@ -543,9 +537,9 @@ export function ArticleCenter({t,close,open,current,flush,Preview,downloadImages
   <div className="ac-filters" data-site={!local}>
    <label className="ac-search"><Search/><input type="search" maxLength={200} aria-label={local?t('全文搜尋草稿','Search all drafts'):isPost?t('篩選網站文章','Filter site posts'):t('篩選網站頁面','Filter site pages')} placeholder={t('搜尋文章標題或內容','Search titles or content')} value={local?query:filter.query} onChange={e=>{if(local){setQuery(e.target.value);pageTo(0)}else filterBy('query',e.target.value)}}/></label>
    {!local&&<>
-    <select aria-label={t('狀態','Status')} value={filter.status} onChange={e=>filterBy('status',e.target.value)}><option value="">{t('全部狀態','All statuses')}</option>{options.status.map(o=><option key={o.value} value={o.value}>{statusLabel(t,o.value)} ({o.count})</option>)}</select>
-    <select aria-label={t('分類','Category')} value={filter.category} onChange={e=>filterBy('category',e.target.value)}><option value="">{t('全部分類','All categories')}</option>{options.categories.map(o=><option key={o.value} value={o.value}>{o.value} ({o.count})</option>)}</select>
-    <select aria-label={t('標籤','Tag')} value={filter.tag} onChange={e=>filterBy('tag',e.target.value)}><option value="">{t('全部標籤','All tags')}</option>{options.tags.map(o=><option key={o.value} value={o.value}>{o.value} ({o.count})</option>)}</select>
+    <select aria-label={t('狀態','Status')} value={filter.status} onChange={e=>filterBy('status',e.target.value)}><option value="">{t('全部狀態','All statuses')}</option>{options.status.map(o=><option key={o.value} value={o.value}>{statusLabel(t,o.value)} ({countText(o.count,en)})</option>)}</select>
+    <select aria-label={t('分類','Category')} value={filter.category} onChange={e=>filterBy('category',e.target.value)}><option value="">{t('全部分類','All categories')}</option>{options.categories.map(o=><option key={o.value} value={o.value}>{o.value} ({countText(o.count,en)})</option>)}</select>
+    <select aria-label={t('標籤','Tag')} value={filter.tag} onChange={e=>filterBy('tag',e.target.value)}><option value="">{t('全部標籤','All tags')}</option>{options.tags.map(o=><option key={o.value} value={o.value}>{o.value} ({countText(o.count,en)})</option>)}</select>
    </>}
   </div>
   {!local&&<div className="ac-dates">
@@ -558,7 +552,7 @@ export function ArticleCenter({t,close,open,current,flush,Preview,downloadImages
    {!local&&!inTrash&&downloadImages&&<button disabled={locked||!shown.length} onClick={()=>{say(null);setBatchPrompt(true)}}>{t('批次下載圖片','Download image batch')}</button>}
   </div>
   {batchPrompt&&<div className="ac-actions" role="group" aria-label={t('確認批次下載','Confirm batch download')}>
-   <p className="ac-meta">{t(`下載這 ${shown.length} 筆結果中的圖片供離線使用，可能會連線至外部圖片主機。`,`Cache images from these ${shown.length} results for offline use. This may contact external image hosts.`)}</p>
+   <p className="ac-meta">{t(`下載這 ${countText(shown.length,en)} 筆結果中的圖片供離線使用，可能會連線至外部圖片主機。`,`Cache images from these ${countText(shown.length,en)} results for offline use. This may contact external image hosts.`)}</p>
    <button disabled={locked||!shown.length} onClick={saveBatchImages}>{t('同意連線並下載','Allow connections and download')}</button>
    <button onClick={()=>setBatchPrompt(false)}>{t('取消','Cancel')}</button>
   </div>}
@@ -567,7 +561,7 @@ export function ArticleCenter({t,close,open,current,flush,Preview,downloadImages
   <div className="ac-view">
    <p className="ac-meta">{local?t('本機草稿 · 依目前頁面排序','Local drafts · sorted within the current page')
     :serverList?(inTrash?t('WordPress 回收桶','WordPress Trash'):t('WordPress 搜尋結果','WordPress search results'))+(serverList.query?' · '+serverList.query:'')
-    :cached?t('離線快取','Offline cache'):synced?t('上次同步 ','Last sync ')+stamp(synced.at).slice(-5):t('尚未同步','Not synced')}</p>
+    :cached?t('離線快取','Offline cache'):synced?t('上次同步 ','Last sync ')+clock(synced.at,en):t('尚未同步','Not synced')}</p>
    <details ref={columnsRef} className="ac-columns" onToggle={placeColumns} onBlur={e=>leaving(e,()=>{columnsRef.current.open=false})}><summary>{t('欄位','Columns')}</summary>
     <fieldset disabled={locked}>
      {Object.entries(columns).filter(([key])=>!local||!['id','slug'].includes(key)).map(([key,col])=><div key={key}>
@@ -595,7 +589,7 @@ export function ArticleCenter({t,close,open,current,flush,Preview,downloadImages
      {local&&r.id===current?.id&&<em>{t('編輯中','Open')}</em>}
      {!local&&isPost&&linkState(status,site,r.id)==='linked'&&<em>{t('已連結','Linked')}</em>}
     </span>:key==='status'?<span key={key} title={r.previousStatus?t('移入前狀態','Previous status')+' · '+statusLabel(t,r.previousStatus):undefined}><small className={'ac-status '+(local?'draft':r.status)}>{statusLabel(t,local?'draft':r.status)}</small></span>
-    :key==='updated'?<time key={key} title={when(r.updated,en)}>{stamp(r.updated)}</time>
+    :key==='updated'?<time key={key} title={when(r.updated,en)}>{stamp(r.updated,en)}</time>
     :<span key={key} title={key==='categories'?r.categories?.join(', '):key==='excerpt'?textOf(r.excerpt):r[key]}>
      {(key==='categories'?r.categories?.join(', '):key==='excerpt'?textOf(r.excerpt):r[key])||'—'}
     </span>)}
@@ -606,7 +600,7 @@ export function ArticleCenter({t,close,open,current,flush,Preview,downloadImages
     :!synced?t('按「同步」下載網站文章以供離線使用。','Press Sync to download site content for offline use.'):!posts.length?t('網站上沒有可讀取的文章','No readable posts on the site'):t('沒有符合篩選條件的文章','No posts match the filters')}</p>}
   </div>
   <div className="ac-pages">
-   {!local?t('顯示 '+count+' 篇，已載入 '+posts.length+' 篇',count+' of '+posts.length+' loaded'):t('顯示第 '+(count?page*SIZE+1:0)+'–'+(page*SIZE+visible.length)+' 篇，共 '+count+' 篇',(count?page*SIZE+1:0)+'–'+(page*SIZE+visible.length)+' of '+count)}
+   {!local?t('顯示 '+countText(count,en)+' 篇，已載入 '+countText(posts.length,en)+' 篇',countText(count,en)+' of '+countText(posts.length,en)+' loaded'):t('顯示第 '+countText(count?page*SIZE+1:0,en)+'–'+countText(page*SIZE+visible.length,en)+' 篇，共 '+countText(count,en)+' 篇',countText(count?page*SIZE+1:0,en)+'–'+countText(page*SIZE+visible.length,en)+' of '+countText(count,en))}
    {!local&&(serverList?serverList.more:!full&&synced?.more)&&<button disabled={locked} onClick={()=>serverList?searchSite({append:true,nextField:serverList.field,query:serverList.query}):sync({append:true})}>{t('載入更多','Load more')}</button>}
    {!modal&&message}
    {!previewing&&busy==='images'&&<span role="status">{t('正在下載圖片…','Downloading images…')}</span>}

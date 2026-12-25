@@ -82,7 +82,10 @@ export function when(gmt,en){
  const s=text(gmt)
  if(!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(s))return ''
  const d=new Date(s.endsWith('Z')?s:s+'Z')
- return Number.isNaN(d.getTime())?'':d.toLocaleString(en?'en':'zh-TW',{dateStyle:'medium',timeStyle:'short'})
+ return Number.isNaN(d.getTime())?'':d.toLocaleString(en?'en-US':'zh-TW',{dateStyle:'medium',timeStyle:'short'})
+}
+export function countText(n,en){
+ return new Intl.NumberFormat(en?'en-US':'zh-TW').format(Number(n)||0)
 }
 export const isFuture=(utc,now=Date.now())=>!!utc&&new Date(utc+'Z').getTime()>now
 

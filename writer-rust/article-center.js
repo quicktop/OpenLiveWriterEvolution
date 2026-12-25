@@ -105,7 +105,7 @@ export const columns={
  title:{label:['文章標題','Post title'],width:300,visible:true},
  status:{label:['狀態','Status'],width:100,visible:true},
  categories:{label:['分類','Category'],width:140,visible:true},
- updated:{label:['最後更新','Last updated'],width:150,visible:true},
+ updated:{label:['最後更新','Last updated'],width:190,visible:true},
  id:{label:['WordPress ID','WordPress ID'],width:100},
  slug:{label:['網址代稱','Slug'],width:160},
  excerpt:{label:['摘要','Excerpt'],width:240},
@@ -238,12 +238,36 @@ export function filterRemote(posts,{query='',status='',category='',tag='',from='
  })
 }
 
+const localeOf=en=>en?'en-US':'zh-TW'
+/** Epoch milliseconds or WordPress GMT / ISO strings; zoneless values are UTC. */
+export function instant(v){
+ if(v===''||v==null)return null
+ const d=typeof v==='number'?new Date(v):new Date(/^\d{4}-\d\d-\d\dT[\d:.]+$/.test(v)?v+'Z':v)
+ return Number.isNaN(d.getTime())?null:d
+}
 /** Accepts epoch milliseconds or an ISO/WordPress date string; returns '' when unknown. */
 export function when(v,en){
  if(v===''||v==null)return ''
- const d=typeof v==='number'?new Date(v):new Date(/^\d{4}-\d\d-\d\dT[\d:.]+$/.test(v)?v+'Z':v)
- if(Number.isNaN(d.getTime()))return text(v)
- return d.toLocaleString(en?'en-US':'zh-TW',{year:'numeric',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'})
+ const d=instant(v)
+ if(!d)return text(v)
+ return d.toLocaleString(localeOf(en),{year:'numeric',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'})
+}
+/** Compact list stamp that follows the UI locale and the same instant as `when`. */
+export function stamp(v,en){
+ if(!v)return ''
+ const d=instant(v)
+ if(!d)return ''
+ return d.toLocaleString(localeOf(en),{year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:!!en})
+}
+/** Clock time for “last sync”, locale-aware. */
+export function clock(v,en){
+ if(!v)return ''
+ const d=instant(v)
+ if(!d)return ''
+ return d.toLocaleTimeString(localeOf(en),{hour:'2-digit',minute:'2-digit',hour12:!!en})
+}
+export function countText(n,en){
+ return new Intl.NumberFormat(localeOf(en)).format(Number(n)||0)
 }
 
 // ---- Diff --------------------------------------------------------------------------------

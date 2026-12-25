@@ -3,7 +3,7 @@ import {invoke} from '@tauri-apps/api/core'
 import {Globe,RefreshCw,Search,Download,History,Tags,Save,Trash2,CalendarClock,FileText} from 'lucide-react'
 import {Modal} from './Picture'
 import {compare,hunks} from './article-center.js'
-import {STATUS_FILTERS,SETTABLE,itemArgs,linksOnImport,toUtc,when,statusProblem,statusLabel,errorText,acfText,acfChanges,termPayload,termProblem,termTree,descendants,confirmText} from './site-manager.js'
+import {STATUS_FILTERS,SETTABLE,itemArgs,linksOnImport,toUtc,when,countText,statusProblem,statusLabel,errorText,acfText,acfChanges,termPayload,termProblem,termTree,descendants,confirmText} from './site-manager.js'
 import './SiteManager.css'
 
 const SHOWN=400
@@ -258,7 +258,7 @@ export function SiteManager({t,close,open}){
    </div>
    <ul className="sm-list" aria-label={t('分類項目','Terms')}>
     {tree.slice(0,SHOWN).map(x=><li key={x.id} className="sm-term" style={{paddingLeft:Math.min(x.depth,6)*14}}>
-     <button type="button" disabled={!!busy} className={form?.id===x.id?'on':''} onClick={()=>setForm({id:x.id,name:x.name,original:x.name,slug:x.slug||'',description:x.description||'',parent:x.parent||0})}><b>{x.name}</b><small>{x.slug} · {x.count??0}</small></button>
+     <button type="button" disabled={!!busy} className={form?.id===x.id?'on':''} onClick={()=>setForm({id:x.id,name:x.name,original:x.name,slug:x.slug||'',description:x.description||'',parent:x.parent||0})}><b>{x.name}</b><small>{x.slug} · {countText(x.count??0,en)}</small></button>
      <button type="button" className="sm-icon" aria-label={t(`刪除 ${x.name}`,`Delete ${x.name}`)} disabled={!!busy} onClick={()=>deleteTerm(x)}><Trash2/></button>
     </li>)}
    </ul>
