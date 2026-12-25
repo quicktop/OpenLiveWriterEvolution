@@ -438,6 +438,97 @@ fn scale_benchmark_ten_thousand_articles() {
     }
 }
 
+fn median_ms(rounds: usize, f: &dyn Fn() -> usize) -> f64 {
+    let mut times: Vec<f64> = (0..rounds)
+        .map(|_| {
+            let s = Instant::now();
+            std::hint::black_box(f());
+            s.elapsed().as_secs_f64() * 1e3
+        })
+        .collect();
+    times.sort_by(f64::total_cmp);
+    times[rounds / 2]
+}
+
+fn long_html(marker: &str) -> String {
+    format!(
+        "{}<p>needle {marker}</p>{}",
+        "<!-- wp:paragraph --><p>軟體與 editor 可以 WordPress 長段落 filler text.</p><!-- /wp:paragraph -->".repeat(800),
+        "<p>tail</p>".repeat(40)
+    )
+}
+
+/// Long drafts keep search order, excerpts and exact HTML when switching.
+/// 長文搜尋維持分頁順序與摘要，切換後 HTML 必須完全相同。
+#[test]
+fn scale_long_drafts_search_excerpt_and_switch_are_exact() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("Drafts");
+    let mut saved = Vec::new();
+    for i in 0..6 {
+        let html = format!("{}<p>draft {i}</p>", long_html("長文關鍵字"));
+        saved.push(save(&root, Draft { id: String::new(), title: format!("長文 {i}"), html, revision: 0, updated: 0 }).unwrap());
+    }
+    let page = index_page(&root, "長文關鍵字", 0, 50).unwrap();
+    assert_eq!(page.total, 6);
+    assert_eq!(page.drafts.len(), 6);
+    let hits = search(&root, "長文關鍵字", 0, 50).unwrap();
+    assert_eq!(hits.iter().map(|h| h.id.as_str()).collect::<Vec<_>>(), page.drafts.iter().map(|d| d.id.as_str()).collect::<Vec<_>>());
+    for hit in &hits {
+        assert!(hit.excerpt.contains("長文關鍵字"), "{}", hit.excerpt);
+        let loaded = load(&root, &hit.id).unwrap();
+        let original = saved.iter().find(|d| d.id == hit.id).unwrap();
+        assert_eq!(loaded.html, original.html);
+        let body = search::text(&original.html);
+        assert_eq!(hit.excerpt, search::excerpt(&body, &search::terms("長文關鍵字")));
+    }
+    let mixed = search(&root, "WordPress 軟體", 0, 3).unwrap();
+    assert_eq!(mixed.len(), 3);
+    let rest = search(&root, "WordPress 軟體", 3, 3).unwrap();
+    assert_eq!(rest.len(), 3);
+    assert!(mixed.iter().all(|a| rest.iter().all(|b| a.id != b.id)));
+    assert_eq!(index_page(&root, "WordPress 軟體", 0, 1).unwrap().total, 6);
+    assert_same_pages(&root, &["", "長文關鍵字", "WordPress", "軟體", "needle", "draft 5"]);
+}
+
+/// Repeatable timing of long-article excerpt, search and switching.
+/// Median of seven; not a pass/fail timing assertion.
+/// `cargo test --release scale_benchmark_long_articles -- --ignored --nocapture`
+/// 長文摘錄、搜尋與切換的可重複計時；只印中位數。
+#[test]
+#[ignore = "manual timing run"]
+fn scale_benchmark_long_articles() {
+    let html = format!(
+        "{}<p>needle 長文關鍵字</p>{}",
+        "<!-- wp:paragraph --><p>軟體與 editor 可以 WordPress 長段落 filler text.</p><!-- /wp:paragraph -->".repeat(4_000),
+        "<p>tail</p>".repeat(200)
+    );
+    let extracted = search::text(&html);
+    eprintln!(
+        "long html {} KB, text {} KB; excerpt hit {:.1} ms  miss {:.1} ms  text {:.1} ms",
+        html.len() >> 10,
+        extracted.len() >> 10,
+        median_ms(7, &|| search::excerpt(&extracted, &["長文關鍵字".into()]).len()),
+        median_ms(7, &|| search::excerpt(&extracted, &["無此詞".into()]).len()),
+        median_ms(7, &|| search::text(&html).len())
+    );
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("Drafts");
+    let mut ids = Vec::new();
+    for i in 0..12 {
+        ids.push(save(&root, Draft { id: String::new(), title: format!("長文 {i}"), html: format!("{html}<p>draft {i}</p>"), revision: 0, updated: 0 }).unwrap().id);
+    }
+    eprintln!(
+        "search 長文關鍵字 {:.1}  WordPress {:.1}  軟體 {:.1}  empty {:.1} ms; switch load {:.1}  index 軟體 {:.1} ms",
+        median_ms(7, &|| search(&root, "長文關鍵字", 0, 50).unwrap().len()),
+        median_ms(7, &|| search(&root, "WordPress", 0, 50).unwrap().len()),
+        median_ms(7, &|| search(&root, "軟體", 0, 50).unwrap().len()),
+        median_ms(7, &|| search(&root, "", 0, 50).unwrap().len()),
+        median_ms(7, &|| ids.iter().map(|id| load(&root, id).unwrap().html.len()).sum()),
+        median_ms(7, &|| index_page(&root, "軟體", 0, 50).unwrap().drafts.len())
+    );
+}
+
 #[test]
 fn scale_search_all_matches_every_page() {
     let (_tmp, root) = fixture(450);

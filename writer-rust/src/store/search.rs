@@ -203,34 +203,66 @@ fn fold(c: char) -> char {
     }
 }
 
+fn caseless(c: char) -> bool {
+    c.to_lowercase().eq(c.to_uppercase())
+}
+
+fn match_at(body: &str, byte: usize, term: &[char]) -> bool {
+    let mut chars = body[byte..].chars();
+    term.iter().all(|&want| chars.next().is_some_and(|c| fold(c) == want))
+}
+
 /// A short window of `body` around the first hit of any term, or its start.
+/// Caseless terms (CJK, digits) use substring search; others fold as they
+/// scan. Long articles are not copied into a `Vec<char>` first.
+/// 長文摘要：無大小寫的詞直接找子字串，其餘逐字折疊；不必先複製整篇字元。
 pub(crate) fn excerpt(body: &str, terms: &[String]) -> String {
     const BEFORE: usize = 40;
     const LENGTH: usize = 160;
-    let chars: Vec<char> = body.chars().collect();
-    let terms: Vec<Vec<char>> = terms
+    let parsed: Vec<(&str, Vec<char>)> = terms
         .iter()
-        .map(|t| t.chars().map(fold).collect())
-        .filter(|t: &Vec<char>| !t.is_empty())
+        .map(|t| (t.as_str(), t.chars().map(fold).collect::<Vec<_>>()))
+        .filter(|(_, t)| !t.is_empty())
         .collect();
-    // Stops at the first hit; long articles are not folded to the end.
-    let hit = if terms.is_empty() {
-        None
-    } else {
-        (0..chars.len()).find(|&i| {
-            terms.iter().any(|t| {
-                chars.len() - i >= t.len() && t.iter().zip(&chars[i..]).all(|(&a, &b)| a == fold(b))
-            })
-        })
-    };
+    let mut hit = None;
+    if !parsed.is_empty() {
+        let mut uncased_byte = None;
+        for (raw, folded) in &parsed {
+            if folded.iter().copied().all(caseless) {
+                if let Some(byte) = body.find(raw) {
+                    uncased_byte = Some(uncased_byte.map_or(byte, |prev: usize| prev.min(byte)));
+                }
+            }
+        }
+        if let Some(byte) = uncased_byte {
+            hit = Some(body[..byte].chars().count());
+        }
+        let cased: Vec<&[char]> = parsed
+            .iter()
+            .filter(|(_, folded)| !folded.iter().copied().all(caseless))
+            .map(|(_, folded)| folded.as_slice())
+            .collect();
+        if !cased.is_empty() {
+            for (i, (byte, _)) in body.char_indices().enumerate() {
+                if hit.is_some_and(|h| i >= h) {
+                    break;
+                }
+                if cased.iter().any(|term| match_at(body, byte, term)) {
+                    hit = Some(i);
+                    break;
+                }
+            }
+        }
+    }
+    let total = body.chars().count();
     let start = hit.map_or(0, |h| h.saturating_sub(BEFORE));
-    let end = (start + LENGTH).min(chars.len());
+    let end = (start + LENGTH).min(total);
     let start = end.saturating_sub(LENGTH).min(start);
-    let mut s: String = chars[start..end].iter().collect();
+    let mut s: String = body.chars().skip(start).take(end - start).collect();
     if start > 0 {
         s.insert(0, '…');
     }
-    if end < chars.len() {
+    if end < total {
         s.push('…');
     }
     s
@@ -271,5 +303,63 @@ mod tests {
         assert_eq!(e.chars().count(), 162);
         assert_eq!(excerpt("Short TEXT", &["text".into()]), "Short TEXT");
         assert_eq!(excerpt("abc", &[]), "abc");
+    }
+
+    /// Previous excerpt: fold every character of a collected `Vec<char>`.
+    /// Kept as the oracle for long bodies, mixed case and window edges.
+    fn excerpt_oracle(body: &str, terms: &[String]) -> String {
+        const BEFORE: usize = 40;
+        const LENGTH: usize = 160;
+        let chars: Vec<char> = body.chars().collect();
+        let terms: Vec<Vec<char>> = terms
+            .iter()
+            .map(|t| t.chars().map(fold).collect())
+            .filter(|t: &Vec<char>| !t.is_empty())
+            .collect();
+        let hit = if terms.is_empty() {
+            None
+        } else {
+            (0..chars.len()).find(|&i| {
+                terms.iter().any(|t| {
+                    chars.len() - i >= t.len() && t.iter().zip(&chars[i..]).all(|(&a, &b)| a == fold(b))
+                })
+            })
+        };
+        let start = hit.map_or(0, |h| h.saturating_sub(BEFORE));
+        let end = (start + LENGTH).min(chars.len());
+        let start = end.saturating_sub(LENGTH).min(start);
+        let mut s: String = chars[start..end].iter().collect();
+        if start > 0 {
+            s.insert(0, '…');
+        }
+        if end < chars.len() {
+            s.push('…');
+        }
+        s
+    }
+
+    #[test]
+    fn excerpt_matches_oracle_on_long_mixed_and_edge_bodies() {
+        let long = format!("{}長文關鍵字{}", "軟體與 editor 可以 WordPress。".repeat(8_000), "尾".repeat(80));
+        let cases: &[(&str, &[&str])] = &[
+            (&long, &["長文關鍵字"]),
+            (&long, &["wordpress"]),
+            (&long, &["無此詞"]),
+            (&long, &["WordPress", "長文關鍵字"]),
+            ("Short TEXT and more", &["text"]),
+            ("前綴關鍵字", &["關鍵字"]),
+            (&format!("{}終點", "甲".repeat(30)), &["終點"]),
+            ("abc", &[]),
+            ("", &["x"]),
+            ("İstanbul", &["istanbul"]),
+        ];
+        for (body, terms) in cases {
+            let terms: Vec<String> = terms.iter().map(|t| (*t).to_string()).collect();
+            assert_eq!(excerpt(body, &terms), excerpt_oracle(body, &terms), "{terms:?}");
+        }
+        let near_end = format!("{}HIT{}", "a".repeat(200), "b".repeat(10));
+        let e = excerpt(&near_end, &["hit".into()]);
+        assert_eq!(e, excerpt_oracle(&near_end, &["hit".into()]));
+        assert!(e.starts_with('…') && !e.ends_with('…') && e.contains("HIT"));
     }
 }
