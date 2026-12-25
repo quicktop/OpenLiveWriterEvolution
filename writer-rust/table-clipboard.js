@@ -93,6 +93,27 @@ function paragraph(schema,line,breaks=false){
  return schema.nodes.paragraph.create(null,children)
 }
 
+// Preserve nested tables and their wrappers, but replace old values even in lists.
+function containsTable(node){
+ if(node.type.spec.tableRole==='table')return true
+ if(node.isTextblock)return false
+ for(let i=0;i<node.childCount;i++)if(containsTable(node.child(i)))return true
+ return false
+}
+
+function pastedCellContent(schema,cell,value){
+ const para=paragraph(schema,value,true)
+ const nodes=[]
+ let placed=false
+ cell.forEach(child=>{
+  if(!containsTable(child)){
+   if(!placed){nodes.push(para);placed=true}
+  }else nodes.push(child)
+ })
+ if(!placed)nodes.unshift(para)
+ return nodes.length===1?nodes[0]:Fragment.fromArray(nodes)
+}
+
 export function canConvertTextToTable(state){
  const {$from,$to,empty}=state.selection
  if(!(state.selection instanceof TextSelection)||empty||isInTable(state)
@@ -140,7 +161,7 @@ function refreshRect(tr,rect){
  return {...rect,table,map:TableMap.get(table)}
 }
 
-// Keep destination cell types, spans and style attributes when replacing their values.
+// Keep destination cell types, spans, style attributes and nested tables when replacing their values.
 export function pasteTableText(state,rows,dispatch){
  let rect=tableRectangle(state)
  if(!rect||!rows?.[0]?.length)return false
@@ -182,7 +203,7 @@ export function pasteTableText(state,rows,dispatch){
  }
  for(const [pos,value] of [...values].sort(([a],[b])=>b-a)){
   const cell=tr.doc.nodeAt(pos)
-  tr.replaceWith(pos+1,pos+cell.nodeSize-1,paragraph(state.schema,value,true))
+  tr.replaceWith(pos+1,pos+cell.nodeSize-1,pastedCellContent(state.schema,cell,value))
  }
  const updated=refreshRect(tr,rect)
  const start=updated.tableStart+updated.map.map[top*updated.map.width+left]
