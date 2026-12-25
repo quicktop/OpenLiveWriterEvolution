@@ -31,12 +31,19 @@ Look for **Writer Rust** under pre-releases. Choose Setup, the regular ZIP or th
 
 ### 編輯器 / Editor
 
-![Writer Rust editing a sample travel post with a callout and a table](writer-rust/docs/editor.png)
+![Writer Rust α75 editing a travel post with Local drafts collapsed in the new sidebar](writer-rust/docs/editor.png?v=75)
+
+<details>
+<summary>更多工具 / More tools</summary>
+
+![More tools with eight colorful tiles for managing sites, images, backups and accounts](writer-rust/docs/more-tools.png)
+
+</details>
 
 <details>
 <summary>文章中心 / Article Center</summary>
 
-![Article Center listing local sample drafts and actions](writer-rust/docs/article-center.png)
+![Article Center showing five local drafts with search, preview and editing controls](writer-rust/docs/article-center.png?v=75)
 
 </details>
 

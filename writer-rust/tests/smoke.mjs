@@ -93,6 +93,8 @@ await withCleanup(async()=>{
  }
  // Dedicated isolated fixture for protected image editing.
  if(screenshots){
+  ws.send(JSON.stringify({id:++id,method:'Emulation.setDeviceMetricsOverride',params:{width:1440,height:960,deviceScaleFactor:1,mobile:false}}))
+  await until('innerWidth===1440 && innerHeight===960')
   async function capture(name){
    await wait(500)
    const key=++id
@@ -117,7 +119,13 @@ await withCleanup(async()=>{
    await invoke('save',{draft:{id:'',revision:0,title:name,html,updated:0}})
   await openFixture(title)
   await click('#olw-rb-tab-home')
+  await click('.drafts-toggle[aria-expanded=true]')
   await capture('editor')
+  await click('[data-workspace-tools]')
+  await until("document.querySelectorAll('.writer-tool-grid button').length===8")
+  await capture('more-tools')
+  await click('dialog[open] .dialog-corner button')
+  await click('.drafts-toggle[aria-expanded=false]')
   await click('.center-button')
   await until("!!document.querySelector('.ac-list li button')")
   await capture('article-center')
