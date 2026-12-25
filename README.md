@@ -29,21 +29,18 @@ Look for **Writer Rust** under pre-releases. Choose Setup, the regular ZIP or th
 
 [回報問題 / Report a bug](https://github.com/quicktop/OpenLiveWriterEvolution/issues/new/choose) · [Release checklist](writer-rust/RELEASING.md)
 
-### 編輯器 / Editor
+### Writer Rust α75 · 編輯器 / Editor
 
-![Writer Rust α75 editing a travel post with Local drafts collapsed in the new sidebar](writer-rust/docs/editor.png?v=75)
+![Writer Rust α75 editing a coffee journal with Local drafts collapsed on the left and the Writing sidebar on the right](writer-rust/docs/0.4.0-alpha.75/editor.png)
 
-<details>
-<summary>更多工具 / More tools</summary>
+### 更多工具 / More tools
 
-![More tools with eight colorful tiles for managing sites, images, backups and accounts](writer-rust/docs/more-tools.png)
-
-</details>
+![More tools with eight colorful tiles for managing sites, images, backups and accounts](writer-rust/docs/0.4.0-alpha.75/more-tools.png)
 
 <details>
 <summary>文章中心 / Article Center</summary>
 
-![Article Center showing five local drafts with search, preview and editing controls](writer-rust/docs/article-center.png?v=75)
+![Article Center showing five local drafts with search, preview and editing controls](writer-rust/docs/0.4.0-alpha.75/article-center.png)
 
 </details>
 

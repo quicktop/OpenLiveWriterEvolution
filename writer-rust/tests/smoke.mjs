@@ -93,6 +93,8 @@ await withCleanup(async()=>{
  }
  // Dedicated isolated fixture for protected image editing.
  if(screenshots){
+  const photoDir=new URL('../docs/'+release+'/',import.meta.url)
+  mkdirSync(photoDir,{recursive:true})
   ws.send(JSON.stringify({id:++id,method:'Emulation.setDeviceMetricsOverride',params:{width:1440,height:960,deviceScaleFactor:1,mobile:false}}))
   await until('innerWidth===1440 && innerHeight===960')
   async function capture(name){
@@ -111,15 +113,18 @@ await withCleanup(async()=>{
     ws.addEventListener('message',message)
     ws.send(JSON.stringify({id:key,method:'Page.captureScreenshot',params:{format:'png'}}))
    })
-   writeFileSync(new URL('../docs/'+name+'.png',import.meta.url),Buffer.from(png,'base64'))
+   writeFileSync(new URL(name+'.png',photoDir),Buffer.from(png,'base64'))
   }
-  const title='在河岸遇見城市的第一道光'
-  const html='<p>早上六點，沿著河堤從橋下出發。水面映著淡金色的天光，沿途只有幾輛單車經過。</p><h2>出門前的準備</h2><div style="background-color:#e8f5e9;border-left:4px solid #15816e;padding:12px 18px"><p><strong>拍攝提醒</strong>　日出前二十分鐘抵達，留點時間尋找構圖。</p></div><h2>沿途停留的三個地方</h2><table><tbody><tr><th>時間</th><th>地點</th><th>拍攝主題</th></tr><tr><td>06:00</td><td>河濱步道</td><td>清晨的倒影</td></tr><tr><td>06:30</td><td>白色拱橋</td><td>晨光與剪影</td></tr><tr><td>07:00</td><td>老街</td><td>市場的早餐攤</td></tr></tbody></table>'
+  const title='把咖啡館搬回家：週末手沖筆記'
+  const html='<p>星期六早上，我把同一包豆子分成兩份，試著只改變水溫，看看杯子裡的味道差多少。</p><h2>今天的沖煮配方</h2><div style="background-color:#fff3dc;border-left:4px solid #c6751b;padding:10px 16px"><p><strong>一人份</strong>　咖啡豆 15 克，熱水 240 克。先用 30 克水悶蒸 30 秒，再分兩次注水。</p></div><h2>兩杯咖啡的風味比較</h2><table><tbody><tr><th>水溫</th><th>剛沖好</th><th>稍微放涼後</th></tr><tr><td>88°C</td><td>淡淡的花香</td><td>像蜂蜜檸檬，尾韻清爽</td></tr><tr><td>93°C</td><td>烤堅果與焦糖香</td><td>口感厚實，帶一點可可苦味</td></tr></tbody></table>'
   for(const name of ['春天的植物觀察日記','用手機記錄旅行風景','巷口咖啡店的午後',title])
    await invoke('save',{draft:{id:'',revision:0,title:name,html,updated:0}})
   await openFixture(title)
   await click('#olw-rb-tab-home')
   await click('.drafts-toggle[aria-expanded=true]')
+  await click('[name=ribbon-quick-right]')
+  await until("!!document.querySelector('.writing-sidebar')")
+  await evaluate("document.querySelector('.tiptap').focus()")
   await capture('editor')
   await click('[data-workspace-tools]')
   await until("document.querySelectorAll('.writer-tool-grid button').length===8")

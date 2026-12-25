@@ -10,21 +10,18 @@ Writer Rust 可離線撰寫 WordPress 文章，並排編輯 HTML 與檢視預覽
 
 [Code signing policy／程式碼簽章政策](writer-rust/SIGNING.md) · [Privacy／隱私權](writer-rust/PRIVACY.md)
 
-### 編輯器
+### Writer Rust α75 · 編輯器
 
-![Writer Rust α75 編輯旅遊文章，左側欄的本機草稿已收合](writer-rust/docs/editor.png?v=75)
+![用 Writer Rust α75 編輯週末手沖筆記，左側本機草稿已收合，右側顯示文章大綱與寫作工具](writer-rust/docs/0.4.0-alpha.75/editor.png)
 
-<details>
-<summary>更多工具</summary>
+### 更多工具
 
-![更多工具以八個彩色圖示方塊呈現網站、圖片、備份與帳號管理功能](writer-rust/docs/more-tools.png)
-
-</details>
+![更多工具以八個彩色圖示方塊呈現網站、圖片、備份與帳號管理功能](writer-rust/docs/0.4.0-alpha.75/more-tools.png)
 
 <details>
 <summary>文章中心</summary>
 
-![文章中心列出五篇本機草稿，提供搜尋、預覽與編輯功能](writer-rust/docs/article-center.png?v=75)
+![文章中心列出五篇本機草稿，提供搜尋、預覽與編輯功能](writer-rust/docs/0.4.0-alpha.75/article-center.png)
 
 </details>
 
