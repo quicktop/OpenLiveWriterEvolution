@@ -12,13 +12,16 @@ const canvasOf=(w,h)=>{const c=document.createElement('canvas');c.width=Math.max
  * format. Resolves to [{src,alt,error}] in the same order; failures keep the input src and set error.
  * The parent can use this for pictures already in the post. 批次浮水印：保留尺寸與格式，只加上浮水印。
  */
-export async function watermarkImages(images,s,{logo=null,keep=true,onProgress}={}){
+export async function watermarkImages(images,s,{logo=null,keep=true,onProgress,signal}={}){
  const out=[]
  for(const [i,item] of (images||[]).entries()){
+  if(signal?.aborted){out.push({src:item.src,alt:item.alt||'',error:'cancel'});onProgress?.(i+1);continue}
   try{
    const img=await loadImage(item.src)
+   if(signal?.aborted){out.push({src:item.src,alt:item.alt||'',error:'cancel'});onProgress?.(i+1);continue}
    const settings=watermarkOnly(s,item.src,img.width)
    const src=await processPicture(img,item.src,{...settings,crop:100,angle:0,logo:s.logo?logo:null,fallback:true})
+   if(signal?.aborted){out.push({src:item.src,alt:item.alt||'',error:'cancel'});onProgress?.(i+1);continue}
    if(keep&&src!==item.src)await originalStore().remember(src,item.src,pictureRecipe(settings,{},validLogo(logo?.src)?logo.src:''))
    out.push({src,alt:item.alt||'',error:''})
   }catch(e){out.push({src:item.src,alt:item.alt||'',error:String(e?.message||e)})}
@@ -106,8 +109,8 @@ export function PictureBatch({t,close,insert,initialMode='each',accountId,accoun
  const [busy,setBusy]=useState(false),[done,setDone]=useState(0),[warn,setWarn]=useState(''),[keep,setKeep]=useState(true)
  const [mode,setMode]=useState(()=>MODES.some(m=>m[0]===initialMode)?initialMode:'each'),[collage,setCollage]=useState(()=>normalizeCollage()),[collageAlt,setCollageAlt]=useState('')
  const [loading,setLoading]=useState(0)
- const file=useRef(null),live=useRef(true),working=useRef(false),logo=useLogo()
- useEffect(()=>()=>{live.current=false},[])
+ const file=useRef(null),live=useRef(true),working=useRef(false),abort=useRef(null),logo=useLogo()
+ useEffect(()=>()=>{live.current=false;abort.current?.abort()},[])
  async function add(files){
   // Nothing joins a run in progress: it would be dropped when the dialog closes. 處理中不接收新圖片。
   if(working.current)return
@@ -142,20 +145,24 @@ export function PictureBatch({t,close,insert,initialMode='each',accountId,accoun
  const lock=value=>{working.current=value;setBusy(value)}
  async function run(){
   if(mode==='collage')return runCollage()
+  const ctl=new AbortController();abort.current=ctl
   lock(true);setDone(0);setWarn('')
   const results=[]
   for(const i of items){
    if(!live.current)return
+   if(ctl.signal.aborted)break
    update(i.id,{status:'busy',error:''})
    try{
     const base=itemSettings(i,s,mode)
     const src=await processPicture(i.img,i.src,{...base,crop:100,angle:0,logo:s.logo?logo.img:null,fallback:true})
+    if(ctl.signal.aborted)break
     if(keep&&src!==i.src)await originalStore().remember(src,i.src,pictureRecipe(base,{},logo.img?logo.src:''))
     results.push({id:i.id,attrs:publishAttrs({src,alt:i.alt})});update(i.id,{status:'ok'})
    }catch(e){const m=String(e?.message||e);update(i.id,{status:'fail',error:m==='avif-unavailable'?t('此版本無法輸出 AVIF。','AVIF output is not available in this build.'):m})}
    setDone(n=>n+1)
   }
   if(!live.current)return
+  if(ctl.signal.aborted){setItems(x=>x.map(i=>({...i,status:'',error:''})));lock(false);setWarn(t('已取消。','Cancelled.'));return}
   if(!results.length){lock(false);setWarn(t('沒有圖片處理成功。','No image was processed.'));return}
   try{await insert(results.map(r=>r.attrs))}
   catch{setWarn(t('寫入圖片檔失敗，請確認磁碟空間與圖片大小。','Could not save images. Check disk space and file sizes.'));return}
@@ -166,6 +173,7 @@ export function PictureBatch({t,close,insert,initialMode='each',accountId,accoun
   setWarn(t(`已插入 ${results.length} 張，以下圖片失敗。`,`Inserted ${results.length}; the images below failed.`))
  }
  async function runCollage(){
+  const ctl=new AbortController();abort.current=ctl
   lock(true);setDone(0);setWarn('')
   let src
   try{
@@ -173,9 +181,11 @@ export function PictureBatch({t,close,insert,initialMode='each',accountId,accoun
    if(!r)throw new Error('invalid')
    const img=await loadImage(r.src)
    src=await processPicture(img,r.src,{...s,crop:100,angle:0,logo:s.logo?logo.img:null,fallback:true})
+   if(ctl.signal.aborted){if(live.current){lock(false);setWarn(t('已取消。','Cancelled.'))}return}
    if(keep&&src!==r.src)await originalStore().remember(src,r.src,pictureRecipe(s,{},logo.img?logo.src:''))
   }catch(e){if(live.current){lock(false);setWarn(t('無法產生拼圖，請減少圖片或縮小寬度。','Could not create the collage; use fewer pictures or a smaller width.')+' ('+String(e?.message||e)+')')}return}
   if(!live.current)return
+  if(ctl.signal.aborted){lock(false);setWarn(t('已取消。','Cancelled.'));return}
   setDone(items.length)
   const alt=collageAlt.trim()||items.map(i=>i.alt).filter(Boolean).join(t('、',', ')).slice(0,200)
   try{await insert([publishAttrs({src,alt})])}
@@ -223,7 +233,7 @@ export function PictureBatch({t,close,insert,initialMode='each',accountId,accoun
   <p role="status">{warn}{busy&&` ${done}/${items.length}`}</p>
   {!busy&&blocker&&<p id="batch-blocker" className="batch-blocker" role="status">{blocker}</p>}
   {busy&&<progress max={items.length} value={done}/>}
-  <div className="row"><button disabled={busy} onClick={close}>{t('取消','Cancel')}</button>
+  <div className="row">{busy?<button type="button" onClick={()=>abort.current?.abort()}>{t('取消處理','Cancel processing')}</button>:<button disabled={busy} onClick={close}>{t('取消','Cancel')}</button>}
   <button className="primary" disabled={busy||!items.length||!!blocker} aria-describedby={!busy&&blocker?'batch-blocker':undefined} onClick={run}>{busy?t('處理中…','Processing…'):mode==='collage'?t(`合併 ${items.length} 張並插入`,`Combine ${items.length} & insert`):t(`處理並插入 ${items.length} 張`,`Process & insert ${items.length}`)}</button></div>
   </div></Modal>
 }

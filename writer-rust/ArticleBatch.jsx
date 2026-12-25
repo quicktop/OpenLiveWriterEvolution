@@ -63,13 +63,13 @@ export function ArticleBatch({t,draft,images,close,apply}){
   setBusy(true);setWarn('');setResult(null);setProgress([0,ready])
   try{
    const rows=await runBatch(snapshot,images,saveBatch(globalThis.localStorage,opts),{invoke,signal:abort.signal,onProgress:(n,m)=>{if(!abort.signal.aborted)setProgress([n,m])}})
-   if(abort.signal.aborted)return
+   if(abort.signal.aborted){setWarn(t('已取消。','Cancelled.'));return}
    setResult({html:snapshot,rows})
    if(!rows.some(r=>r.status==='ok'))setWarn(t('沒有圖片需要變更。','No picture needs changing.'))
   }catch(e){if(!abort.signal.aborted)setWarn(t('批次處理失敗：','Batch processing failed: ')+String(e?.message??e))}
-  finally{if(!abort.signal.aborted)setBusy(false)}
+  finally{setBusy(false)}
  }
- function cancel(){ctl.current?.abort();setBusy(false);setWarn(t('已取消。','Cancelled.'))}
+ function cancel(){ctl.current?.abort();setWarn(t('已取消。','Cancelled.'))}
  function commit(){
   if(!result)return
   if(latest.current!==result.html){setResult(null);setWarn(t('文章在處理期間已變更，請重新處理。','The article changed while processing; process again.'));return}

@@ -88,6 +88,34 @@ test('applying to a changed article is refused',async()=>{
  assert.throws(()=>applyBatch(HTML.replace(A,B),rows),/image/)
 })
 
+test('cancel during compression skips remaining pictures, does not save, and keeps original src',async()=>{
+ const TWO='<p><img src="'+A+'" alt="a"><img src="'+B+'" alt="b"></p>'
+ const abort=new AbortController()
+ const calls=[]
+ const invoke=async(cmd,args)=>{
+  calls.push([cmd,args])
+  if(cmd==='read_attachment')return BIG
+  if(cmd==='process_picture'){abort.abort();return SMALL}
+  if(cmd==='save_attachment')return OUT
+  throw Error('unexpected '+cmd)
+ }
+ const rows=await runBatch(TWO,new Map(),{onlySmaller:false},{invoke,signal:abort.signal})
+ assert.equal(calls.filter(c=>c[0]==='save_attachment').length,0,'cancelled compression must not write a new attachment')
+ assert.equal(calls.filter(c=>c[0]==='process_picture').length,1,'remaining pictures are not compressed after cancel')
+ assert.deepEqual(rows.map(r=>[r.status,r.reason||'',r.src]),[['skipped','cancel',A],['skipped','cancel',B]])
+ assert.equal(applyBatch(TWO,rows),TWO)
+})
+
+test('a failed compression keeps the original attachment src',async()=>{
+ const ONE='<p><img src="'+A+'" alt="keep"></p>'
+ const {calls,invoke}=fake({process:()=>{throw 'decode'}})
+ const rows=await runBatch(ONE,new Map(),{onlySmaller:false},{invoke})
+ assert.equal(rows[0].status,'fail')
+ assert.equal(rows[0].src,A)
+ assert.equal(calls.filter(c=>c[0]==='save_attachment').length,0)
+ assert.equal(applyBatch(ONE,rows),ONE)
+})
+
 // ---- Dialog ------------------------------------------------------------------------------
 const dom=new JSDOM('<!doctype html><div id="root"></div>',{pretendToBeVisual:true,url:'http://localhost/'})
 const g=globalThis,W=dom.window
@@ -151,6 +179,22 @@ test('dialog refuses to apply when the article changed meanwhile',async()=>{
  assert.match(v.host.textContent,/The article changed/)
  assert.equal(button(v.host,'Apply to article').disabled,true)
  assert.equal(v.state.applied.length,0)
+ await v.unmount()
+})
+
+test('dialog cancel stops an in-flight compression and does not apply',async()=>{
+ localStorage.clear()
+ let release
+ backend=fake({process:()=>new Promise(r=>{release=()=>r(SMALL)})})
+ const v=await mount('<p><img src="'+A+'" alt="a"><img src="'+B+'" alt="b"></p>')
+ await press(button(v.host,'Process'))
+ assert.ok(button(v.host,'Cancel'),'cancel stays available while compressing')
+ await press(button(v.host,'Cancel'))
+ release()
+ await M.act(async()=>{await sleep(20)})
+ assert.equal(backend.calls.filter(c=>c[0]==='save_attachment').length,0)
+ assert.equal(v.state.applied.length,0)
+ assert.equal(button(v.host,'Apply to article').disabled,true)
  await v.unmount()
 })
 

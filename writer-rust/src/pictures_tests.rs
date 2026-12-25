@@ -268,6 +268,84 @@ fn pictures_batch_reports_each_item_independently() {
 }
 
 #[test]
+fn pictures_batch_compresses_synthetic_images_to_the_requested_width() {
+    let sources = [
+        png_url(&gradient(80, 40, 255)),
+        png_url(&solid(64, 64, [20, 40, 80, 255])),
+        png_url(&gradient(48, 96, 255)),
+    ];
+    let originals = sources.clone();
+    let requests: Vec<_> = sources
+        .iter()
+        .cloned()
+        .map(|src| request(src, Some(16), OutputFormat::Jpeg))
+        .collect();
+    let results = process_batch(&requests);
+    assert_eq!(results.len(), 3);
+    for result in &results {
+        let out = decoded(result.as_ref().unwrap());
+        assert_eq!(out.width, 16);
+        assert!(result.as_ref().unwrap().starts_with("data:image/jpeg;base64,"));
+    }
+    for (request, original) in requests.iter().zip(originals.iter()) {
+        assert_eq!(&request.src, original, "compression must not rewrite the source data URL");
+    }
+}
+
+#[test]
+fn pictures_batch_watermark_mask_is_applied_to_each_synthetic_image() {
+    let mut overlay = solid(16, 8, [0, 0, 0, 0]);
+    overlay.pixels[..4].copy_from_slice(&[0, 0, 255, 255]);
+    let mask = png_url(&overlay);
+    let requests: Vec<_> = [
+        png_url(&solid(32, 16, [255, 0, 0, 255])),
+        png_url(&solid(16, 8, [0, 255, 0, 255])),
+    ]
+    .into_iter()
+    .map(|src| {
+        let mut req = request(src, Some(16), OutputFormat::Png);
+        req.mask = Some(mask.clone());
+        req
+    })
+    .collect();
+    let results = process_batch(&requests);
+    for result in results {
+        let out = decoded(&result.unwrap());
+        assert_eq!((out.width, out.height), (16, 8));
+        assert_eq!(out.pixel(0, 0), [0, 0, 255, 255], "watermark pixel");
+    }
+}
+
+#[test]
+fn pictures_failed_item_keeps_the_original_source_and_releases_the_gate() {
+    let src = png_url(&solid(8, 8, [1, 2, 3, 255]));
+    let original = src.clone();
+    let bad = request("data:,".into(), None, OutputFormat::Png);
+    let good = request(src.clone(), Some(4), OutputFormat::Png);
+    let results = process_batch(&[bad, good]);
+    assert_eq!(results[0], Err(error::INVALID_SOURCE));
+    assert!(results[1].is_ok());
+    assert_eq!(src, original);
+    assert_eq!(*RUNNING.lock().unwrap(), 0, "failed and successful work both release the decode slot");
+}
+
+#[test]
+fn pictures_batch_cancel_stops_remaining_work_and_keeps_originals() {
+    let first = request(png_url(&solid(12, 6, [9, 8, 7, 255])), Some(6), OutputFormat::Png);
+    let second = request(png_url(&solid(10, 10, [1, 1, 1, 255])), Some(5), OutputFormat::Jpeg);
+    let originals = [first.src.clone(), second.src.clone()];
+    let cancel = std::sync::atomic::AtomicBool::new(false);
+    let results = process_batch_until(&[first, second], || {
+        let already = cancel.swap(true, std::sync::atomic::Ordering::SeqCst);
+        already
+    });
+    assert!(results[0].as_ref().unwrap().starts_with("data:image/png;base64,"));
+    assert_eq!(results[1], Err(error::CANCELLED));
+    assert_eq!(originals[1], png_url(&solid(10, 10, [1, 1, 1, 255])));
+    assert_eq!(*RUNNING.lock().unwrap(), 0);
+}
+
+#[test]
 fn pictures_concurrent_calls_respect_the_gate() {
     let src = png_url(&gradient(120, 80, 255));
     let handles: Vec<_> = (0..8)

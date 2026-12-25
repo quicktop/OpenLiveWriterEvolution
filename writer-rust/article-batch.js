@@ -88,18 +88,22 @@ export async function runBatch(html,images,opts,{invoke,onProgress,signal}={}){
   try{
    if(!memo.has(c.src))memo.set(c.src,(async()=>{
     const source=await sourceData(c.src,images,invoke)
+    if(signal?.aborted)return {cancelled:true}
     if(typeof source!=='string'||!DATA.test(source))throw Error('image')
     const format=targetFormat(o.format,source)
     const request={src:source,width:o.width,format,quality:o.quality}
     const result=await invoke('process_picture',{request})
+    if(signal?.aborted)return {cancelled:true}
     if(typeof result!=='string'||!DATA.test(result))throw Error('image')
     const before=dataBytes(source),after=dataBytes(result)
     if(o.onlySmaller&&after>=before)return {next:null,before,after}
+    if(signal?.aborted)return {cancelled:true}
     const next=await invoke('save_attachment',{src:result})
     if(!isAttachment(next))throw Error('disk')
     return {next,before,after}
    })())
    const r=await memo.get(c.src)
+   if(r?.cancelled||signal?.aborted){out.push({...c,status:'skipped',reason:'cancel'});continue}
    out.push({...c,...r,status:r.next?'ok':'unchanged'})
   }catch(e){out.push({...c,status:'fail',error:String(e?.message??e)})}
   onProgress?.(++n,work)

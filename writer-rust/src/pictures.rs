@@ -47,6 +47,8 @@ pub mod error {
     pub const ENCODE: &str = "encode-failed";
     /// The worker thread was lost.
     pub const FAILED: &str = "failed";
+    /// The batch was cancelled before this picture was processed.
+    pub const CANCELLED: &str = "cancelled";
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
@@ -201,7 +203,22 @@ pub fn process(request: &Request) -> Result<String, &'static str> {
 /// Process many pictures in order; each item fails independently.
 /// 批次處理：逐張處理，單張失敗不影響其他張。
 pub fn process_batch(requests: &[Request]) -> Vec<Result<String, &'static str>> {
-    requests.iter().map(|r| limited(|| process(r))).collect()
+    process_batch_until(requests, || false)
+}
+
+/// Like [`process_batch`], but stops starting new pictures once `cancelled` returns true.
+/// Already finished items keep their results; remaining items report [`error::CANCELLED`].
+/// Source data URLs are never rewritten.
+pub fn process_batch_until(requests: &[Request], cancelled: impl Fn() -> bool) -> Vec<Result<String, &'static str>> {
+    let mut out = Vec::with_capacity(requests.len());
+    for request in requests {
+        if cancelled() {
+            out.push(Err(error::CANCELLED));
+            continue;
+        }
+        out.push(limited(|| process(request)));
+    }
+    out
 }
 
 /// Tauri command: `invoke('process_picture', { request })` → data URL string.
@@ -385,32 +402,37 @@ fn decode_png(bytes: &[u8]) -> DecodeResult {
     checked(width, height)?;
     let size = reader.output_buffer_size().ok_or(Some(error::TOO_LARGE))?;
     let mut buffer = vec![0u8; size];
-    let frame = reader.next_frame(&mut buffer).map_err(|_| None)?;
-    let data = &buffer[..frame.buffer_size()];
-    let channels = match frame.color_type {
-        png::ColorType::Grayscale => 1,
-        png::ColorType::GrayscaleAlpha => 2,
-        png::ColorType::Rgb => 3,
-        png::ColorType::Rgba => 4,
-        png::ColorType::Indexed => return Err(None),
-    };
-    if frame.bit_depth != png::BitDepth::Eight || frame.width != width || frame.height != height {
-        return Err(None);
-    }
-    let row = width as usize * channels;
-    let stride = frame.line_size;
-    let mut pixels = Vec::with_capacity(width as usize * height as usize * 4);
-    for y in 0..height as usize {
-        let line = data.get(y * stride..y * stride + row).ok_or(None)?;
-        for p in line.chunks_exact(channels) {
-            pixels.extend_from_slice(&match channels {
-                1 => [p[0], p[0], p[0], 255],
-                2 => [p[0], p[0], p[0], p[1]],
-                3 => [p[2], p[1], p[0], 255],
-                _ => [p[2], p[1], p[0], p[3]],
-            });
+    let pixels = {
+        let frame = reader.next_frame(&mut buffer).map_err(|_| None)?;
+        let data = &buffer[..frame.buffer_size()];
+        let channels = match frame.color_type {
+            png::ColorType::Grayscale => 1,
+            png::ColorType::GrayscaleAlpha => 2,
+            png::ColorType::Rgb => 3,
+            png::ColorType::Rgba => 4,
+            png::ColorType::Indexed => return Err(None),
+        };
+        if frame.bit_depth != png::BitDepth::Eight || frame.width != width || frame.height != height {
+            return Err(None);
         }
-    }
+        let row = width as usize * channels;
+        let stride = frame.line_size;
+        let mut pixels = Vec::with_capacity(width as usize * height as usize * 4);
+        for y in 0..height as usize {
+            let line = data.get(y * stride..y * stride + row).ok_or(None)?;
+            for p in line.chunks_exact(channels) {
+                pixels.extend_from_slice(&match channels {
+                    1 => [p[0], p[0], p[0], 255],
+                    2 => [p[0], p[0], p[0], p[1]],
+                    3 => [p[2], p[1], p[0], 255],
+                    _ => [p[2], p[1], p[0], p[3]],
+                });
+            }
+        }
+        pixels
+    };
+    drop(reader);
+    drop(buffer);
     Ok(Image { width, height, pixels })
 }
 
@@ -450,6 +472,7 @@ fn decode_jpeg(bytes: &[u8]) -> DecodeResult {
             }
         }
     }
+    drop(data);
     Ok(orient(Image { width, height, pixels }, orientation))
 }
 

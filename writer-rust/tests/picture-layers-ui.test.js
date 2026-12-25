@@ -295,6 +295,62 @@ test('PictureBatch waits for reads, then ignores drops and locks settings while 
  await unmount()
 })
 
+test('PictureBatch cancel stops remaining pictures and does not insert; originals stay',async()=>{
+ reset()
+ let release,inserted=null
+ handler=async cmd=>cmd==='process_picture'?new Promise(r=>{release=()=>r(OUT)}):null
+ const {host,unmount}=await mount(M.React.createElement(M.PictureBatch,{t:en,close(){},insert:async l=>{inserted=l}}))
+ await addFiles(host,[file('a.png'),file('b.png')])
+ const originals=[...host.querySelectorAll('.batch-list img')].map(img=>img.getAttribute('src'))
+ await M.act(async()=>{button(host,'Process & insert 2').click()});await M.act(tick)
+ const cancel=button(host,'Cancel processing')||button(host,'Cancel')
+ assert.ok(cancel&&!cancel.disabled,'batch processing can be cancelled')
+ await M.act(async()=>{cancel.click()});await M.act(tick)
+ release();await M.act(tick);await M.act(tick)
+ assert.equal(inserted,null,'cancelled batch does not insert processed pictures')
+ assert.equal(calls.filter(c=>c[0]==='process_picture').length,1,'remaining pictures are not processed after cancel')
+ assert.deepEqual([...host.querySelectorAll('.batch-list img')].map(img=>img.getAttribute('src')),originals)
+ await unmount()
+})
+
+test('PictureBatch bulk watermark cancel keeps each original and does not insert',async()=>{
+ reset()
+ let release,inserted=null
+ handler=async cmd=>cmd==='process_picture'?new Promise(r=>{release=()=>r(OUT)}):null
+ const {host,unmount}=await mount(M.React.createElement(M.PictureBatch,{t:en,close(){},insert:async l=>{inserted=l},initialMode:'watermark'}))
+ await addFiles(host,[file('a.png'),file('b.jpg','image/jpeg')])
+ const mark=host.querySelector('input[placeholder="©"]')
+ await M.act(async()=>{const set=Object.getOwnPropertyDescriptor(W.HTMLInputElement.prototype,'value').set;set.call(mark,'© me');mark.dispatchEvent(new W.Event('input',{bubbles:true}))})
+ const originals=[...host.querySelectorAll('.batch-list img')].map(img=>img.getAttribute('src'))
+ await M.act(async()=>{button(host,'Process & insert 2').click()});await M.act(tick)
+ const cancel=button(host,'Cancel processing')||button(host,'Cancel')
+ assert.ok(cancel&&!cancel.disabled,'watermark batch can be cancelled')
+ await M.act(async()=>{cancel.click()});await M.act(tick)
+ release();await M.act(tick);await M.act(tick)
+ assert.equal(inserted,null)
+ assert.equal(calls.filter(c=>c[0]==='keep_original').length,0)
+ assert.deepEqual([...host.querySelectorAll('.batch-list img')].map(img=>img.getAttribute('src')),originals)
+ await unmount()
+})
+
+test('watermarkImages cancel keeps remaining originals and does not remember them',async()=>{
+ reset()
+ const abort=new AbortController()
+ let n=0
+ handler=async cmd=>{
+  if(cmd!=='process_picture')return null
+  n++
+  if(n===1)abort.abort()
+  return OUT
+ }
+ const images=[{src:PNG,alt:'x'},{src:PNG+'Y',alt:'y'}]
+ const res=await M.watermarkImages(images,{...M.defaultSettings(PNG),mark:'©'},{keep:true,signal:abort.signal})
+ assert.equal(res[0].src,PNG,'in-flight watermark is discarded after cancel')
+ assert.equal(res[1].src,PNG+'Y')
+ assert.equal(res[1].error,'cancel')
+ assert.equal(calls.filter(c=>c[0]==='keep_original').length,0)
+})
+
 test('Picture dialog explains an invalid width and stays busy while copying',async()=>{
  reset()
  let release
