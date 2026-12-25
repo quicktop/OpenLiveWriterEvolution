@@ -492,12 +492,16 @@ function regenerate(node,schema,from,own,wrapped){
  return tag+rest
 }
 
+// Paragraph/heading delimiters may be rewritten when the block type or alignment changes.
+// Any other wrapper (Custom HTML, freeform, more, plugin blocks) stays as written.
+const flowWrap=wrap=>/^<!--\s*wp:(?:core\/)?(?:paragraph|heading)(?:\s|-->)/i.test(wrap?.prefix||'')
 // from: see regenerate(). own tells whether it is the block's own entry.
 function gutenbergWrap(node,html,from,own){
  const type=node.type.name,wrap=from?.wrap
  const plain=!FLOW.has(type)?toBlock(html):null
  const level=node.attrs.level,align=node.attrs.textAlign??null
  const realign=FLOW.has(type)&&(from?from.alignClass||from.original.attrs.textAlign==null:true)&&align!==(from?.original.attrs.textAlign??null)
+ if(own&&wrap&&!flowWrap(wrap)&&FLOW.has(from.type))return wrap.prefix+html+wrap.suffix
  if(own&&wrap&&!realign&&type===from.type&&!(type==='heading'&&level!==from.level))return wrap.prefix+html+wrap.suffix
  if(!FLOW.has(type))return plain??html
  // the look of the code or list block it was converted from
