@@ -2,9 +2,12 @@
 //! 發布中斷、重開草稿、切換網站與改圖後重試；只連本機模擬伺服器。
 use super::tests::{post, settings};
 use super::*;
-use std::io::{BufRead, BufReader, Write};
-use std::net::TcpListener;
-use std::sync::{Arc, Mutex};
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::{TcpListener, TcpStream};
+use std::sync::{
+    atomic::{AtomicBool, Ordering},
+    Arc, Mutex,
+};
 use std::thread::{self, JoinHandle};
 
 const FUTURE: &str = "2999-01-01T16:15:23";
@@ -16,6 +19,10 @@ enum Reply {
     Raw(u16, &'static str, &'static str),
     /// The request was read in full; the connection then breaks.
     Drop,
+    /// Hold the socket until the client times out.
+    Hang,
+    /// Status line and a truncated body, then the connection breaks.
+    Partial(&'static str),
 }
 struct Seen {
     line: String,
@@ -97,8 +104,27 @@ fn serve(mut s: TcpStream, log: &Mutex<Vec<Seen>>, answer: &dyn Fn(&Seen, usize)
                 let _ = s.shutdown(std::net::Shutdown::Both);
                 return;
             }
+            Reply::Hang => {
+                hang(&mut s);
+                return;
+            }
+            Reply::Partial(raw) => {
+                let _ = s.write_all(raw.as_bytes());
+                let _ = s.shutdown(std::net::Shutdown::Both);
+                return;
+            }
         };
         let _ = write!(s, "HTTP/1.1 {status} X\r\n{extra}Content-Length: {}\r\n\r\n{text}", text.len());
+    }
+}
+fn hang(s: &mut TcpStream) {
+    let _ = s.set_read_timeout(Some(Duration::from_secs(90)));
+    let mut buf = [0; 8];
+    loop {
+        match s.read(&mut buf) {
+            Ok(0) | Err(_) => return,
+            Ok(_) => {}
+        }
     }
 }
 const MEDIA: &str = "POST /wp-json/wp/v2/media ";
@@ -494,4 +520,333 @@ fn a_recovered_picture_without_an_id_can_still_become_the_featured_image() {
             }
         }
     }
+}
+
+/// Loopback FTP for publish retries. Each STOR is counted even when the reply is lost.
+struct Ftp {
+    port: u16,
+    stored: Arc<Mutex<Vec<(String, Vec<u8>)>>>,
+    stors: Arc<Mutex<usize>>,
+    stop: Arc<AtomicBool>,
+    thread: Option<JoinHandle<()>>,
+    addr: SocketAddr,
+}
+#[derive(Clone, Copy)]
+enum FtpFault {
+    DropAfterStor,
+    HangAfterStor,
+}
+impl Ftp {
+    fn start(fault: FtpFault) -> Ftp {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let stored = Arc::new(Mutex::new(Vec::new()));
+        let stors = Arc::new(Mutex::new(0));
+        let stop = Arc::new(AtomicBool::new(false));
+        let (files, count, halt) = (stored.clone(), stors.clone(), stop.clone());
+        let thread = thread::spawn(move || loop {
+            let (ctrl, _) = listener.accept().unwrap();
+            if halt.load(Ordering::SeqCst) {
+                return;
+            }
+            serve_ftp(ctrl, fault, files.clone(), count.clone());
+        });
+        Ftp { port: addr.port(), stored, stors, stop, thread: Some(thread), addr }
+    }
+    fn uploads(&self) -> usize {
+        *self.stors.lock().unwrap()
+    }
+    fn files(&self) -> usize {
+        self.stored.lock().unwrap().len()
+    }
+}
+impl Drop for Ftp {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::SeqCst);
+        let _ = TcpStream::connect(self.addr);
+        let ended = self.thread.take().unwrap().join();
+        if !thread::panicking() {
+            ended.unwrap();
+        }
+    }
+}
+fn serve_ftp(
+    mut ctrl: TcpStream,
+    fault: FtpFault,
+    stored: Arc<Mutex<Vec<(String, Vec<u8>)>>>,
+    stors: Arc<Mutex<usize>>,
+) {
+    let _ = ctrl.set_read_timeout(Some(Duration::from_secs(20)));
+    let _ = write!(ctrl, "220 loopback\r\n");
+    let (mut cwd, mut data) = ("/".to_owned(), None::<TcpListener>);
+    let reader = BufReader::new(ctrl.try_clone().unwrap());
+    for line in reader.lines() {
+        let Ok(line) = line else { break };
+        let (cmd, arg) = line.split_once(' ').unwrap_or((line.as_str(), ""));
+        let cmd = cmd.to_ascii_uppercase();
+        let reply = match cmd.as_str() {
+            "USER" => "331 password".to_owned(),
+            "PASS" => "230 ok".into(),
+            "TYPE" => "200 binary".into(),
+            "PWD" => format!("257 \"{cwd}\""),
+            "CWD" => {
+                cwd = if arg.starts_with('/') { arg.to_owned() } else if cwd == "/" { format!("/{arg}") } else { format!("{cwd}/{arg}") };
+                "250 ok".into()
+            }
+            "MKD" => format!("257 \"{arg}\""),
+            "SIZE" => stored.lock().unwrap().iter().find(|(name, _)| name == arg || cwd.ends_with(name) || name.ends_with(arg))
+                .map(|(_, bytes)| format!("213 {}", bytes.len()))
+                .unwrap_or_else(|| "550 missing".into()),
+            "PASV" => {
+                let l = TcpListener::bind("127.0.0.1:0").unwrap();
+                let p = l.local_addr().unwrap().port();
+                data = Some(l);
+                format!("227 Passive (127,0,0,1,{},{})", p / 256, p % 256)
+            }
+            "NLST" | "LIST" => {
+                let _ = write!(ctrl, "150 list\r\n");
+                if let Some(l) = data.take() {
+                    if let Ok((d, _)) = l.accept() {
+                        let _ = d.set_read_timeout(Some(Duration::from_secs(20)));
+                    }
+                }
+                "226 done".into()
+            }
+            "STOR" => {
+                *stors.lock().unwrap() += 1;
+                let _ = write!(ctrl, "150 send\r\n");
+                let mut bytes = Vec::new();
+                if let Some(l) = data.take() {
+                    if let Ok((mut d, _)) = l.accept() {
+                        let _ = d.set_read_timeout(Some(Duration::from_secs(20)));
+                        let _ = d.read_to_end(&mut bytes);
+                    }
+                }
+                stored.lock().unwrap().push((arg.to_owned(), bytes));
+                match fault {
+                    FtpFault::DropAfterStor => {
+                        let _ = ctrl.shutdown(std::net::Shutdown::Both);
+                        return;
+                    }
+                    FtpFault::HangAfterStor => {
+                        hang(&mut ctrl);
+                        return;
+                    }
+                }
+            }
+            "QUIT" => {
+                let _ = write!(ctrl, "221 bye\r\n");
+                break;
+            }
+            _ => "502 not implemented".into(),
+        };
+        if write!(ctrl, "{reply}\r\n").is_err() {
+            break;
+        }
+    }
+}
+fn ftp_job(root: &Path, site: &Site, ftp: &Ftp, id: Option<&str>) -> Job {
+    let mut j = match id {
+        Some(id) => reopened(root, id, &site.settings),
+        None => {
+            let id = draft(root, &[1]);
+            reopened(root, &id, &site.settings)
+        }
+    };
+    j.settings["route"] = json!("ftp");
+    j.settings["port"] = json!(ftp.port);
+    j.settings["host"] = json!("127.0.0.1");
+    j.settings["login"] = json!("local");
+    j.settings["secret"] = json!("test");
+    j.settings["folder"] = json!("images");
+    j.settings["public"] = json!("https://cdn.example/images/");
+    j
+}
+
+#[test]
+fn a_stored_upload_whose_response_vanishes_is_never_sent_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let kept = Arc::new(Mutex::new(0usize));
+    let seen = kept.clone();
+    let site = wordpress("a", move |q, _| {
+        if q.is(MEDIA) {
+            *seen.lock().unwrap() += 1;
+            Some(Reply::Drop)
+        } else {
+            None
+        }
+    });
+    let id = draft(root, &[1]);
+    assert_eq!(publish(root, reopened(root, &id, &site.settings)).unwrap_err(), "uncertain");
+    for _ in 0..3 {
+        assert_eq!(publish(root, reopened(root, &id, &site.settings)).unwrap_err(), "uncertain");
+    }
+    assert_eq!(*kept.lock().unwrap(), 1);
+    assert_eq!(site.uploads(), 1);
+    assert!(site.posts().is_empty());
+}
+
+#[test]
+fn a_partial_upload_response_is_never_sent_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let site = wordpress("a", |q, _| {
+        q.is(MEDIA).then_some(Reply::Partial(
+            "HTTP/1.1 201 Created\r\nContent-Type: application/json\r\nContent-Length: 80\r\n\r\n{\"id\":7,\"source_url\":\"https://a.invalid/",
+        ))
+    });
+    let id = draft(root, &[1]);
+    assert_eq!(publish(root, reopened(root, &id, &site.settings)).unwrap_err(), "uncertain");
+    assert_eq!(publish(root, reopened(root, &id, &site.settings)).unwrap_err(), "uncertain");
+    assert_eq!(site.uploads(), 1);
+    assert!(site.posts().is_empty());
+}
+
+#[test]
+fn a_timed_out_upload_is_never_sent_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let site = wordpress("a", |q, _| q.is(MEDIA).then_some(Reply::Hang));
+    let id = draft(root, &[1]);
+    assert_eq!(publish(root, reopened(root, &id, &site.settings)).unwrap_err(), "uncertain");
+    assert_eq!(publish(root, reopened(root, &id, &site.settings)).unwrap_err(), "uncertain");
+    assert_eq!(site.uploads(), 1);
+    assert!(site.posts().is_empty());
+    assert_eq!(status(root, &id).unwrap()["pending"], false);
+}
+
+#[test]
+fn a_stored_article_whose_response_vanishes_is_not_posted_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let kept = Arc::new(Mutex::new(Vec::<Value>::new()));
+    let seen = kept.clone();
+    let site = wordpress("a", move |q, _| {
+        if q.is("POST /wp-json/wp/v2/posts") {
+            seen.lock().unwrap().push(q.json());
+            Some(Reply::Drop)
+        } else {
+            None
+        }
+    });
+    let id = draft(root, &[1]);
+    assert_eq!(publish(root, reopened(root, &id, &site.settings)).unwrap_err(), "pending");
+    assert_eq!(kept.lock().unwrap().len(), 1);
+    for _ in 0..3 {
+        assert_eq!(publish(root, reopened(root, &id, &site.settings)).unwrap_err(), "pending");
+    }
+    assert_eq!(kept.lock().unwrap().len(), 1);
+    assert_eq!(site.posts().len(), 1);
+    assert_eq!(site.uploads(), 1);
+    assert_eq!(status(root, &id).unwrap()["pending"], true);
+}
+
+#[test]
+fn a_partial_article_response_is_not_posted_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let site = wordpress("a", |q, _| {
+        q.is("POST /wp-json/wp/v2/posts").then_some(Reply::Partial(
+            "HTTP/1.1 201 Created\r\nContent-Type: application/json\r\nContent-Length: 90\r\n\r\n{\"id\":42,\"status\":\"publish\"",
+        ))
+    });
+    let id = draft(root, &[1]);
+    assert_eq!(publish(root, reopened(root, &id, &site.settings)).unwrap_err(), "pending");
+    assert_eq!(publish(root, reopened(root, &id, &site.settings)).unwrap_err(), "pending");
+    assert_eq!(site.posts().len(), 1);
+    assert_eq!(site.uploads(), 1);
+}
+
+#[test]
+fn a_timed_out_article_write_stays_pending_and_is_not_posted_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let site = wordpress("a", |q, _| q.is("POST /wp-json/wp/v2/posts").then_some(Reply::Hang));
+    let id = draft(root, &[1]);
+    assert_eq!(publish(root, reopened(root, &id, &site.settings)).unwrap_err(), "pending");
+    let seen = site.total();
+    assert_eq!(publish(root, reopened(root, &id, &site.settings)).unwrap_err(), "pending");
+    assert_eq!(site.total(), seen);
+    assert_eq!(site.posts().len(), 1);
+    assert_eq!(site.uploads(), 1);
+    assert_eq!(status(root, &id).unwrap()["pending"], true);
+}
+
+#[test]
+fn a_timeout_before_any_write_can_be_retried_without_duplicating() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let site = wordpress("a", |q, nth| {
+        (q.is("GET /wp-json/wp/v2/users/me") && nth == 0).then_some(Reply::Hang)
+    });
+    let id = draft(root, &[1]);
+    assert_eq!(publish(root, reopened(root, &id, &site.settings)).unwrap_err(), "network");
+    assert_eq!(site.uploads(), 0);
+    assert!(site.posts().is_empty());
+    assert_eq!(status(root, &id).unwrap()["pending"], false);
+    assert_eq!(publish(root, reopened(root, &id, &site.settings)).unwrap()["post"], 42);
+    assert_eq!(site.uploads(), 1);
+    assert_eq!(site.posts().len(), 1);
+}
+
+#[test]
+fn an_update_whose_response_vanishes_is_not_posted_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let remote = post();
+    let item = remote.clone();
+    let kept = Arc::new(Mutex::new(0usize));
+    let seen = kept.clone();
+    let site = wordpress("a", move |q, _| {
+        if q.is("GET /wp-json/wp/v2/posts/42?") {
+            return Some(Reply::Json(item.clone()));
+        }
+        if q.is("POST /wp-json/wp/v2/posts/42") {
+            *seen.lock().unwrap() += 1;
+            return Some(Reply::Drop);
+        }
+        None
+    });
+    let id = draft(root, &[]);
+    let s = State { post: 42, version: version(&remote).unwrap(), ..Default::default() };
+    write_state(&root.join(format!("{id}.remote")), &s).unwrap();
+    assert_eq!(publish(root, reopened(root, &id, &site.settings)).unwrap_err(), "pending");
+    assert_eq!(*kept.lock().unwrap(), 1);
+    assert_eq!(publish(root, reopened(root, &id, &site.settings)).unwrap_err(), "pending");
+    assert_eq!(*kept.lock().unwrap(), 1);
+    assert_eq!(site.count("POST /wp-json/wp/v2/posts/42 "), 1);
+}
+
+#[test]
+fn an_ftp_upload_stored_without_confirmation_is_never_sent_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let site = wordpress("a", |_, _| None);
+    let ftp = Ftp::start(FtpFault::DropAfterStor);
+    let j = ftp_job(root, &site, &ftp, None);
+    let id = j.id.clone();
+    assert_eq!(publish(root, j).unwrap_err(), "uncertain");
+    assert_eq!((ftp.uploads(), ftp.files()), (1, 1));
+    assert!(site.posts().is_empty());
+    for _ in 0..3 {
+        assert_eq!(publish(root, ftp_job(root, &site, &ftp, Some(&id))).unwrap_err(), "uncertain");
+    }
+    assert_eq!((ftp.uploads(), ftp.files()), (1, 1));
+    assert!(site.posts().is_empty());
+}
+
+#[test]
+fn a_timed_out_ftp_upload_is_never_sent_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let site = wordpress("a", |_, _| None);
+    let ftp = Ftp::start(FtpFault::HangAfterStor);
+    let j = ftp_job(root, &site, &ftp, None);
+    let id = j.id.clone();
+    assert_eq!(publish(root, j).unwrap_err(), "uncertain");
+    assert_eq!((ftp.uploads(), ftp.files()), (1, 1));
+    assert_eq!(publish(root, ftp_job(root, &site, &ftp, Some(&id))).unwrap_err(), "uncertain");
+    assert_eq!((ftp.uploads(), ftp.files()), (1, 1));
+    assert!(site.posts().is_empty());
 }
