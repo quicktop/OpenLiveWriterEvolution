@@ -12,7 +12,7 @@
 .workspace article>header .modes{max-width:100%;overflow-x:auto}
 .workspace .writing-area>article{min-width:0}
 .workspace .writing-area>aside:first-child{overflow-y:auto}
-.workspace .writing-area>aside:first-child section{min-height:80px}
+.workspace .writing-area>aside:first-child #local-drafts{min-height:140px}
 .workspace .writing-area>aside:first-child .item time{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .workspace article .paper>.ProseMirror{min-height:100%;padding-block-end:0}
 .image-notice-show{margin-right:4px}

@@ -642,6 +642,7 @@ function App({initial}){
   onClick={()=>{setDraftsOpen(!draftsOpen);if(draftsOpen){search('');setPage(0)}}}>
   <FolderPen aria-hidden="true"/>{t('本機草稿','Local drafts')}<b>{total}</b><ChevronDown aria-hidden="true"/>
  </button>
+ {!!skipped&&<div role="status" className="warn">{t('無法讀取的草稿','Unreadable drafts')} · {skipped}</div>}
  <section id="local-drafts" hidden={!draftsOpen}>{draftsOpen&&<>
  <label><Search/><input aria-label={t('搜尋草稿','Search drafts')} placeholder={t('搜尋草稿','Search drafts')} value={query} onChange={e=>{setPage(0);search(e.target.value)}}/></label>
  {matches.map(d=><button className={'item '+(draft.id===d.id?'current':'')} key={d.id} onClick={()=>{tabs.select(d)}}><FileText/><div><strong>{d.title||untitled}</strong><time>{new Date(d.updated).toLocaleString(en?'en-US':'zh-TW',{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'})}</time></div></button>)}
@@ -649,7 +650,7 @@ function App({initial}){
  {total>50&&<div style={{display:'flex',alignItems:'center',justifyContent:'space-between'}}>
  <button disabled={!page} onClick={()=>setPage(page-1)}>{t('上一頁','Prev')}</button>{page+1}/{Math.ceil(total/50)}
  <button disabled={(page+1)*50>=total} onClick={()=>setPage(page+1)}>{t('下一頁','Next')}</button></div>}
- {!!skipped&&<p>{t('無法讀取的草稿','Unreadable drafts')} · {skipped}</p>}</>}</section>
+ </>}</section>
  <button id="settings" onClick={settings}><Settings/>{t('設定…','Settings…')}</button>
  <button disabled={!draft.id} onClick={()=>show('log')}><History aria-hidden="true"/>{t('發布紀錄','Publishing log')}</button>
  </aside>}

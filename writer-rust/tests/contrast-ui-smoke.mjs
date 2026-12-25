@@ -115,10 +115,23 @@ await withCleanup(async()=>{
   }
   if(await page.evaluate(hasDialog))throw Error('A dialog stays open')
  }
+ const checkTiles=async count=>{
+  for(const [width,columns] of [[375,2],[1700,4]]){
+   await page.send('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:false})
+   await page.evaluate(settle)
+   if(!await page.evaluate(`(()=>{
+    const grid=document.querySelector('.writer-tool-grid')
+    return grid?.children.length===${count} &&
+     getComputedStyle(grid).gridTemplateColumns.split(' ').length===${columns} &&
+     [...grid.children].every(b=>b.querySelector('svg') && b.scrollWidth<=b.clientWidth && !b.disabled)
+   })()`))throw Error('Unexpected tool layout or disabled command at '+width+'px')
+  }
+ }
  const sweep=async name=>{
   await page.until(hasDialog).catch(()=>{throw Error(name+' did not open')})
   await page.evaluate(settle)
   await record(name)
+  if(name.endsWith(' library'))await checkTiles(4)
   const tabs=await page.evaluate("document.querySelectorAll('dialog [role=tab]').length")
   for(let i=1;i<tabs;i++){
    if(!await page.evaluate(`(()=>{const b=document.querySelectorAll('dialog [role=tab]')[${i}];if(!b||b.disabled)return false;b.click();return true})()`))continue
@@ -135,6 +148,16 @@ await withCleanup(async()=>{
   await page.until("!window.stale&&!!document.querySelector('.tiptap')&&!!document.querySelector('.drafts-toggle[aria-expanded=false]')")
   await page.evaluate("document.querySelector('.drafts-toggle').click()")
   await page.until("document.querySelectorAll('#local-drafts .item').length>1")
+  await page.evaluate(`(()=>{
+   const field=document.querySelector('#local-drafts input')
+   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(field,'no-such-draft')
+   field.dispatchEvent(new Event('input',{bubbles:true}))
+  })()`)
+  await page.until("!document.querySelector('#local-drafts .item')")
+  await page.evaluate("document.querySelector('.drafts-toggle').click()")
+  await page.until("document.querySelector('#local-drafts').hidden")
+  await page.evaluate("document.querySelector('.drafts-toggle').click()")
+  await page.until("document.querySelector('#local-drafts input')?.value==='' && document.querySelectorAll('#local-drafts .item').length>1")
   await page.send('Emulation.setDeviceMetricsOverride',{width:1700,height:1000,deviceScaleFactor:1,mobile:false})
   await page.evaluate(HELPERS)
   if(await page.evaluate('document.documentElement.dataset.theme')!==theme)throw Error('Theme not applied: '+theme)
@@ -157,9 +180,7 @@ await withCleanup(async()=>{
    await page.until(`!!document.querySelector('[data-tool="${tool}"]')`)
    if(tool===EXTRA[0]){
     await record(theme+' more tools')
-    if(!await page.evaluate(`document.querySelectorAll('.writer-tool-grid button svg').length===8 &&
-     getComputedStyle(document.querySelector('.writer-tool-grid')).gridTemplateColumns.split(' ').length===4`))
-     throw Error('Expected eight tool icons in four columns')
+    await checkTiles(8)
    }
    await page.evaluate(`document.querySelector('[data-tool="${tool}"]').click()`)
    await page.until(`!document.querySelector('[data-tool="${tool}"]')`)
