@@ -47,8 +47,7 @@ pub mod error {
     pub const ENCODE: &str = "encode-failed";
     /// The worker thread was lost.
     pub const FAILED: &str = "failed";
-    /// The batch was cancelled before this picture was processed.
-    pub const CANCELLED: &str = "cancelled";
+
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
@@ -203,22 +202,7 @@ pub fn process(request: &Request) -> Result<String, &'static str> {
 /// Process many pictures in order; each item fails independently.
 /// 批次處理：逐張處理，單張失敗不影響其他張。
 pub fn process_batch(requests: &[Request]) -> Vec<Result<String, &'static str>> {
-    process_batch_until(requests, || false)
-}
-
-/// Like [`process_batch`], but stops starting new pictures once `cancelled` returns true.
-/// Already finished items keep their results; remaining items report [`error::CANCELLED`].
-/// Source data URLs are never rewritten.
-pub fn process_batch_until(requests: &[Request], cancelled: impl Fn() -> bool) -> Vec<Result<String, &'static str>> {
-    let mut out = Vec::with_capacity(requests.len());
-    for request in requests {
-        if cancelled() {
-            out.push(Err(error::CANCELLED));
-            continue;
-        }
-        out.push(limited(|| process(request)));
-    }
-    out
+    requests.iter().map(|r| limited(|| process(r))).collect()
 }
 
 /// Tauri command: `invoke('process_picture', { request })` → data URL string.

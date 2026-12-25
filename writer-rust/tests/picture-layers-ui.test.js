@@ -295,6 +295,20 @@ test('PictureBatch waits for reads, then ignores drops and locks settings while 
  await unmount()
 })
 
+test('PictureBatch disables cancellation once insertion starts',async()=>{
+ reset()
+ let finish
+ handler=async cmd=>cmd==='process_picture'?OUT:null
+ const insert=()=>new Promise(resolve=>{finish=resolve})
+ const {host,unmount}=await mount(M.React.createElement(M.PictureBatch,{t:en,close(){},insert}))
+ await addFiles(host,[file('a.png'),file('b.png')])
+ await M.act(async()=>{button(host,'Process & insert 2').click()});await M.act(tick)
+ assert.equal(typeof finish,'function')
+ assert.ok(button(host,'Cancel processing').disabled)
+ await M.act(async()=>{finish()})
+ await unmount()
+})
+
 test('PictureBatch cancel stops remaining pictures and does not insert; originals stay',async()=>{
  reset()
  let release,inserted=null

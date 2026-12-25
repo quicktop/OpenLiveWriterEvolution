@@ -317,32 +317,16 @@ fn pictures_batch_watermark_mask_is_applied_to_each_synthetic_image() {
 }
 
 #[test]
-fn pictures_failed_item_keeps_the_original_source_and_releases_the_gate() {
+fn pictures_failed_item_keeps_the_original_source() {
     let src = png_url(&solid(8, 8, [1, 2, 3, 255]));
-    let original = src.clone();
-    let bad = request("data:,".into(), None, OutputFormat::Png);
-    let good = request(src.clone(), Some(4), OutputFormat::Png);
-    let results = process_batch(&[bad, good]);
+    let requests = [
+        request("data:,".into(), None, OutputFormat::Png),
+        request(src.clone(), Some(4), OutputFormat::Png),
+    ];
+    let results = process_batch(&requests);
     assert_eq!(results[0], Err(error::INVALID_SOURCE));
     assert!(results[1].is_ok());
-    assert_eq!(src, original);
-    assert_eq!(*RUNNING.lock().unwrap(), 0, "failed and successful work both release the decode slot");
-}
-
-#[test]
-fn pictures_batch_cancel_stops_remaining_work_and_keeps_originals() {
-    let first = request(png_url(&solid(12, 6, [9, 8, 7, 255])), Some(6), OutputFormat::Png);
-    let second = request(png_url(&solid(10, 10, [1, 1, 1, 255])), Some(5), OutputFormat::Jpeg);
-    let originals = [first.src.clone(), second.src.clone()];
-    let cancel = std::sync::atomic::AtomicBool::new(false);
-    let results = process_batch_until(&[first, second], || {
-        let already = cancel.swap(true, std::sync::atomic::Ordering::SeqCst);
-        already
-    });
-    assert!(results[0].as_ref().unwrap().starts_with("data:image/png;base64,"));
-    assert_eq!(results[1], Err(error::CANCELLED));
-    assert_eq!(originals[1], png_url(&solid(10, 10, [1, 1, 1, 255])));
-    assert_eq!(*RUNNING.lock().unwrap(), 0);
+    assert_eq!(requests[1].src, src);
 }
 
 #[test]

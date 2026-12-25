@@ -142,7 +142,8 @@ export function PictureBatch({t,close,insert,initialMode='each',accountId,accoun
   mode==='watermark'&&!hasWatermark(s,logo.img)?t('請先設定浮水印文字或標誌。','Set watermark text or a logo first.'):
   mode==='collage'&&items.length<2?t('拼圖至少需要 2 張圖片。','A collage needs at least 2 pictures.'):
   mode==='collage'&&items.length>LIMITS.collage?t(`拼圖最多 ${LIMITS.collage} 張，請移除多餘圖片。`,`A collage takes at most ${LIMITS.collage} pictures; remove some.`):''
- const lock=value=>{working.current=value;setBusy(value)}
+ const [inserting,setInserting]=useState(false)
+ const lock=value=>{working.current=value;setBusy(value);setInserting(false)}
  async function run(){
   if(mode==='collage')return runCollage()
   const ctl=new AbortController();abort.current=ctl
@@ -164,6 +165,7 @@ export function PictureBatch({t,close,insert,initialMode='each',accountId,accoun
   if(!live.current)return
   if(ctl.signal.aborted){setItems(x=>x.map(i=>({...i,status:'',error:''})));lock(false);setWarn(t('已取消。','Cancelled.'));return}
   if(!results.length){lock(false);setWarn(t('沒有圖片處理成功。','No image was processed.'));return}
+  setInserting(true)
   try{await insert(results.map(r=>r.attrs))}
   catch{setWarn(t('寫入圖片檔失敗，請確認磁碟空間與圖片大小。','Could not save images. Check disk space and file sizes.'));return}
   finally{lock(false)}
@@ -180,6 +182,7 @@ export function PictureBatch({t,close,insert,initialMode='each',accountId,accoun
    const r=renderCollage(items.map(i=>i.img),collage,s.width)
    if(!r)throw new Error('invalid')
    const img=await loadImage(r.src)
+   if(ctl.signal.aborted){if(live.current){lock(false);setWarn(t('已取消。','Cancelled.'))}return}
    src=await processPicture(img,r.src,{...s,crop:100,angle:0,logo:s.logo?logo.img:null,fallback:true})
    if(ctl.signal.aborted){if(live.current){lock(false);setWarn(t('已取消。','Cancelled.'))}return}
    if(keep&&src!==r.src)await originalStore().remember(src,r.src,pictureRecipe(s,{},logo.img?logo.src:''))
@@ -188,6 +191,7 @@ export function PictureBatch({t,close,insert,initialMode='each',accountId,accoun
   if(ctl.signal.aborted){lock(false);setWarn(t('已取消。','Cancelled.'));return}
   setDone(items.length)
   const alt=collageAlt.trim()||items.map(i=>i.alt).filter(Boolean).join(t('、',', ')).slice(0,200)
+  setInserting(true)
   try{await insert([publishAttrs({src,alt})])}
   catch{setWarn(t('寫入圖片檔失敗，請確認磁碟空間與圖片大小。','Could not save images. Check disk space and file sizes.'));lock(false);return}
   lock(false);close()
@@ -233,7 +237,7 @@ export function PictureBatch({t,close,insert,initialMode='each',accountId,accoun
   <p role="status">{warn}{busy&&` ${done}/${items.length}`}</p>
   {!busy&&blocker&&<p id="batch-blocker" className="batch-blocker" role="status">{blocker}</p>}
   {busy&&<progress max={items.length} value={done}/>}
-  <div className="row">{busy?<button type="button" onClick={()=>abort.current?.abort()}>{t('取消處理','Cancel processing')}</button>:<button disabled={busy} onClick={close}>{t('取消','Cancel')}</button>}
+  <div className="row">{busy?<button type="button" disabled={inserting} onClick={()=>abort.current?.abort()}>{t('取消處理','Cancel processing')}</button>:<button onClick={close}>{t('取消','Cancel')}</button>}
   <button className="primary" disabled={busy||!items.length||!!blocker} aria-describedby={!busy&&blocker?'batch-blocker':undefined} onClick={run}>{busy?t('處理中…','Processing…'):mode==='collage'?t(`合併 ${items.length} 張並插入`,`Combine ${items.length} & insert`):t(`處理並插入 ${items.length} 張`,`Process & insert ${items.length}`)}</button></div>
   </div></Modal>
 }
