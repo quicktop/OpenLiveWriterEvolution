@@ -14,7 +14,12 @@
 .writing-sidebar dd { margin: 0; text-align: end; font-variant-numeric: tabular-nums; }
 .writing-sidebar nav { margin: 0 0 1rem; }
 .writing-sidebar ol, .writing-shortcuts ul { padding: 0; margin: 0; list-style: none; }
-.writing-sidebar nav button { width: 100%; justify-content: start; text-align: start; overflow-wrap: anywhere; }
+.writing-sidebar nav button { width: 100%; min-width: 0; justify-content: start; text-align: start; overflow-wrap: anywhere; padding-inline-start: calc((var(--outline-level, 1) - 1) * 0.6rem); }
+.writing-sidebar nav button > span:last-child { min-width: 0; }
+@media (max-width: 420px) {
+ .writing-sidebar { padding: 0.55rem; }
+ .writing-sidebar nav button { padding-inline-start: calc((var(--outline-level, 1) - 1) * 0.2rem); }
+}
 .writing-sidebar .writing-level { flex: none; font-size: .75rem; opacity: .8; }
 .writing-actions { display: flex; flex-wrap: wrap; gap: .35rem; }
 .writing-sidebar button, .writing-shortcuts button:not(.primary) { color: inherit; }

@@ -27,7 +27,7 @@ export function WritingSidebar({t, draft, actions = {}}) {
    <h3 id={outline}>{t('文章大綱', 'Outline')}</h3>
    {stats.outline.length ? <ol>
     {stats.outline.map(({index, level, text}) => <li key={index}>
-     <button type="button" style={{paddingInlineStart: `${(level - 1) * 0.6}rem`}}
+     <button type="button" style={{'--outline-level': level}}
       onClick={() => actions.jump(index)} disabled={!actions.jump}>
       <span className="writing-level">H{level}</span>
       <span>{text || t('空白標題', 'Empty heading')}</span>
