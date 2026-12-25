@@ -176,6 +176,9 @@ await withCleanup(async()=>{
    }
   }
   for(const tool of EXTRA){
+   // Resizing below 720px hides the sidebar until explicitly reopened.
+   await page.evaluate("if(!document.querySelector('[data-workspace-tools]'))document.querySelector('[name=ribbon-quick-left]').click()")
+   await page.until("!!document.querySelector('[data-workspace-tools]')")
    await page.evaluate("document.querySelector('[data-workspace-tools]').click()")
    await page.until(`!!document.querySelector('[data-tool="${tool}"]')`)
    if(tool===EXTRA[0]){
