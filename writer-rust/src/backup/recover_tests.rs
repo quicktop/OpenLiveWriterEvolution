@@ -521,6 +521,18 @@ fn staged_recovery_does_not_replace_drafts_saved_after_the_database_was_lost() {
     assert_eq!(diagnose(&root).0, "ok");
 }
 
+#[test]
+fn recovery_refuses_a_live_database_with_unreadable_timestamps() {
+    let (_tmp, root, _) = killed_library_with_staged_recovery();
+    Connection::open(root.join(DATABASE)).unwrap()
+        .execute("UPDATE drafts SET updated='unreadable'", []).unwrap();
+    assert_eq!(apply_pending(&root).unwrap_err(), "disk");
+    let remaining: i64 = Connection::open(root.join(DATABASE)).unwrap()
+        .query_row("SELECT count(*) FROM drafts WHERE updated='unreadable'", [], |r| r.get(0)).unwrap();
+    assert_eq!(remaining, 2);
+    assert!(!root.join(DAMAGED).exists());
+}
+
 /// Missing database, staged restore, no later saves: recovery still applies.
 #[test]
 fn staged_recovery_still_applies_when_the_missing_database_stayed_empty() {

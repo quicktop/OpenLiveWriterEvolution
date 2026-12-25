@@ -229,22 +229,26 @@ fn absent_pictures(root: &Path, database: &Path) -> Vec<String> {
     out
 }
 
-/// True when the live database is healthy and any draft was saved after `staged`.
-fn live_saved_after(root: &Path, staged: u64) -> bool {
-    if diagnose(root).0 != "ok" {
-        return false;
+/// Never treat a failed timestamp check as proof that replacement is safe.
+fn check_live_drafts(root: &Path, staged: u64) -> Result<()> {
+    match diagnose(root).0 {
+        "missing" | "damaged" => return Ok(()),
+        "busy" => return Err("busy"),
+        "newer" => return Err("version"),
+        "ok" => {}
+        _ => return Err("disk"),
     }
-    let Ok(c) = Connection::open_with_flags(
+    let c = Connection::open_with_flags(
         root.join(DATABASE),
         OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
-    ) else {
-        return false;
-    };
+    ).map_err(db)?;
     let newest: Option<i64> = c
         .query_row("SELECT max(updated) FROM drafts", [], |r| r.get(0))
-        .ok()
-        .flatten();
-    newest.is_some_and(|updated| updated as u64 >= staged)
+        .map_err(db)?;
+    if newest.is_some_and(|updated| updated as u64 >= staged) {
+        return Err("newer-drafts");
+    }
+    Ok(())
 }
 
 /// A restored `Drafts` folder of this library: exactly
@@ -397,9 +401,7 @@ fn apply(root: &Path, request: &Pending) -> Result<Applied> {
     }
     // A missing database is recreated on the next save. Replacing that library
     // would quarantine drafts written after the crash.
-    if live_saved_after(root, request.staged) {
-        return Err("newer-drafts");
-    }
+    check_live_drafts(root, request.staged)?;
     let restored = restored_drafts(root, &request.folder)?;
     let src = restored.join(DATABASE);
     let drafts = usable(&restored)?;
