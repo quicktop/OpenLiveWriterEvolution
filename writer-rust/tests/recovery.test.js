@@ -62,6 +62,8 @@ test('helpers: bilingual errors and storage notices',()=>{
  assert.match(recoveryErrorText(en,'snapshot-space'),/not upgraded and is unchanged/)
  assert.match(recoveryErrorText(zh,'volume-swapped'),/不同的資料磁碟/)
  assert.match(recoveryErrorText(en,'weird'),/Operation failed \(weird\)/)
+ assert.match(recoveryErrorText(en,'newer-drafts'),/newer drafts/)
+ assert.match(recoveryErrorText(zh,'newer-drafts'),/新草稿/)
  const info={offline:'missing',configured:{drafts:'E:\\Writer\\Drafts'},notices:['space:drafts:1048576','recovered:C:\\D\\Drafts\\Damaged\\damaged-1','recovery-failed:integrity','recovery-waiting'],defaults:{},pending:null}
  const lines=storageNotices(en,info)
  assert.deepEqual(lines.map(l=>l.level),['error','warning','info','error','warning'])

@@ -314,3 +314,30 @@ fn backup_fails_when_attachments_cannot_be_listed() {
     let info = create(&root, None, None, false).unwrap();
     assert_eq!(verify(Path::new(&info.path), None).unwrap().attachments, 0);
 }
+
+/// Restore after a crash must leave drafts written since the backup untouched.
+#[test]
+fn backup_restore_leaves_newer_live_drafts_in_place() {
+    let (_tmp, root) = library(0);
+    let info = create(&root, None, None, false).unwrap();
+    let newer = Uuid::new_v4().to_string();
+    {
+        let c = Connection::open(root.join(DATABASE)).unwrap();
+        c.execute(
+            "INSERT INTO drafts VALUES(?1,'異常後的新草稿','<p>newer</p>',1,99)",
+            params![newer],
+        )
+        .unwrap();
+    }
+    let before = snapshot_tree(&root);
+    let restored = restore(&root, Path::new(&info.path), None).unwrap();
+    assert_eq!(snapshot_tree(&root), before, "restore writes only into Restored/");
+    assert_eq!(
+        draft_titles(&root.join(DATABASE)),
+        vec!["第一篇", "Second", "異常後的新草稿"]
+    );
+    assert_eq!(
+        draft_titles(&PathBuf::from(restored.folder).join(DATABASE)),
+        vec!["第一篇", "Second"]
+    );
+}

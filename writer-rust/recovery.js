@@ -152,7 +152,8 @@ export function recoveryErrorText(t,code){
   'snapshot-path':t('無法建立升級前快照資料夾；資料庫未升級。','Cannot create the pre-upgrade snapshot folder. The database was not upgraded.'),
   'snapshot-disk':t('寫入升級前快照失敗；資料庫未升級。','Writing the pre-upgrade snapshot failed. The database was not upgraded.'),
   'snapshot-damaged':t('資料庫已損毀，無法建立升級前快照；請使用復原精靈。','The database is damaged and could not be snapshotted. Use the recovery wizard.'),
-  'snapshot-version':t('升級前快照版本不符；資料庫未升級。','Pre-upgrade snapshot version mismatch. The database was not upgraded.')
+  'snapshot-version':t('升級前快照版本不符；資料庫未升級。','Pre-upgrade snapshot version mismatch. The database was not upgraded.'),
+  'newer-drafts':t('復原已取消：目前資料庫在排定替換後又寫入了新草稿，這些草稿未被取代。','Recovery was cancelled: the current database received newer drafts after the replacement was scheduled, and those drafts were left in place.')
  }
  return known[c]||t(`操作失敗（${c||'未知錯誤'}）。`,`Operation failed (${c||'unknown error'}).`)
 }

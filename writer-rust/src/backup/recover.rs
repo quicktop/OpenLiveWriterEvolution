@@ -16,6 +16,8 @@
 //!    The damaged files are *moved* to `<drafts>/Damaged/damaged-<time>/`,
 //!    never deleted; attachments and publish state from the restored copy are
 //!    added only where the live library has no file of that name.
+//!    If the live database became healthy again and holds drafts saved after
+//!    the replacement was staged, the swap is refused so those drafts stay.
 //!
 //! 損毀資料庫復原精靈：全程不經由 store 開啟目前資料庫，損毀時仍可使用。
 //! 選擇備份或升級前快照 → 還原到新資料夾並驗證 → 排定替換 → 下次啟動時套用；
@@ -227,6 +229,24 @@ fn absent_pictures(root: &Path, database: &Path) -> Vec<String> {
     out
 }
 
+/// True when the live database is healthy and any draft was saved after `staged`.
+fn live_saved_after(root: &Path, staged: u64) -> bool {
+    if diagnose(root).0 != "ok" {
+        return false;
+    }
+    let Ok(c) = Connection::open_with_flags(
+        root.join(DATABASE),
+        OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    ) else {
+        return false;
+    };
+    let newest: Option<i64> = c
+        .query_row("SELECT max(updated) FROM drafts", [], |r| r.get(0))
+        .ok()
+        .flatten();
+    newest.is_some_and(|updated| updated as u64 >= staged)
+}
+
 /// A restored `Drafts` folder of this library: exactly
 /// `<data>/Restored/restore-*/Drafts` holding a plain database file.
 fn restored_drafts(root: &Path, raw: &str) -> Result<PathBuf> {
@@ -374,6 +394,11 @@ fn apply(root: &Path, request: &Pending) -> Result<Applied> {
     }
     if incoming.exists() {
         fs::remove_file(&incoming).map_err(code)?; // ours, from an interrupted run
+    }
+    // A missing database is recreated on the next save. Replacing that library
+    // would quarantine drafts written after the crash.
+    if live_saved_after(root, request.staged) {
+        return Err("newer-drafts");
     }
     let restored = restored_drafts(root, &request.folder)?;
     let src = restored.join(DATABASE);

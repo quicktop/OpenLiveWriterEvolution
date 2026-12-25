@@ -466,7 +466,7 @@ fn partial_rollback_keeps_request_until_wal_can_return() {
 #[test]
 fn request_from_an_older_build_still_applies() {
     let (_tmp, root, restored) = killed_library_with_staged_recovery();
-    let old = serde_json::json!({"folder": restored, "staged": 1, "drafts": 1});
+    let old = serde_json::json!({"folder": restored, "staged": now() + 1, "drafts": 1});
     fs::write(root.join(PENDING), old.to_string()).unwrap();
     assert_eq!(apply_pending(&root).unwrap().unwrap().drafts, 1);
     assert_eq!(titles(&root), ["文章 0"]);
@@ -490,4 +490,63 @@ fn snapshot_restore_lists_pictures_the_library_no_longer_has() {
     assert!(restored.check.ok);
     assert_eq!(restored.check.completeness, None, "a snapshot is never called complete");
     assert_eq!(restored.check.problems, vec![format!("attachment-missing:{gone}")]);
+}
+
+/// After the database disappears, Writer can open a fresh library. Drafts
+/// saved there after a replacement was staged must still be the live library
+/// if recovery would otherwise swap them out.
+#[test]
+fn staged_recovery_does_not_replace_drafts_saved_after_the_database_was_lost() {
+    let (_tmp, root, _) = library(2);
+    let archive = backup_now(&root);
+    for name in live_names() {
+        let _ = fs::remove_file(root.join(name));
+    }
+    assert_eq!(diagnose(&root).0, "missing");
+
+    let restored = restore(&root, &archive, None).unwrap();
+    stage(&root, &restored.folder).unwrap();
+    store::save(&root, draft("異常後的新草稿")).unwrap();
+    assert_eq!(titles(&root), ["異常後的新草稿"]);
+
+    let applied = apply_pending(&root);
+    assert_eq!(
+        titles(&root),
+        ["異常後的新草稿"],
+        "recovery must not hide drafts written after the crash: {applied:?}"
+    );
+    assert_eq!(applied.unwrap_err(), "newer-drafts");
+    assert!(!pending(&root), "no start-up loop");
+    assert!(!root.join(DAMAGED).exists());
+    assert_eq!(diagnose(&root).0, "ok");
+}
+
+/// Missing database, staged restore, no later saves: recovery still applies.
+#[test]
+fn staged_recovery_still_applies_when_the_missing_database_stayed_empty() {
+    let (_tmp, root, _) = library(2);
+    let archive = backup_now(&root);
+    for name in live_names() {
+        let _ = fs::remove_file(root.join(name));
+    }
+    let restored = restore(&root, &archive, None).unwrap();
+    stage(&root, &restored.folder).unwrap();
+    let done = apply_pending(&root).unwrap().unwrap();
+    assert_eq!(done.drafts, 2);
+    assert_eq!(titles(&root), ["文章 0", "文章 1"]);
+}
+
+/// A write that fails must leave the previously stored revision readable.
+#[test]
+fn failed_save_keeps_the_previous_revision() {
+    let (_tmp, root, first) = library(1);
+    let before = store::load(&root, &first).unwrap();
+    let mut stale = before.clone();
+    stale.revision = 0;
+    stale.title = "不該寫入".into();
+    assert!(store::save(&root, stale).is_err());
+    let after = store::load(&root, &first).unwrap();
+    assert_eq!(after.title, before.title);
+    assert_eq!(after.revision, before.revision);
+    assert_eq!(after.html, before.html);
 }
