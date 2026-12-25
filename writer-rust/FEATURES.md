@@ -2,8 +2,8 @@
 
 [English](FEATURES.en.md) · 繁體中文
 
-適用版本：**0.4.0-alpha.74 · Windows x64 公開測試版（Public Preview）**
-下載：[writer-rust-v0.4.0-alpha.74 發行頁](https://github.com/quicktop/OpenLiveWriterEvolution/releases/tag/writer-rust-v0.4.0-alpha.74)
+適用版本：**0.4.0-alpha.75 · Windows x64 公開測試版（Public Preview）**
+下載：[writer-rust-v0.4.0-alpha.75 發行頁](https://github.com/quicktop/OpenLiveWriterEvolution/releases/tag/writer-rust-v0.4.0-alpha.75)
 
 Writer Rust 是為 WordPress 作者打造的 Windows 桌面寫作工具。你可以離線寫作、視覺編輯或直接改 HTML、處理圖片，確認無誤後再送到自己的網站。它是獨立程式，不使用 C# 版 Open Live Writer 的帳號與設定。
 
@@ -68,7 +68,8 @@ Writer Rust 是為 WordPress 作者打造的 Windows 桌面寫作工具。你可
 - **快速存取工具列**：在任一指令按右鍵即可加入或移除，也可調整順序。
 - **功能區自訂**：隱藏或排序指令、切換精簡與標準高度、按 `Ctrl+F1` 摺疊。
 - **文章分頁**：同時開啟多篇文章，可釘選、拖曳排序、移至新視窗、重開最近關閉的分頁、關閉其他分頁或全部儲存。
-- **左側欄**：新增文章、文章中心、更多工具、搜尋本機草稿（每頁 50 筆）、設定與發布紀錄。
+- **左側欄**提供新增文章、文章中心、更多工具、設定與發布紀錄。「本機草稿」預設收合並顯示筆數，按一下即可搜尋或瀏覽（每頁 50 筆）。收合時會清除搜尋並回到第一頁。
+- **更多工具**與**圖片與傳輸**以彩色圖示方塊排列，窄視窗會自動切換為兩欄。
 - **右側面板**：詞數、字元數、預估閱讀時間與文章大綱；選取圖片、表格或版面區塊時改為屬性面板。
 - **版面調整**：拖曳兩側欄寬度、收合側欄、調整編輯器縮放。
 - **專注模式**：全螢幕寫作，按 `Esc` 離開。

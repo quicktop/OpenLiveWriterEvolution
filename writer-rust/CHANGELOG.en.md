@@ -2,6 +2,13 @@
 
 Newest first. Historical features and limitations describe each release at the time.
 
+## 0.4.0-alpha.75
+
+### Improved
+
+- Article center, More tools and Local drafts now pair icons with labels. Local drafts starts collapsed and shows the draft count. Expand it to search or browse. Collapsing it clears the search and returns to the first page.
+- More tools and Images and transfers now use colorful icon tiles in four columns, or two in narrow windows. Publishing log and common Writing sidebar actions also have icons.
+
 ## 0.4.0-alpha.74
 
 ### Improved

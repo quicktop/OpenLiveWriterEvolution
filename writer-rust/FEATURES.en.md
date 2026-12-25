@@ -2,8 +2,8 @@
 
 English · [繁體中文](FEATURES.md)
 
-Version covered: **0.4.0-alpha.74 · Windows x64 Public Preview**
-Download: [writer-rust-v0.4.0-alpha.74 release page](https://github.com/quicktop/OpenLiveWriterEvolution/releases/tag/writer-rust-v0.4.0-alpha.74)
+Version covered: **0.4.0-alpha.75 · Windows x64 Public Preview**
+Download: [writer-rust-v0.4.0-alpha.75 release page](https://github.com/quicktop/OpenLiveWriterEvolution/releases/tag/writer-rust-v0.4.0-alpha.75)
 
 Writer Rust is a Windows desktop writing tool for WordPress authors. You can write offline, edit visually or directly in HTML, work on pictures, and send the post to your site when it is ready. It is a standalone application and does not use the accounts or settings of the C# edition of Open Live Writer.
 
@@ -68,7 +68,8 @@ The main window has a ribbon at the top, a draft list on the left, the editor in
 - **Quick access toolbar**: right-click any command to add or remove it, and reorder the entries.
 - **Ribbon customization**: hide or reorder commands, switch between compact and standard height, or collapse it with `Ctrl+F1`.
 - **Post tabs**: keep several articles open. Pin them, drag to reorder, move one to a new window, reopen recently closed tabs, close the others or save all.
-- **Left panel**: New post, Article center, More tools, local draft search (50 per page), Settings and the publishing log.
+- The **left panel** includes New post, Article center, More tools, Settings and the publishing log. **Local drafts** starts collapsed and shows a count. Expand it to search or browse 50 drafts per page. Collapsing it clears the search and returns to the first page.
+- **More tools** and **Images and transfers** show colorful icon tiles that switch to two columns in narrow windows.
 - **Right panel**: word count, character count, estimated reading time and outline. It turns into a properties panel for a selected picture, table or layout block.
 - **Layout**: drag to resize side panels, hide them, or zoom the editor.
 - **Focus mode**: full-screen writing. Press `Esc` to leave.
