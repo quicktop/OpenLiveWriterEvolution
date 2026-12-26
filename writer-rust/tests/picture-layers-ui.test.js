@@ -295,6 +295,124 @@ test('PictureBatch waits for reads, then ignores drops and locks settings while 
  await unmount()
 })
 
+function deferred(){
+ let resolve,reject
+ const promise=new Promise((ok,fail)=>{resolve=ok;reject=fail})
+ return {promise,resolve,reject}
+}
+
+test('PictureBatch cancels B after A completes without saving A, then retries fresh',async t=>{
+ reset()
+ const pending=deferred(),inserted=[],fresh='data:image/webp;base64,TkVX'
+ let count=0
+ handler=async cmd=>cmd!=='process_picture'?null:++count===2?pending.promise:count===1?OUT:fresh
+ const {host,unmount}=await mount(M.React.createElement(M.PictureBatch,{t:en,close(){},insert:l=>inserted.push(l)}))
+ t.after(unmount)
+ await addFiles(host,[file('a.png'),file('b.png')])
+ await M.act(async()=>button(host,'Process & insert 2').click())
+ await waitForPictureUi(()=>count===2,'second encode never started')
+ await M.act(async()=>button(host,'Cancel processing').click())
+ await M.act(async()=>pending.resolve(OUT))
+ assert.equal(calls.filter(([cmd])=>cmd==='keep_original').length,0)
+ assert.deepEqual(inserted,[])
+ assert.match(host.textContent,/Cancelled/)
+ await M.act(async()=>button(host,'Process & insert 2').click())
+ await waitForPictureUi(()=>inserted.length,'retry never inserted')
+ assert.deepEqual(inserted.map(list=>list.map(i=>i.src)),[[fresh,fresh]])
+})
+
+for(const mode of ['each','collage'])test('PictureBatch locks cancellation during original save in '+mode,async t=>{
+ reset()
+ const save=deferred(),inserted=[]
+ handler=async cmd=>cmd==='process_picture'?OUT:cmd==='keep_original'?save.promise:null
+ const {host,unmount}=await mount(M.React.createElement(M.PictureBatch,{t:en,initialMode:mode,close(){},insert:l=>inserted.push(l)}))
+ t.after(unmount)
+ await addFiles(host,[file('a.png'),file('b.png')])
+ await M.act(async()=>host.querySelector('.primary').click())
+ await waitForPictureUi(()=>calls.some(([cmd])=>cmd==='keep_original'),'save never started')
+ assert.equal(button(host,'Cancel processing').disabled,true)
+ assert.deepEqual(inserted,[])
+ await M.act(async()=>save.resolve())
+ await waitForPictureUi(()=>inserted.length,'save never finished')
+ assert.equal(inserted[0].length,mode==='each'?2:1)
+})
+
+test('PictureBatch collage cancellation stops target KB retries before saving',async t=>{
+ reset()
+ const first=deferred(),inserted=[]
+ let count=0
+ handler=async cmd=>cmd!=='process_picture'?null:++count===1?first.promise:OUT
+ const {host,unmount}=await mount(M.React.createElement(M.PictureBatch,{t:en,initialMode:'collage',close(){},insert:l=>inserted.push(l)}))
+ t.after(unmount)
+ await addFiles(host,[file('a.png'),file('b.png')])
+ const target=[...host.querySelectorAll('.batch-watermark-settings label')].find(l=>l.textContent.includes('Target size'))
+ await setValue(target.querySelector('input'),'1')
+ await M.act(async()=>button(host,'Combine 2').click())
+ await waitForPictureUi(()=>count===1,'collage never started encoding')
+ await M.act(async()=>button(host,'Cancel processing').click())
+ await M.act(async()=>first.resolve('data:image/jpeg;base64,'+'A'.repeat(4096)))
+ await waitForPictureUi(()=>host.textContent.includes('Cancelled'),'collage did not cancel')
+ assert.equal(count,1)
+ assert.equal(calls.filter(([cmd])=>cmd==='keep_original').length,0)
+ assert.deepEqual(inserted,[])
+})
+
+for(const scenario of ['target KB','AVIF fallback','canvas fallback'])test('processPicture stops after abort during '+scenario,async()=>{
+ reset()
+ const ctl=new AbortController(),first=deferred()
+ let n=0
+ handler=async()=>++n===1?first.promise:OUT
+ const work=M.processPicture({width:400,height:300},PNG,{...M.defaultSettings(PNG),format:scenario==='AVIF fallback'?'avif':'jpeg',targetKB:1,signal:ctl.signal,fallback:true})
+ assert.equal(n,1)
+ ctl.abort()
+ if(scenario==='target KB')first.resolve('data:image/jpeg;base64,'+'A'.repeat(4096))
+ else first.reject(new Error(scenario==='AVIF fallback'?'avif-unavailable':'unknown command'))
+ await assert.rejects(work,{name:'AbortError'})
+ assert.equal(n,1)
+})
+
+test('PictureBatch only retries failed original saves and never inserts their stale results',async t=>{
+ reset()
+ const store=M.originalStore(),inserted=[],fresh='data:image/webp;base64,TkVX'
+ let attempts=0
+ t.mock.method(store,'remember',async()=>{if(++attempts===1)throw new Error('save failed')})
+ const {host,unmount}=await mount(M.React.createElement(M.PictureBatch,{t:en,close(){},insert:l=>inserted.push(l)}))
+ t.after(unmount)
+ await addFiles(host,[file('a.png'),file('b.png')])
+ await M.act(async()=>button(host,'Process & insert 2').click())
+ await waitForPictureUi(()=>inserted.length,'partial insert never finished')
+ assert.deepEqual(inserted[0].map(i=>i.alt),['b'])
+ assert.match(host.textContent,/save failed/)
+ handler=async cmd=>cmd==='process_picture'?fresh:null
+ await M.act(async()=>button(host,'Process & insert 1').click())
+ await waitForPictureUi(()=>inserted.length===2,'retry never finished')
+ assert.deepEqual(inserted[1],[{src:fresh,alt:'a'}])
+})
+
+test('PictureBatch unmount during save prevents later saves and insertion',async()=>{
+ reset()
+ const save=deferred(),inserted=[]
+ handler=async cmd=>cmd==='process_picture'?OUT:cmd==='keep_original'?save.promise:null
+ const {host,unmount}=await mount(M.React.createElement(M.PictureBatch,{t:en,close(){},insert:l=>inserted.push(l)}))
+ await addFiles(host,[file('a.png'),file('b.png')])
+ await M.act(async()=>button(host,'Process & insert 2').click())
+ await waitForPictureUi(()=>calls.some(([cmd])=>cmd==='keep_original'),'save never started')
+ await unmount()
+ await M.act(async()=>save.resolve())
+ assert.deepEqual(inserted,[])
+ assert.equal(calls.filter(([cmd])=>cmd==='keep_original').length,1)
+})
+
+test('watermarkImages discards completed outputs on cancellation before saving',async()=>{
+ reset()
+ const ctl=new AbortController(),images=[{src:PNG,alt:'A'},{src:PNG+'Y',alt:'B'}]
+ const rows=await M.watermarkImages(images,{...M.defaultSettings(PNG),mark:'©'},{
+  signal:ctl.signal,onProgress:n=>{if(n===2)ctl.abort()}
+ })
+ assert.deepEqual(rows,images.map(i=>({...i,error:'cancel'})))
+ assert.equal(calls.filter(([cmd])=>cmd==='keep_original').length,0)
+})
+
 test('PictureBatch disables cancellation once insertion starts',async()=>{
  reset()
  let finish

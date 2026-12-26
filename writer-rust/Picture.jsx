@@ -117,8 +117,10 @@ export function renderMask(w,h,s,{annotations=[],logo=null}={}){
  * The source is never modified, so the original can always be kept. 無 AVIF 編碼器時可改用 WebP。
  */
 export async function processPicture(img,src,{fallback=false,onFallback,...opts}){
+ opts.signal?.throwIfAborted()
  try{return await processOnce(img,src,opts)}
  catch(e){
+  opts.signal?.throwIfAborted()
   const next=fallback&&fallbackFormat(opts.format)
   if(!next||!/avif/i.test(String(e?.message||e)))throw e
   const out=await processOnce(img,src,{...opts,format:next})
@@ -136,27 +138,30 @@ async function processOnce(img,src,{crop=100,angle=0,rotation=0,annotations=[],l
  const out=await encodeWithinTarget(async(width,quality)=>{
   const dimensions=outputSize(prepared.width,prepared.height,width)
   const mask=renderMask(dimensions.width,dimensions.height,s,{annotations,logo})
-  return encodePicture(img,src,prepared,dimensions,{format,quality,mask,adj,effects})
- },{...options,format,width:size.width})
+  return encodePicture(img,src,prepared,dimensions,{format,quality,mask,adj,effects,signal:s.signal})
+ },{...options,format,width:size.width,signal:s.signal})
  if(out.length>LIMITS.outputChars)throw new Error('output')
  return out
 }
 
-async function encodePicture(img,src,prepared,size,{format,quality,mask,adj,effects}){
+async function encodePicture(img,src,prepared,size,{format,quality,mask,adj,effects,signal}){
  // `effects` (#06) is forwarded to Rust unchanged apart from dropping unknown/off keys.
  const request=buildRequest({src:prepared.src,width:size.width,format,quality,mask,...adj,effects})
  let out
  try{out=await invoke('process_picture',{request})}
  catch(e){
+  signal?.throwIfAborted()
   if(!isMissingCommand(e))throw e
   // Development fallback when the Rust command is not registered yet. No AVIF encoder in canvas.
   if(format==='avif')throw new Error('avif-unavailable')
   if(request.effects)throw new Error('effects-unavailable')
   const base=prepared.src===src?img:await loadImage(prepared.src)
+  signal?.throwIfAborted()
   const c=canvasOf(size.width,size.height),ctx=c.getContext('2d')
   paintBase(ctx,base,{sx:0,sy:0,sw:base.width,sh:base.height,turn:0},size.width,size.height,adj)
   if(format==='jpeg')flattenWhite(ctx,size.width,size.height)
   if(mask)ctx.drawImage(await loadImage(mask),0,0)
+  signal?.throwIfAborted()
   out=c.toDataURL('image/'+format,quality/100)
  }
  if(typeof out!=='string'||!out.startsWith('data:image/'))throw new Error('output')

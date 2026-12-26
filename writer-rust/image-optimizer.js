@@ -40,12 +40,18 @@ export function autoImageFormat(image, rect = {sx: 0, sy: 0, sw: image.width, sh
 
 /** Try at most seven encodes per size, across at most four sizes. Return the smallest result
  * if the requested budget cannot be reached. Preserve size first and then quality. */
-export async function encodeWithinTarget(encode, {format, width, quality, targetKB}) {
- if (!targetKB) return encode(width, quality)
+export async function encodeWithinTarget(encode, {format, width, quality, targetKB, signal}) {
+ async function checkedEncode(w, q) {
+  signal?.throwIfAborted()
+  const src = await encode(w, q)
+  signal?.throwIfAborted()
+  return src
+ }
+ if (!targetKB) return checkedEncode(width, quality)
  const limit = targetKB * 1024
  let smallest, smallestBytes = Infinity
  async function attempt(w, q) {
-  const src = await encode(w, q)
+  const src = await checkedEncode(w, q)
   const bytes = dataUrlBytes(src)
   if (!bytes) throw new Error('output')
   if (bytes < smallestBytes) {
