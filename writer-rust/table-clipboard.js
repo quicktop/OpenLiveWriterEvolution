@@ -94,11 +94,17 @@ function paragraph(schema,line,breaks=false){
 }
 
 // Preserve nested tables and their wrappers, but replace old values even in lists.
-function containsTable(node){
- if(node.type.spec.tableRole==='table')return true
- if(node.isTextblock)return false
- for(let i=0;i<node.childCount;i++)if(containsTable(node.child(i)))return true
- return false
+function keepTables(node){
+ if(node.type.spec.tableRole==='table')return node
+ if(node.isTextblock||node.isLeaf)return null
+ const children=[]
+ node.forEach(child=>{
+  const kept=keepTables(child)
+  if(kept)children.push(kept)
+ })
+ // List items require a leading paragraph even when only a table remains.
+ if(!children.length)return null
+ return node.type.createAndFill(node.attrs,children,node.marks)??node
 }
 
 function pastedCellContent(schema,cell,value){
@@ -106,9 +112,10 @@ function pastedCellContent(schema,cell,value){
  const nodes=[]
  let placed=false
  cell.forEach(child=>{
-  if(!containsTable(child)){
+  const kept=keepTables(child)
+  if(!kept){
    if(!placed){nodes.push(para);placed=true}
-  }else nodes.push(child)
+  }else nodes.push(kept)
  })
  if(!placed)nodes.unshift(para)
  return nodes.length===1?nodes[0]:Fragment.fromArray(nodes)
@@ -196,12 +203,15 @@ export function pasteTableText(state,rows,dispatch){
    rect=refreshRect(tr,rect)
   }
  }
- const values=new Map()
+ const values=[]
+ const {map,width:stride}=rect.map
  for(let y=0;y<count;y++)for(let x=0;x<cols;x++){
-  const pos=rect.tableStart+rect.map.map[(top+y)*rect.map.width+left+x]
-  if(!values.has(pos))values.set(pos,rows[y%height][x%width]??'')
+  // Match TableMap.cellsInRect: only write at the origin of a spanning cell.
+  const index=(top+y)*stride+left+x,offset=map[index]
+  if((left+x>0&&map[index-1]===offset)||(top+y>0&&map[index-stride]===offset))continue
+  values.push([rect.tableStart+offset,rows[y%height][x%width]??''])
  }
- for(const [pos,value] of [...values].sort(([a],[b])=>b-a)){
+ for(const [pos,value] of values.sort(([a],[b])=>b-a)){
   const cell=tr.doc.nodeAt(pos)
   tr.replaceWith(pos+1,pos+cell.nodeSize-1,pastedCellContent(state.schema,cell,value))
  }
