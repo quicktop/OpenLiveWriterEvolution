@@ -286,6 +286,11 @@ fn ten_thousand_articles_recover_from_damage() {
     assert_eq!(store::index_page(&root, "", 0, 50).unwrap().total, N as u64);
     let hits = store::search(&root, "body 9999", 0, 10).unwrap();
     assert_eq!(hits.len(), 1, "search index intact after recovery");
+    let healthy = std::time::Instant::now();
+    stage(&root, &restored.folder).unwrap();
+    assert!(fs::metadata(root.join(PENDING)).unwrap().len() < 2048);
+    assert_eq!(apply_pending(&root).unwrap().unwrap().drafts, N as u64);
+    eprintln!("10k healthy stage + apply: {:?}", healthy.elapsed());
     let took = started.elapsed();
     assert!(took.as_secs() < 600, "10k recovery cycle took {took:?}");
     eprintln!("10k upgrade + backup + recovery: {took:?}");
@@ -473,6 +478,130 @@ fn request_from_an_older_build_still_applies() {
 }
 
 #[test]
+fn legacy_request_still_rejects_a_save_in_the_same_millisecond() {
+    let (_tmp, root, restored) = killed_library_with_staged_recovery();
+    let c = Connection::open(root.join(DATABASE)).unwrap();
+    let staged: i64 = c.query_row("SELECT max(updated) FROM drafts", [], |r| r.get(0)).unwrap();
+    drop(c);
+    let old = serde_json::json!({"folder": restored, "staged": staged, "drafts": 1});
+    fs::write(root.join(PENDING), old.to_string()).unwrap();
+    assert_eq!(apply_pending(&root).unwrap_err(), "newer-drafts");
+}
+
+#[test]
+fn unchanged_future_timestamp_does_not_block_recovery() {
+    let (_tmp, root, restored) = killed_library_with_staged_recovery();
+    Connection::open(root.join(DATABASE)).unwrap()
+        .execute("UPDATE drafts SET updated=?1", [i64::MAX]).unwrap();
+    stage(&root, restored.to_str().unwrap()).unwrap();
+    assert_eq!(apply_pending(&root).unwrap().unwrap().drafts, 1);
+}
+
+#[test]
+fn changed_revision_after_clock_rollback_blocks_recovery() {
+    let (_tmp, root, restored) = killed_library_with_staged_recovery();
+    let c = Connection::open(root.join(DATABASE)).unwrap();
+    c.execute("UPDATE drafts SET updated=10", []).unwrap();
+    stage(&root, restored.to_str().unwrap()).unwrap();
+    c.execute("UPDATE drafts SET revision=revision+1,updated=1 WHERE title='只在 WAL'", []).unwrap();
+    drop(c);
+    assert_eq!(apply_pending(&root).unwrap_err(), "newer-drafts");
+    assert_eq!(drafts_in(&root), 2);
+    assert!(!root.join(DAMAGED).exists());
+}
+
+#[test]
+fn unchanged_count_and_timestamps_cannot_hide_a_different_id_or_revision() {
+    for change in ["id='replacement'", "revision=revision+1"] {
+        let (_tmp, root, _) = library(1);
+        let restored = restore(&root, &backup_now(&root), None).unwrap();
+        let c = Connection::open(root.join(DATABASE)).unwrap();
+        c.execute("UPDATE drafts SET updated=1", []).unwrap();
+        stage(&root, &restored.folder).unwrap();
+        c.execute(&format!("UPDATE drafts SET {change}"), []).unwrap();
+        drop(c);
+        assert_eq!(apply_pending(&root).unwrap_err(), "newer-drafts", "{change}");
+        assert!(!root.join(DAMAGED).exists());
+    }
+}
+
+#[test]
+fn save_started_before_staging_but_committed_later_in_wal_blocks_recovery() {
+    let (_tmp, root, _) = library(1);
+    let restored = restore(&root, &backup_now(&root), None).unwrap();
+    let c = Connection::open(root.join(DATABASE)).unwrap();
+    c.execute_batch("UPDATE drafts SET updated=1; PRAGMA wal_checkpoint(TRUNCATE);
+        BEGIN IMMEDIATE;
+        INSERT INTO drafts(id,title,html,revision,updated) VALUES('late','late','body',1,1)").unwrap();
+    stage(&root, &restored.folder).unwrap();
+    c.execute_batch("COMMIT").unwrap();
+    // Preserve exactly the main file and WAL at process death, before close checkpoints.
+    let main = fs::read(root.join(DATABASE)).unwrap();
+    let wal = fs::read(root.join(format!("{DATABASE}-wal"))).unwrap();
+    assert!(!wal.is_empty());
+    drop(c);
+    fs::write(root.join(DATABASE), main).unwrap();
+    fs::write(root.join(format!("{DATABASE}-wal")), wal).unwrap();
+    assert_eq!(apply_pending(&root).unwrap_err(), "newer-drafts");
+    assert_eq!(drafts_in(&root), 2);
+    assert!(!pending(&root));
+}
+
+thread_local! {
+    static FAIL_READ: std::cell::RefCell<Option<PathBuf>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Fail one quick_check on the live file, leaving the restored copy readable.
+pub(super) fn quick_check_fault(root: &Path) -> rusqlite::Result<()> {
+    use rusqlite::ffi;
+    if FAIL_READ.with(|path| path.borrow().as_deref() == Some(root)) {
+        FAIL_READ.set(None);
+        return Err(rusqlite::Error::SqliteFailure(ffi::Error::new(ffi::SQLITE_IOERR_READ), None));
+    }
+    Ok(())
+}
+
+#[test]
+fn quick_check_execution_failure_is_not_evidence_of_corruption() {
+    let (_tmp, root, restored) = killed_library_with_staged_recovery();
+    FAIL_READ.set(Some(root.clone()));
+    let (kind, problems, ..) = diagnose(&root);
+    assert_eq!(problems, ["quick-check-failed"]);
+    assert_eq!(kind, "unreadable");
+    FAIL_READ.set(Some(root.clone()));
+    assert_eq!(apply_pending(&root).unwrap_err(), "disk");
+    assert_eq!(drafts_in(&root), 2);
+    assert!(!root.join(DAMAGED).exists());
+    FAIL_READ.set(Some(root.clone()));
+    assert_eq!(stage(&root, restored.to_str().unwrap()), Err("disk"));
+    assert!(!pending(&root));
+    assert_eq!(diagnose(&root).0, "ok");
+}
+
+#[test]
+fn transient_sqlite_errors_are_not_corruption() {
+    use rusqlite::ffi;
+    for code in [ffi::SQLITE_IOERR_READ, ffi::SQLITE_CANTOPEN, ffi::SQLITE_INTERRUPT, ffi::SQLITE_ERROR] {
+        assert_eq!(classify(rusqlite::Error::SqliteFailure(ffi::Error::new(code), None)), "unreadable");
+    }
+}
+
+#[test]
+fn repaired_library_with_old_drafts_after_staging_is_preserved() {
+    let (_tmp, root, _) = library(1);
+    let restored = restore(&root, &backup_now(&root), None).unwrap();
+    let path = root.join(DATABASE);
+    settle(&root);
+    let original = fs::read(&path).unwrap();
+    damage(&root);
+    stage(&root, &restored.folder).unwrap();
+    fs::write(&path, original).unwrap();
+    Connection::open(&path).unwrap().execute("UPDATE drafts SET updated=1", []).unwrap();
+    assert_eq!(apply_pending(&root).unwrap_err(), "newer-drafts");
+    assert!(!root.join(DAMAGED).exists());
+}
+
+#[test]
 fn snapshot_restore_lists_pictures_the_library_no_longer_has() {
     let (_tmp, root, _) = library(1);
     let held = fs::read_dir(root.join("attachments")).unwrap().next().unwrap().unwrap();
@@ -507,6 +636,7 @@ fn staged_recovery_does_not_replace_drafts_saved_after_the_database_was_lost() {
     let restored = restore(&root, &archive, None).unwrap();
     stage(&root, &restored.folder).unwrap();
     store::save(&root, draft("異常後的新草稿")).unwrap();
+    Connection::open(root.join(DATABASE)).unwrap().execute("UPDATE drafts SET updated=1", []).unwrap();
     assert_eq!(titles(&root), ["異常後的新草稿"]);
 
     let applied = apply_pending(&root);

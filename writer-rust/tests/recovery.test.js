@@ -165,6 +165,7 @@ test('wizard: damaged → encrypted backup → verify → stage → restart',asy
  assert.deepEqual(calls.find(c=>c[0]==='backup_restore'),['backup_restore',{path:'C:\\D\\Backups\\writer-backup-1.olwbak',password:'secret-password'}])
  assert.equal(current(box),'Confirm replacement')
  assert.match(box.textContent,/Verified: 12 articles/)
+ assert.match(box.textContent,/Save all changes before scheduling/)
  const schedule=button(box,'Schedule replacement')
  assert.ok(schedule.disabled,'needs explicit consent')
  await M.act(async()=>{box.querySelector('.olw-recovery input[type=checkbox]').click()})
@@ -173,6 +174,8 @@ test('wizard: damaged → encrypted backup → verify → stage → restart',asy
  assert.equal(current(box),'Restart')
  assert.match(box.textContent,/moves the current database to the Damaged folder/)
  assert.match(box.textContent,/close all Writer windows/)
+ assert.match(box.textContent,/add or change drafts after scheduling.*cancel the replacement on restart/)
+ assert.doesNotMatch(box.textContent,/Save your other drafts/)
  assert.ok(!calls.some(c=>c[0]==='recovery_restart'))
  await unmount()
 })
@@ -199,6 +202,19 @@ test('wizard: errors are shown bilingually and nothing is staged',async()=>{
  await click([...box.querySelectorAll('button')].find(b=>b.textContent==='還原並驗證'))
  assert.match(box.querySelector('[role=alert]').textContent,/完整性檢查/)
  assert.ok(!calls.some(c=>c[0]==='recovery_stage'))
+ await unmount()
+})
+
+test('wizard: Chinese instructions put saving before scheduling and explain cancellation',async()=>{
+ let pending=null
+ handlers={recovery_status:()=>status({pending}),recovery_stage:a=>(pending={folder:a.folder,staged:1,drafts:9})}
+ const {box,unmount}=await mount(M.Recovery,{t:zh})
+ await click(box.querySelectorAll('.olw-backup-items li')[3])
+ assert.match(box.textContent,/先儲存所有變更，再排定替換/)
+ await M.act(async()=>{box.querySelector('.olw-recovery input[type=checkbox]').click()})
+ await click(button(box,'排定替換'))
+ assert.match(box.textContent,/排定後新增或變更草稿.*重新啟動時取消替換/)
+ assert.doesNotMatch(box.textContent,/請先儲存/)
  await unmount()
 })
 

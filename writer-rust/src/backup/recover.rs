@@ -54,10 +54,19 @@ pub struct Pending {
     pub folder: String,
     pub staged: u64,
     pub drafts: u64,
+    /// Absent only on older requests, which used the wall clock.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    baseline: Option<Baseline>,
     /// Quarantine folder name, recorded by [`apply_pending`] before it moves
     /// anything so that an interrupted run can be undone or completed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub quarantine: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+enum Baseline {
+    MissingOrDamaged,
+    Healthy(String),
 }
 
 /// Outcome of [`apply_pending`].
@@ -96,6 +105,8 @@ pub fn diagnose(root: &Path) -> (&'static str, Vec<String>, i64, Option<u64>) {
     let mut problems = Vec::new();
     let quick = (|| -> rusqlite::Result<()> {
         let mut st = c.prepare("PRAGMA quick_check(20)")?;
+        #[cfg(test)]
+        tests::quick_check_fault(root)?;
         let rows = st.query_map([], |r| r.get::<_, String>(0))?;
         for r in rows {
             let r = r?;
@@ -106,25 +117,24 @@ pub fn diagnose(root: &Path) -> (&'static str, Vec<String>, i64, Option<u64>) {
         Ok(())
     })();
     if let Err(e) = quick {
-        let kind = classify(e);
-        if kind == "busy" {
-            return ("busy", problems, schema, None);
-        }
         problems.push("quick-check-failed".into());
-        return ("damaged", problems, schema, None);
+        return (classify(e), problems, schema, None);
     }
     if !problems.is_empty() {
         return ("damaged", problems, schema, None);
     }
+    // Confirm a missing table explicitly. A failed count could just be an I/O error.
+    let table = "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='drafts' COLLATE NOCASE)";
+    match c.query_row(table, [], |r| r.get::<_, bool>(0)) {
+        Ok(true) => {}
+        Ok(false) if schema > crate::store::SCHEMA => return ("newer", problems, schema, None),
+        Ok(false) if schema == 0 => return ("missing", vec!["no-tables".into()], schema, None),
+        Ok(false) => return ("damaged", vec!["drafts-table".into()], schema, None),
+        Err(e) => return (classify(e), vec!["drafts-table".into()], schema, None),
+    }
     let drafts = match c.query_row("SELECT count(*) FROM drafts", [], |r| r.get::<_, i64>(0)) {
         Ok(n) => n.max(0) as u64,
-        Err(e) => {
-            return match classify(e) {
-                "busy" => ("busy", problems, schema, None),
-                _ if schema == 0 => ("missing", vec!["no-tables".into()], schema, None),
-                _ => ("damaged", vec!["drafts-table".into()], schema, None),
-            }
-        }
+        Err(e) => return (classify(e), vec!["drafts-table".into()], schema, None),
     };
     if schema > crate::store::SCHEMA {
         return ("newer", problems, schema, Some(drafts));
@@ -135,8 +145,8 @@ pub fn diagnose(root: &Path) -> (&'static str, Vec<String>, i64, Option<u64>) {
 fn classify(e: rusqlite::Error) -> &'static str {
     match db(e) {
         "busy" => "busy",
-        "missing" => "unreadable",
-        _ => "damaged",
+        "integrity" => "damaged",
+        _ => "unreadable",
     }
 }
 
@@ -229,23 +239,55 @@ fn absent_pictures(root: &Path, database: &Path) -> Vec<String> {
     out
 }
 
-/// Never treat a failed timestamp check as proof that replacement is safe.
-fn check_live_drafts(root: &Path, staged: u64) -> Result<()> {
+/// Read committed rows through SQLite, including the WAL. Missing and damaged
+/// libraries have no trustworthy draft set. All other read failures stop the swap.
+fn live_database(root: &Path) -> Result<Option<Connection>> {
     match diagnose(root).0 {
-        "missing" | "damaged" => return Ok(()),
+        "missing" | "damaged" => return Ok(None),
         "busy" => return Err("busy"),
         "newer" => return Err("version"),
         "ok" => {}
         _ => return Err("disk"),
     }
-    let c = Connection::open_with_flags(
+    Connection::open_with_flags(
         root.join(DATABASE),
         OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
-    ).map_err(db)?;
+    ).map(Some).map_err(db)
+}
+
+/// One SQLite statement gives a consistent snapshot even if a save is in flight.
+/// Stream only metadata in primary-key order, keeping the request constant size.
+/// Timestamps are opaque values here, never compared with the system clock.
+fn draft_digest(c: &Connection) -> Result<String> {
+    let mut st = c.prepare("SELECT id,revision,updated FROM drafts ORDER BY id").map_err(db)?;
+    let mut rows = st.query([]).map_err(db)?;
+    let mut h = Sha256::new();
+    while let Some(row) = rows.next().map_err(db)? {
+        let id: String = row.get(0).map_err(db)?;
+        h.update((id.len() as u64).to_le_bytes());
+        h.update(id.as_bytes());
+        h.update(row.get::<_, i64>(1).map_err(db)?.to_le_bytes());
+        h.update(row.get::<_, i64>(2).map_err(db)?.to_le_bytes());
+    }
+    Ok(hex(&h.finalize()))
+}
+
+fn check_live_drafts(root: &Path, request: &Pending) -> Result<()> {
+    let Some(c) = live_database(root)? else { return Ok(()) };
+    if let Some(baseline) = &request.baseline {
+        let changed = match baseline {
+            Baseline::MissingOrDamaged => c
+                .query_row("SELECT EXISTS(SELECT 1 FROM drafts)", [], |r| r.get(0))
+                .map_err(db)?,
+            Baseline::Healthy(before) => draft_digest(&c)? != *before,
+        };
+        return if changed { Err("newer-drafts") } else { Ok(()) };
+    }
+    // Legacy requests have no baseline. Keep the conservative same-ms check.
     let newest: Option<i64> = c
         .query_row("SELECT max(updated) FROM drafts", [], |r| r.get(0))
         .map_err(db)?;
-    if newest.is_some_and(|updated| updated as u64 >= staged) {
+    if newest.is_some_and(|updated| updated as u64 >= request.staged) {
         return Err("newer-drafts");
     }
     Ok(())
@@ -318,7 +360,17 @@ pub fn stage(root: &Path, raw: &str) -> Result<Pending> {
         return Err("space");
     }
     ensure_dir(root)?;
-    let request = Pending { folder: restored.to_string_lossy().into_owned(), staged: now(), drafts, quarantine: None };
+    let baseline = match live_database(root)? {
+        Some(c) => Baseline::Healthy(draft_digest(&c)?),
+        None => Baseline::MissingOrDamaged,
+    };
+    let request = Pending {
+        folder: restored.to_string_lossy().into_owned(),
+        staged: now(),
+        drafts,
+        baseline: Some(baseline),
+        quarantine: None,
+    };
     write_pending(root, &request)?;
     Ok(request)
 }
@@ -401,7 +453,7 @@ fn apply(root: &Path, request: &Pending) -> Result<Applied> {
     }
     // A missing database is recreated on the next save. Replacing that library
     // would quarantine drafts written after the crash.
-    check_live_drafts(root, request.staged)?;
+    check_live_drafts(root, request)?;
     let restored = restored_drafts(root, &request.folder)?;
     let src = restored.join(DATABASE);
     let drafts = usable(&restored)?;

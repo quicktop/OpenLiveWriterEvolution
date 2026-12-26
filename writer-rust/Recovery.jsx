@@ -70,7 +70,7 @@ export function Recovery({t,onStatus}){
    <p className="olw-backup-folder">{pending.folder}</p>
    <div className="row">
     <button disabled={disabled} onClick={cancel}>{t('取消替換','Cancel replacement')}</button>
-    <p>{t('請先儲存其他文章，關閉所有 Writer 視窗後再開啟程式。','Save your other drafts, close all Writer windows and start Writer again.')}</p>
+    <p>{t('請關閉所有 Writer 視窗後再開啟程式。若排定後新增或變更草稿，Writer 會在重新啟動時取消替換，保留目前的草稿。','Please close all Writer windows and start Writer again. If you add or change drafts after scheduling, Writer will cancel the replacement on restart and keep your current drafts.')}</p>
    </div>
   </div>:status&&<>
    <h4>{t('1. 選擇還原來源','1. Choose what to restore')}</h4>
@@ -106,6 +106,7 @@ export function Recovery({t,onStatus}){
      ?<p className="olw-backup-note">{t('這份先前還原尚未驗證。','This earlier restore has not been verified.')}</p>
      :<p role="status" className="success">{t(`已驗證：${restored.check?.drafts??'?'} 篇文章。`,`Verified: ${restored.check?.drafts??'?'} articles.`)}</p>}
     <p className="olw-backup-folder">{restored.folder}</p>
+    <p className="olw-backup-note">{t('請先儲存所有變更，再排定替換。排定後若新增或變更草稿，Writer 會在重新啟動時取消替換。','Save all changes before scheduling the replacement. If you add or change drafts after scheduling, Writer will cancel the replacement on restart.')}</p>
     <label className="olw-backup-check"><input type="checkbox" checked={agree} disabled={disabled} onChange={e=>setAgree(e.target.checked)}/>
      {t('我了解：重新啟動時目前的資料庫會被移到 Damaged 資料夾（不會刪除），並以這份還原資料取代；目前缺少的附件與發佈狀態會補上，現有檔案不覆寫。','I understand: on restart the current database moves to the Damaged folder (not deleted) and is replaced by this restored copy; missing attachments and publish state are added, existing files are not overwritten.')}</label>
     <button className="primary" disabled={disabled||!agree} onClick={stage}>{t('排定替換','Schedule replacement')}</button>
