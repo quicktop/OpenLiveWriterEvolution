@@ -62,8 +62,11 @@ function visibleAnchor(elements,top){
  for(const el of elements){
   const rect=el.getBoundingClientRect()
   if(rect.height<=0||rect.bottom<=top)continue
-  const distance=Math.abs(rect.top-top)+(rect.top<=top?0:rect.height*.1)
-  if(!chosen||distance<chosen.distance)chosen={el,distance,rect}
+  // A tall block spanning the viewport edge takes precedence over the next
+  // block, even when its start is much farther away.
+  const contains=rect.top<=top
+  const distance=Math.abs(rect.top-top)+(contains?0:rect.height*.1)
+  if(!chosen||(contains!==chosen.contains?contains:distance<chosen.distance))chosen={el,distance,rect,contains}
  }
  if(!chosen)return null
  const {el,rect}=chosen

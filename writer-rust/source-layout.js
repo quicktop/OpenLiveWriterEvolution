@@ -3,8 +3,8 @@ import {invertedEffects,isolateHistory} from '@codemirror/commands'
 import {normalize,sourceChange} from './format.js'
 import {formatHtml} from './source-tools.js'
 
-// A gap replaces only whitespace between tags. Its coordinates are in CodeMirror's
-// LF document. Only editing inside that gap makes the displayed whitespace real.
+// Track synthetic whitespace and exceptional line endings in CodeMirror's LF
+// coordinates. Only editing inside a gap makes its displayed whitespace real.
 const restore=StateEffect.define()
 function touched(g,changes){
  let hit=false
@@ -28,7 +28,7 @@ function translate(list,pos,reverse){
  for(const g of list){
   const start=reverse?g.from-shift:g.from
   if(pos<start||(!reverse&&pos===start))break
-  const length=g.to-g.from, original=g.original.length
+  const length=g.to-g.from, original=g.original==='\r\n'?1:g.original.length
   if(pos<start+(reverse?original:length))return reverse?g.from:start-shift
   shift+=length-original
  }
@@ -39,6 +39,7 @@ export const toDisplay=(state,pos)=>translate(state.field(gaps,false)||[],pos,tr
 
 export function sourceLayout(raw,readable=true){
  const text=normalize(raw),list=[]
+ const newline=raw.match(/\r\n?|\n/)?.[0]||'\n'
  let display=raw
  if(readable&&text.length>=240&&/<[a-z]/i.test(text)){
   const candidates=[]
@@ -60,7 +61,6 @@ export function sourceLayout(raw,readable=true){
    start=end+1
   }
   if(list.length){
-   const newline=raw.match(/\r\n?|\n/)?.[0]||'\n'
    display=sourceChange(raw,{iterChanges(emit){
     let offset=0
     for(const g of list){
@@ -71,18 +71,33 @@ export function sourceLayout(raw,readable=true){
    }})
   }
  }
+ // History only retains LF. Keep the default even when the last break is
+ // deleted, and restore other endings with the same effects as indentation.
+ if(display.includes('\r')){
+  const count=list.length
+  let extra=0
+  for(const match of display.matchAll(/\r\n?|\n/g)){
+   const from=match.index-extra,original=match[0]
+   if(original!==newline)list.push({from,to:from+1,original})
+   extra+=original.length-1
+  }
+  if(list.length!==count)list.sort((a,b)=>a.from-b.from)
+ }
  return {
   doc:normalize(display),
   extensions:[gaps.init(()=>list),
    EditorState.transactionExtender.of(tr=>crosses(tr)&&!tr.isUserEvent('input.type.compose')?{annotations:isolateHistory.of('full')}:null),
    invertedEffects.of(tr=>crosses(tr)||tr.effects.some(e=>e.is(restore))?[restore.of(tr.startState.field(gaps))]:[])],
   update(u){
-   display=sourceChange(display,u.changes)
    const active=u.state.field(gaps)
-   if(!active.length)return display
-   return sourceChange(display,{iterChanges(emit){
-    for(const g of active)emit(g.from,g.to,0,0,{sliceString:()=>g.original})
-   }})
+   const doc=u.state.doc
+   if(!active.length)return doc.sliceString(0,doc.length,newline)
+   let out='',cursor=0
+   for(const g of active){
+    out+=doc.sliceString(cursor,g.from,newline)+g.original
+    cursor=g.to
+   }
+   return out+doc.sliceString(cursor,doc.length,newline)
   }
  }
 }
