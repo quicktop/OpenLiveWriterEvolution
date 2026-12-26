@@ -68,8 +68,13 @@ function classRules(html){
 
 const children=el=>Array.from(el.childNodes)
 function unwrap(el){const p=el.parentNode;if(!p)return;while(el.firstChild)p.insertBefore(el.firstChild,el);p.removeChild(el)}
+// Converted blocks still pass through format() and the attribute filter in clean().
+function copyBlockFormat(source,target){
+ for(const attr of ['style','align'])if(source.hasAttribute(attr))target.setAttribute(attr,source.getAttribute(attr))
+}
 function rename(el,tag){
  const n=el.ownerDocument.createElement(tag)
+ if(BLOCKS.has(tag))copyBlockFormat(el,n)
  while(el.firstChild)n.appendChild(el.firstChild)
  el.parentNode.replaceChild(n,el)
  return n
@@ -101,6 +106,9 @@ function takeMarker(el){
   if(m){text=m[1];first.data=first.data.slice(m[0].length)}
  }
  text=text.replace(/[\s\u00a0]+/g,'')
+ // Word outline markers include the ancestor numbers, e.g. "3.4.2.".
+ const outline=/^(?:\d+\.)+(\d+)\.?$/.exec(text)
+ if(outline)return {ordered:true,start:Number(outline[1])}
  const num=/^\(?([0-9]+|[a-z]{1,3}|[ivxlcdm]+)[.)]$/i.exec(text)
  return {ordered:!!num,start:num&&/^\d+$/.test(num[1])?Number(num[1]):1}
 }
@@ -138,8 +146,7 @@ function buildList(doc,group){
    top={level:it.level,list,li:null};stack.push(top)
   }
   const li=doc.createElement('li'), p=doc.createElement('p')
-  const align=parseStyle(it.el.getAttribute('style')).get('text-align')
-  if(align)p.setAttribute('style','text-align:'+align)
+  copyBlockFormat(it.el,p)
   while(it.el.firstChild)p.appendChild(it.el.firstChild)
   li.appendChild(p);top.list.appendChild(li);top.li=li
  }
@@ -273,5 +280,6 @@ export function cleanOfficePaste(html,options={}){
  for(const el of Array.from(doc.querySelectorAll(JUNK)))el.remove()
  convertLists(doc)
  clean(doc.body,ctx)
- return doc.body.innerHTML.replace(/^\s+|\s+$/g,'').replace(/(\s*\n\s*){2,}/g,'\n')
+ // clean() already normalizes wrapping outside preformatted text.
+ return doc.body.innerHTML.trim()
 }
