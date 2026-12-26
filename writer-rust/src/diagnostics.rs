@@ -248,7 +248,7 @@ mod tests {
                 .unwrap()
                 .update
         };
-        assert_eq!(update("0.4.0-alpha.75").as_deref(), Some("0.4.0-beta.1"));
+        assert_eq!(update("0.4.0-alpha.76").as_deref(), Some("0.4.0-beta.1"));
         assert_eq!(update("0.4.0-beta.1"), None);
     }
 

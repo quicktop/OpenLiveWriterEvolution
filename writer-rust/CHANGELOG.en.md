@@ -2,6 +2,20 @@
 
 Newest first. Historical features and limitations describe each release at the time.
 
+## 0.4.0-alpha.76
+
+### Fixed
+
+- Writer cancels a scheduled database replacement if drafts change after scheduling. Autosave recovery handles clock changes more reliably, and temporary read errors no longer count as database corruption.
+- FTP uploads can be retried after connection, login or directory failures. Writer still blocks duplicate uploads when the server may have received the file.
+- Pasting preserves Word list formatting and respects merged Excel cells. Single-block Gutenberg conversions retain custom wrappers. Article merges, source undo and split preview better preserve spacing, line endings and reading position.
+- Cancelling batch image processing no longer saves originals prematurely. Fixed the order of consecutive image insertions and missing images in exports and printouts.
+- Article Center ignores stale site responses and keeps version choices tied to the opened article when filters change. Improved localized dates and numbers and kept outline buttons inside narrow sidebars.
+
+### Performance
+
+- Faster search excerpts for long articles preserve the original match order.
+
 ## 0.4.0-alpha.75
 
 ### Improved
