@@ -99,13 +99,17 @@ export function ArticleCenter({t,close,open,current,flush,Preview,downloadImages
  const [field,setField]=useState('keyword'),[siteQuery,setSiteQuery]=useState('')
  const [serverList,setServerList]=useState(null),[trashPrompt,setTrashPrompt]=useState(null),[batchPrompt,setBatchPrompt]=useState(false)
  const [filter,setFilter]=useState(emptyFilter),[postId,setPostId]=useState(0)
- useEffect(()=>{invoke('accounts').then(all=>{
-  if(!alive.current)return
-  const list=Array.isArray(all)?all.filter(a=>a&&typeof a.id==='string'&&a.id):[]
-  setAccounts(list)
-  const keep=remembered()
-  pickAccount(keep==='local'?'':(list.find(a=>a.id===keep)||list[0])?.id||'',list)
- },e=>{if(alive.current){setAccounts([]);setRemoteError(e)}})},[])
+ useEffect(()=>{
+  let live=true
+  invoke('accounts').then(all=>{
+   if(!live)return
+   const list=Array.isArray(all)?all.filter(a=>a&&typeof a.id==='string'&&a.id):[]
+   setAccounts(list)
+   const keep=remembered()
+   pickAccount(keep==='local'?'':(list.find(a=>a.id===keep)||list[0])?.id||'',list)
+  },e=>{if(live){setAccounts([]);setRemoteError(e)}})
+  return ()=>{live=false}
+ },[])
  function pickAccount(id,list=accounts){
   const size=countFor(id)
   setAccountId(id);setKind('posts');setCached(false);setLimit(size)
@@ -195,7 +199,9 @@ export function ArticleCenter({t,close,open,current,flush,Preview,downloadImages
  const pages=Math.ceil(count/SIZE)
  const start=Math.max(0,Math.min(page-2,pages-5))
  const selected=visible.find(p=>p.id===(local?localId:postId))
- const post=local?null:selected
+ // A version decision belongs to the row opened, even if filtering changed during import.
+ const [choice,decide]=useState(null)
+ const post=local?null:choice?.row||selected
  const active=local?(draft?.id===selected?.id?draft:null):post
 
  useEffect(()=>{if(listRef.current)listRef.current.scrollTop=0},[local,accountId,page,filter,query,kind,cached,limit,full,sort])
@@ -236,7 +242,7 @@ export function ArticleCenter({t,close,open,current,flush,Preview,downloadImages
 
  // ---- Comparison and actions ----
  const detail=useRef(null)
- const [comparing,compareNow]=useState(false),[choice,decide]=useState(null),[menu,context]=useState(null)
+ const [comparing,compareNow]=useState(false),[menu,context]=useState(null)
  const menuRef=useRef(null),opener=useRef(null)
  useEffect(()=>{if(detail.current)detail.current.scrollTop=0},[postId,localId,choice,comparing])
  const comparingPost=choice?{...post,title:choice.siteTitle,html:choice.siteHtml}:post
@@ -321,14 +327,15 @@ export function ArticleCenter({t,close,open,current,flush,Preview,downloadImages
   if(!validDraft(d))throw Error('response')
   if(alive.current)open(d,account)
  }
- const editPost=(id,reload=null)=>run('import',async()=>{
+ const editPost=(row,reload=null)=>run('import',async()=>{
+  const {id}=row
   context(null)
   const saved=await flush?.()
   if(saved?.dirty||saved?.conflict||saved?.error)throw 'stale'
   const r=isPost?await invoke('open_site_post',{accountId,postId:id,preferred:current?.id||null,reload})
    :await invoke('site_import',{accountId,kind:'page',id})
   if(!alive.current)return
-  if(r.choice){decide(r);compareNow(false);return}
+  if(r.choice){decide({...r,row});compareNow(false);return}
   finish(r.draft)
  })
  const copyPost=()=>run('copy',async()=>{
@@ -448,7 +455,7 @@ export function ArticleCenter({t,close,open,current,flush,Preview,downloadImages
  const trashAction=!local&&<button disabled={!writeable} onClick={startTrash}>{trashed?t('還原為草稿','Restore as draft'):t('移至回收桶','Move to Trash')}</button>
  const commands=<>
   <button className="primary" disabled={!active||locked} onClick={()=>{context(null);showPreview(true)}}><Eye/>{t('預覽','Preview')}</button>
-  <button disabled={!selected||locked||(!local&&(cached||trashed))} onClick={()=>local?openLocal():editPost(postId)}><SquarePen/>{t('開啟並編輯','Open and edit')}</button>
+  <button disabled={!selected||locked||(!local&&(cached||trashed))} onClick={()=>local?openLocal():editPost(selected)}><SquarePen/>{t('開啟並編輯','Open and edit')}</button>
   <button disabled={!active||locked} onClick={copyPost}><Copy/>{t('複製為新文章','Copy as new post')}</button>
   {(local||isPost)&&<button disabled={!post||locked||cached||trashed} onClick={browse}><ExternalLink/>{t('在瀏覽器開啟','Open in browser')}</button>}
  </>
@@ -480,7 +487,7 @@ export function ArticleCenter({t,close,open,current,flush,Preview,downloadImages
  const activate=row=>{
   if(local)openLocal(row.id)
   else if(cached||row.status==='trash'){choose(row.id);showPreview(true)}
-  else editPost(row.id)
+  else editPost(row)
  }
  return <><Modal hasClose close={()=>menu?context(null):close()} locked={!!busy}>
  <div className="article-center">
@@ -622,7 +629,7 @@ export function ArticleCenter({t,close,open,current,flush,Preview,downloadImages
     <p>{choice.pending?t('發布結果待確認，請先開啟本機稿核對。','Publication pending. Review your local draft.'):choice.changed?t('網站版本已更新。載入網站版會將目前的本機稿保留在版本歷史。','Site version changed. Loading it keeps your local work in History.'):t('本機內容與網站不同。載入網站版會將本機稿保留在版本歷史。','Local content differs. Loading the site version keeps your work in History.')}</p>
     <div className="ac-actions">
      <button disabled={!!busy} onClick={()=>run('local',async()=>finish(await invoke('load_draft',{id:choice.draft.id})))}>{t('開啟本機稿','Open local version')}</button>
-     {!choice.pending&&<button disabled={!!busy} onClick={()=>editPost(postId,{id:choice.draft.id,revision:choice.draft.revision,expect:choice.expect,base:choice.base})}>{t('載入網站版','Load site version')}</button>}
+     {!choice.pending&&<button disabled={!!busy} onClick={()=>editPost(choice.row,{id:choice.draft.id,revision:choice.draft.revision,expect:choice.expect,base:choice.base})}>{t('載入網站版','Load site version')}</button>}
      <button disabled={!!busy} onClick={()=>resetView()}>{t('取消','Cancel')}</button>
     </div>
    </div>}
