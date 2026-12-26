@@ -47,7 +47,8 @@ export function splitBlocks(html){
  const top=()=>!open.length
  const cut=at=>{
   let j=at
-  while(j<s.length&&/\s/.test(s[j]))j++
+  // Non-breaking and full-width spaces belong to the following text.
+  while(j<s.length&&/[ \t\r\n\f]/.test(s[j]))j++
   cuts.push(j)
   return j
  }
@@ -113,8 +114,7 @@ export function splitBlocks(html){
  // Whitespace-only pieces join the previous block (or the next one at the start).
  const out=[]
  for(const b of blocks){
-  if(!b.trim()&&out.length)out[out.length-1]+=b
-  else if(out.length&&!out[out.length-1].trim())out[out.length-1]+=b
+  if(out.length&&(!/[^ \t\r\n\f]/.test(b)||!/[^ \t\r\n\f]/.test(out[out.length-1])))out[out.length-1]+=b
   else out.push(b)
  }
  return out
@@ -138,7 +138,10 @@ function blockKey(b,urls){
   return classic&&!edge&&w.includes('\n')?'\n':' '
  })
  for(const m of s.matchAll(/<!--[\s\S]*?-->|<[a-zA-Z/](?:"[^"]*"|'[^']*'|[^"'>])*>/g)){
-  out+=text(s.slice(from,m.index),from)+m[0].replace(/[ \t\n\f]+/g,' ')
+  // Attribute values and Gutenberg comment payloads can contain literal spaces.
+  const tag=m[0]
+  out+=text(s.slice(from,m.index),from)+(tag.startsWith('<!--')?tag:
+   tag.replace(/"[^"]*"|'[^']*'|[ \t\n\f]+/g,v=>v[0]==='"'||v[0]==="'"?v:' '))
   from=m.index+m[0].length
  }
  return out+text(s.slice(from),from)
@@ -276,11 +279,10 @@ export function carryChoices(before,choices,after){
  return out
 }
 
-const BLOCK_END=/(?:<!--\s*\/wp:[^>]*-->|\/-->|<\/([a-z][\w-]*)\s*>|<hr\b[^>]*>)$/i
-/** Separator that keeps `next` a block of its own after `out`. */
-function gap(out){
- const m=BLOCK_END.exec(out.trimEnd())
- if(m&&(!m[1]||BLOCK.has(m[1].toLowerCase())))return /\s$/.test(out)?'':'\n'
+/** Keep classic paragraphs separate when switching sources. */
+function gap(out,next){
+ // Reuse the splitter's HTML and Gutenberg boundaries, including implicit </p>.
+ if(splitBlocks(out+next).length>1)return ''
  // Classic text needs a blank line, or WordPress joins the two paragraphs.
  if(/\n[ \t\r]*\n\s*$/.test(out))return ''
  return /\n[ \t\r]*$/.test(out)?'\n':'\n\n'
@@ -295,12 +297,12 @@ export function composeBlocks(hunks,choices={}){
   if(c==='local'||c==='both')for(const t of h.local)pieces.push([t,false])
   if(c==='remote'||c==='both')for(const t of h.remote)pieces.push([t,true])
  })
- let out='',prevRemote=false
+ let out='',prev='',prevRemote=false
  for(const [t,remote] of pieces){
-  // Only joins that involve a site block may need a separator; all-local
-  // output stays byte-identical to the local HTML.
-  if(out&&(remote||prevRemote))out+=gap(out)
+  // Blocks from one source already have their original separators.
+  if(prev&&remote!==prevRemote)out+=gap(prev,t)
   out+=t
+  prev=t
   prevRemote=remote
  }
  return out
