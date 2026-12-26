@@ -3,7 +3,9 @@ import {isAttachment} from './parts.js'
 const imageData = /^data:image\/(?:png|jpeg|webp|gif|avif);base64,[a-z0-9+/]+=*$/i
 const device = /^(?:con|prn|aux|nul|conin\$|conout\$|(?:com|lpt)[0-9¹²³])$/i
 export const DEFAULT_IMAGE_NAME_RULE = '{alt}'
-export const canExportImage = src => isAttachment(src) || imageData.test(src || '')
+// Keep URL suffixes for documents, but never pass them to attachment commands.
+export const attachmentUrl = /^\s*(?:\.?\/)?(attachments\/[a-f0-9]{64}\.(?:png|jpg|webp|gif|avif))([?#].*?)?\s*$/
+export const canExportImage = src => attachmentUrl.test(src) || imageData.test(src || '')
 
 export function seoImageStem(value, fallback = 'image') {
  const clean = String(value ?? '').normalize('NFKC').toLowerCase()
@@ -31,7 +33,7 @@ export async function exportLocalImage(invoke, {src, directory, name}) {
  directory = directory.trim()
  if (!directory) throw Error('invalid-directory')
  name = seoImageStem(name)
- const attachment = isAttachment(src) ? src : await invoke('save_attachment', {src})
+ const attachment = attachmentUrl.exec(src)?.[1] ?? await invoke('save_attachment', {src})
  if (!isAttachment(attachment)) throw Error('image')
  return invoke('export_named_attachment', {src: attachment, directory, name})
 }

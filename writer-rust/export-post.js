@@ -1,8 +1,8 @@
 import {parseFragment, serialize} from 'parse5'
 import Turndown from 'turndown'
 import {htmlToMarkdown} from './source-tools.js'
+import {attachmentUrl as attachment} from './image-export.js'
 
-const attachment = /^\s*(?:\.?\/)?(attachments\/[a-f0-9]{64}\.(?:png|jpg|webp|gif|avif))([?#]\S*)?\s*$/
 const raster = /^data:image\/(?:png|jpeg|webp|gif|avif);base64,[a-z0-9+/]+=*$/i
 export const PRINT_TAGS = ['h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'p', 'div', 'span',
  'br', 'hr', 'b', 'i', 'strong', 'em', 's', 'u', 'mark', 'small', 'sup', 'sub',
@@ -67,23 +67,26 @@ export async function prepareArticle(html, readAttachment, print = false) {
   }
   return print ? files.get(path) ?? path : path + suffix
  }
+ function responsiveUrl(node) {
+  const get = name => node.attrs.find(attr => attr.name === name)?.value
+  return srcsetCandidates(get('srcset') || get('data-srcset') || '')
+   .filter(({url}) => !print || attachment.test(url) || raster.test(url))
+   .sort((a, b) => b.size - a.size)[0]?.url
+ }
  // An image that only has a responsive list would vanish from Markdown and print output.
- function fallbackSource(node) {
+ function fallbackSource(node, pictureUrl) {
   const get = name => node.attrs.find(attr => attr.name === name)
   const src = get('src')
   const value = src?.value.trim()
   if (value && (!print || attachment.test(value) || raster.test(value))) return
-  const best = srcsetCandidates(get('srcset')?.value || get('data-srcset')?.value || '')
-   .filter(({url}) => !print || attachment.test(url) || raster.test(url))
-   .sort((a, b) => b.size - a.size)[0]
   const lazy = get('data-src')?.value
-  const fallback = best?.url || (attachment.test(lazy) && lazy)
+  const fallback = responsiveUrl(node) || (attachment.test(lazy) && lazy) || pictureUrl
   if (!fallback) return
   if (src) src.value = fallback
   else node.attrs.push({name:'src', value:fallback})
  }
- async function walk(node) {
-  if (node.tagName === 'img') fallbackSource(node)
+ async function walk(node, pictureUrl) {
+  if (node.tagName === 'img') fallbackSource(node, pictureUrl)
   const label = node.attrs?.find(attr => attr.name === 'alt')?.value.trim() ?? ''
   // Printing only materializes image sources; everything else is stripped below.
   if (print && node.attrs) {
@@ -105,7 +108,12 @@ export async function prepareArticle(html, readAttachment, print = false) {
   if (print && node.attrs) {
    node.attrs = node.attrs.filter(({name, value}) => name !== 'src' || raster.test(value))
   }
-  for (const child of node.childNodes ?? []) await walk(child)
+  // Capture the first usable source before print removes responsive attributes.
+  let source
+  for (const child of node.childNodes ?? []) {
+   if (node.tagName === 'picture' && child.tagName === 'source') source ||= responsiveUrl(child)
+   await walk(child, source)
+  }
   if (node.content) await walk(node.content)
  }
  await walk(tree)
