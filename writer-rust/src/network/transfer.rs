@@ -98,14 +98,14 @@ fn request(c: &Settings, op: Op) -> Result<Request> {
 fn outcome(p: Protocol, r: &Response) -> Result<()> {
     match r.error {
         None if r.ok => Ok(()),
+        // STOR may already have reached the server, even for a data-channel TLS error.
+        _ if r.written => Err("upload"),
         Some(Failure::Invalid) => Err("settings"),
         Some(Failure::Local) => Err("image"),
         Some(Failure::Tls) => Err("tls"),
         Some(Failure::HostKeyUnknown) => Err("hostkey"),
         Some(Failure::HostKeyMismatch) => Err("fingerprint"),
         Some(Failure::Exists | Failure::Write | Failure::Verify) => Err("upload"),
-        // A write was started: whatever happened afterwards, it must not be repeated.
-        _ if r.written => Err("upload"),
         _ => Err(route_code(p)),
     }
 }

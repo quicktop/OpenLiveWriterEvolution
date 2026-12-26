@@ -17,6 +17,7 @@ const PNG: &[u8] = b"\x89PNG\r\n\x1a\n transfer test bytes";
 struct Script {
     refuse_tls: bool,
     fail_stor: bool,
+    reject_stor: bool,
 }
 
 type Files = Arc<Mutex<BTreeMap<String, Vec<u8>>>>;
@@ -133,6 +134,7 @@ fn serve(
                 drop(d);
                 "226 done".into()
             }
+            "STOR" if script.reject_stor => "550 refused".into(),
             "STOR" => {
                 let l = data.take().unwrap();
                 write!(ctrl, "150 send\r\n").unwrap();
@@ -417,6 +419,8 @@ fn engine_failures_map_to_stable_codes() {
         assert_eq!(outcome(Protocol::Sftp, &r(e, w)).unwrap_err(), code, "{e:?}");
     }
     assert_eq!(outcome(Protocol::Ftps, &r(Failure::Auth, false)).unwrap_err(), "ftp");
+    assert_eq!(outcome(Protocol::Ftps, &r(Failure::Tls, false)), Err("tls"));
+    assert_eq!(outcome(Protocol::Ftps, &r(Failure::Tls, true)), Err("upload"));
     assert!(outcome(Protocol::Ftp, &Response { ok: true, ..Response::default() }).is_ok());
 }
 
@@ -431,4 +435,67 @@ fn article_ftp_reads_only_the_mapped_image(){
     assert!(result.unwrap().starts_with("data:image/png;"));
     assert!(log.iter().any(|s|s=="RETR cover.png"));
     assert!(!log.iter().any(|s|s.starts_with("STOR")||s.starts_with("DELE")||s.starts_with("MKD")));
+}
+
+fn ftp_marker_before_stor(failure: &str) {
+    use crate::network::staging::publish_upload;
+
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let server = (failure != "connect").then(|| Ftp::start(Script::default(), &[], &[]));
+    let port = server.as_ref().map(|s| s.port)
+        .unwrap_or_else(|| silent().local_addr().unwrap().port());
+    let mut c = ftp("ftp", port);
+    if failure == "login" {
+        c.secret = "wrong".into();
+    }
+    let result = publish_upload(root, "draft", failure, PNG, false, || {
+        upload_unverified_for(root, None, &c, "a.png", PNG)
+    });
+    if let Some(server) = server {
+        let (commands, _) = server.finish();
+        assert!(!commands.iter().any(|cmd| cmd.starts_with("STOR ")));
+        assert_eq!(commands.iter().any(|cmd| cmd.starts_with("CWD ")), failure == "root");
+    }
+    assert_eq!(result, Err("ftp"));
+    let healthy = Ftp::start(Script::default(), &[], &["/www"]);
+    let url = publish_upload(root, "draft", failure, PNG, false, || {
+        upload_unverified_for(root, None, &ftp("ftp", healthy.port), "a.png", PNG)
+    }).unwrap();
+    assert_eq!(url, "https://cdn.example.org/img/a.png");
+    let (commands, files) = healthy.finish();
+    assert_eq!(commands.iter().filter(|cmd| cmd.starts_with("STOR ")).count(), 1);
+    assert_eq!(files["/www/a.png"], PNG);
+}
+
+#[test]
+fn ftp_marker_connect() {
+    ftp_marker_before_stor("connect");
+}
+
+#[test]
+fn ftp_marker_login() {
+    ftp_marker_before_stor("login");
+}
+
+#[test]
+fn ftp_marker_root() {
+    ftp_marker_before_stor("root");
+}
+
+#[test]
+fn ftp_marker_blocks_retry_even_if_stor_fails_before_stream_is_returned() {
+    use crate::network::staging::publish_upload;
+
+    let dir = tempfile::tempdir().unwrap();
+    let server = Ftp::start(Script { reject_stor: true, ..Script::default() }, &[], &["/www"]);
+    let root = dir.path();
+    let result = publish_upload(root, "draft", "image", PNG, false, || {
+        upload_unverified_for(root, None, &ftp("ftp", server.port), "a.png", PNG)
+    });
+    let (commands, _) = server.finish();
+    assert_eq!(commands.iter().filter(|cmd| cmd.starts_with("STOR ")).count(), 1);
+    assert_eq!(result, Err("uncertain"));
+    assert_eq!(publish_upload(root, "draft", "image", PNG, false, || panic!("resent")),
+        Err("uncertain"));
 }

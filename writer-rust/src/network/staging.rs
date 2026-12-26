@@ -199,9 +199,10 @@ fn send_marked(root: &Path, marker: &Path, send: impl FnOnce() -> Result<String>
         .map_err(|_| "disk")?;
     let url = match send() {
         Ok(url) => public_url(&url).map_err(|_| "uncertain")?.to_string(),
+        // transfer reserves "ftp" for failures before a possible STOR.
         Err(
             code @ ("auth" | "blocked" | "url" | "settings" | "image" | "hostkey" | "fingerprint"
-                | "network" | "http" | "tls" | "key" | "ppk" | "public" | "passphrase" | "secret" | "account"),
+                | "network" | "http" | "ftp" | "tls" | "key" | "ppk" | "public" | "passphrase" | "secret" | "account"),
         ) => {
             release_marker(marker)?;
             return Err(code);

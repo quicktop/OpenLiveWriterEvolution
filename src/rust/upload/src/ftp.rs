@@ -91,12 +91,13 @@ fn put(f: &mut Ftp, job: &Job<'_>, out: &mut Response) -> Step<()> {
     }
     let (name, replacing) = chosen.ok_or(Failure::Exists)?;
 
-    // Exactly one STOR. From here on, a failure is reported and never re-sent.
+    // put_with_stream can send STOR before opening the data socket, negotiating
+    // TLS or reading the reply. Even an error here may have created a file.
+    out.written = true;
     let mut data = f.put_with_stream(&name).map_err(|e| match e {
         FtpError::UnexpectedResponse(_) => Failure::Path,
         e => write_failure(e),
     })?;
-    out.written = true;
     let copied = std::io::copy(&mut Cursor::new(&job.bytes), &mut data)
         .and_then(|n| data.flush().map(|_| n));
     let finished = f.finalize_put_stream(data);
