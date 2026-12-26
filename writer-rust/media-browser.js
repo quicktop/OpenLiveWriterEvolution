@@ -1,10 +1,13 @@
 ﻿import {Selection} from '@tiptap/pm/state'
+import {GapCursor} from '@tiptap/pm/gapcursor'
 
 // A block picture stays selected after insertion, so the next one would replace it.
 export function leavePicture(editor){
  const {selection,doc,tr}=editor?.state??{}
  if(selection?.node?.type.name!=='image')return
- const next=Selection.findFrom(doc.resolve(selection.to),1,true)
+ // A text-only search would skip any adjacent images already in the article.
+ const after=doc.resolve(selection.to)
+ const next=GapCursor.valid(after)?new GapCursor(after):Selection.findFrom(after,1,true)
  if(next)editor.view.dispatch(tr.setSelection(next))
 }
 
