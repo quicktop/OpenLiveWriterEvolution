@@ -30,7 +30,7 @@ export function useAutosave({ draft, setDraft, load, invoke, onSaved, onRemote, 
   if (!ref.current) {
     let overflow
     try { overflow = createRecoveryStore(window.indexedDB) } catch {}
-    const journal = createJournal({ storage: storage(), overflow })
+    const journal = createJournal({ storage: storage(), overflow, locks: navigator.locks })
     const ctl = createAutosave({
       delay, journal,
       save: d => cb.current.invoke('save', { draft: d }),
@@ -123,17 +123,18 @@ export function useAutosave({ draft, setDraft, load, invoke, onSaved, onRemote, 
       const session = ctl.session
       const token = leaving.current
       const recoverLocked = async () => {
-        const e = await journal.peek(entry.key)
+        const e = await journal.peek(entry.key, entry)
         if (!e) return
         const newest = e.id ? await cb.current.invoke('load_draft', { id: e.id }).catch(() => undefined) : undefined
+        if (e.id && !await journal.peek(e.key, e)) return
         if (session !== ctl.session || token !== leaving.current || ctl.dirty || ctl.status().paused) return
         const plan = planRecovery(e, newest)
-        if (plan.kind === 'same') { await journal.drop(e.key); return }
+        if (plan.kind === 'same') { await journal.drop(e.key, e); return }
         ctl.open(plan.base || { id: '', revision: 0, updated: 0, title: '', html: '' })
         ctl.edit(plan.draft)
         const checkpoint = ctl.checkpoint()
         cb.current.load(plan.draft)
-        if (await checkpoint) await journal.drop(e.key)
+        if (await checkpoint) await journal.drop(e.key, e)
       }
       const locks = navigator.locks
       if (locks) await locks.request(entry.key, recoverLocked)
@@ -142,7 +143,7 @@ export function useAutosave({ draft, setDraft, load, invoke, onSaved, onRemote, 
     }, ask)
   }
   async function dismiss(entry) {
-    const drop = () => journal.drop(entry.key)
+    const drop = () => journal.drop(entry.key, entry)
     if (navigator.locks) await navigator.locks.request(entry.key, drop)
     else await drop()
     scan()
