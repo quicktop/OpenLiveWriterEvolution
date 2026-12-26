@@ -1,4 +1,4 @@
-//! Interrupted publishing, replayed against loopback WordPress mocks only.
+//! Interrupted publishing, replayed against loopback WordPress and FTP mocks only.
 //! 發布中斷、重開草稿、切換網站與改圖後重試；只連本機模擬伺服器。
 use super::tests::{post, settings};
 use super::*;
@@ -9,6 +9,7 @@ use std::sync::{
     Arc, Mutex,
 };
 use std::thread::{self, JoinHandle};
+use std::time::Instant;
 
 const FUTURE: &str = "2999-01-01T16:15:23";
 
@@ -38,11 +39,85 @@ impl Seen {
         serde_json::from_slice(&self.body).unwrap()
     }
 }
+// Keep accept independent of client input, including completely idle sockets.
+// Unpark wakes the listener even when no client ever connects.
+struct Server {
+    stop: Arc<AtomicBool>,
+    thread: Option<JoinHandle<()>>,
+}
+impl Server {
+    fn start(listener: TcpListener, serve: impl Fn(&TcpStream, &AtomicBool) + Send + Sync + 'static) -> Self {
+        listener.set_nonblocking(true).unwrap();
+        let stop = Arc::new(AtomicBool::new(false));
+        let halt = stop.clone();
+        let serve = Arc::new(serve);
+        let thread = thread::spawn(move || {
+            let mut workers = Vec::new();
+            while !halt.load(Ordering::Acquire) {
+                match listener.accept() {
+                    Ok((s, _)) => {
+                        s.set_nonblocking(false).unwrap();
+                        s.set_read_timeout(Some(Duration::from_millis(100))).unwrap();
+                        s.set_write_timeout(Some(Duration::from_secs(2))).unwrap();
+                        let handler = serve.clone();
+                        let stop = halt.clone();
+                        workers.push(thread::spawn(move || handler(&s, &stop)));
+                    }
+                    Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                        thread::park_timeout(Duration::from_millis(5));
+                    }
+                    Err(e) => panic!("loopback accept: {e}"),
+                }
+            }
+            for worker in workers {
+                join_bounded(worker);
+            }
+        });
+        Self { stop, thread: Some(thread) }
+    }
+}
+// On Windows shutdown from another thread need not interrupt a pending recv.
+// Retry short socket timeouts below BufReader so partial lines stay intact.
+struct Control<'a> {
+    socket: &'a TcpStream,
+    stop: &'a AtomicBool,
+}
+impl Read for Control<'_> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        use std::io::ErrorKind::{TimedOut, WouldBlock};
+        let deadline = Instant::now() + Duration::from_secs(90);
+        while !self.stop.load(Ordering::Acquire) && Instant::now() < deadline {
+            match self.socket.read(buf) {
+                Err(e) if matches!(e.kind(), TimedOut | WouldBlock) => continue,
+                result => return result,
+            }
+        }
+        Err(TimedOut.into())
+    }
+}
+fn join_bounded(handle: JoinHandle<()>) {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !handle.is_finished() && Instant::now() < deadline {
+        thread::sleep(Duration::from_millis(5));
+    }
+    if !thread::panicking() {
+        assert!(handle.is_finished(), "loopback server did not stop within 5s");
+        handle.join().unwrap();
+    }
+}
+impl Drop for Server {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Release);
+        let listener = self.thread.take().unwrap();
+        listener.thread().unpark();
+        join_bounded(listener);
+    }
+}
 struct Site {
     settings: Value,
     addr: SocketAddr,
     log: Arc<Mutex<Vec<Seen>>>,
-    thread: Option<JoinHandle<()>>,
+    _server: Server,
 }
 impl Site {
     /// `answer` gets the request and how many of the same kind (`media`, post
@@ -51,18 +126,9 @@ impl Site {
         let srv = TcpListener::bind("127.0.0.1:0").unwrap();
         let (settings, addr) = (settings(&srv), srv.local_addr().unwrap());
         let log = Arc::new(Mutex::new(vec![]));
-        let (seen, answer) = (log.clone(), Arc::new(answer));
-        let thread = thread::spawn(move || loop {
-            let (s, _) = srv.accept().unwrap();
-            let mut first = [0; 5];
-            if s.peek(&mut first).is_ok_and(|n| &first[..n] == b"STOP ") {
-                return;
-            }
-            // An idle kept-open connection must not hold up the next one.
-            let (seen, answer) = (seen.clone(), answer.clone());
-            thread::spawn(move || serve(s, &seen, &*answer));
-        });
-        Site { settings, addr, log, thread: Some(thread) }
+        let seen = log.clone();
+        let server = Server::start(srv, move |s, stop| serve(s, stop, &seen, &answer));
+        Site { settings, addr, log, _server: server }
     }
     fn count(&self, start: &str) -> usize {
         self.log.lock().unwrap().iter().filter(|q| q.is(start)).count()
@@ -78,18 +144,8 @@ impl Site {
         self.log.lock().unwrap().iter().filter(|q| q.is("POST /wp-json/wp/v2/posts")).map(Seen::json).collect()
     }
 }
-impl Drop for Site {
-    fn drop(&mut self) {
-        let _ = TcpStream::connect(self.addr).and_then(|mut s| s.write_all(b"STOP / HTTP/1.1\r\n\r\n"));
-        let ended = self.thread.take().unwrap().join();
-        if !thread::panicking() {
-            ended.unwrap();
-        }
-    }
-}
-fn serve(mut s: TcpStream, log: &Mutex<Vec<Seen>>, answer: &dyn Fn(&Seen, usize) -> Reply) {
-    s.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
-    let mut r = BufReader::new(s.try_clone().unwrap());
+fn serve(mut s: &TcpStream, stop: &AtomicBool, log: &Mutex<Vec<Seen>>, answer: &dyn Fn(&Seen, usize) -> Reply) {
+    let mut r = BufReader::new(Control { socket: s, stop });
     while let Some(req) = read(&mut r) {
         let kind = req.line.split(' ').take(2).collect::<Vec<_>>().join(" ") + " ";
         let mut seen = log.lock().unwrap();
@@ -105,7 +161,7 @@ fn serve(mut s: TcpStream, log: &Mutex<Vec<Seen>>, answer: &dyn Fn(&Seen, usize)
                 return;
             }
             Reply::Hang => {
-                hang(&mut s);
+                let _ = std::io::copy(&mut r, &mut std::io::sink());
                 return;
             }
             Reply::Partial(raw) => {
@@ -117,16 +173,6 @@ fn serve(mut s: TcpStream, log: &Mutex<Vec<Seen>>, answer: &dyn Fn(&Seen, usize)
         let _ = write!(s, "HTTP/1.1 {status} X\r\n{extra}Content-Length: {}\r\n\r\n{text}", text.len());
     }
 }
-fn hang(s: &mut TcpStream) {
-    let _ = s.set_read_timeout(Some(Duration::from_secs(90)));
-    let mut buf = [0; 8];
-    loop {
-        match s.read(&mut buf) {
-            Ok(0) | Err(_) => return,
-            Ok(_) => {}
-        }
-    }
-}
 const MEDIA: &str = "POST /wp-json/wp/v2/media ";
 
 fn read(r: &mut impl BufRead) -> Option<Seen> {
@@ -136,7 +182,9 @@ fn read(r: &mut impl BufRead) -> Option<Seen> {
     }
     loop {
         let mut h = String::new();
-        r.read_line(&mut h).ok()?;
+        if r.read_line(&mut h).ok()? == 0 {
+            return None;
+        }
         if h == "\r\n" {
             break;
         }
@@ -154,6 +202,37 @@ fn read(r: &mut impl BufRead) -> Option<Seen> {
     r.read_exact(&mut body).ok()?;
     Some(Seen { line, agent, name, body })
 }
+#[test]
+fn truncated_http_headers_stop_at_eof() {
+    // A second read after EOF is a bug. Fail immediately instead of spinning
+    // forever if the parser regresses.
+    struct EofOnce(bool);
+    impl Read for EofOnce {
+        fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
+            assert!(!self.0, "read past EOF");
+            self.0 = true;
+            Ok(0)
+        }
+    }
+    let input = b"GET / HTTP/1.1\r\nUser-Agent: incomplete\r\n";
+    let bytes = input.as_slice().chain(EofOnce(false));
+    assert!(read(&mut BufReader::new(bytes)).is_none());
+}
+
+#[test]
+fn idle_http_client_does_not_block_requests_or_shutdown() {
+    let site = Site::start(|_, _| Reply::Json(json!({})));
+    let _idle = TcpStream::connect(site.addr).unwrap();
+    let mut active = TcpStream::connect(site.addr).unwrap();
+    active.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+    active.write_all(b"GET / HTTP/1.1\r\n\r\n").unwrap();
+    let mut status = String::new();
+    BufReader::new(active).read_line(&mut status).unwrap();
+    assert!(status.starts_with("HTTP/1.1 200"));
+    assert_eq!(site.total(), 1);
+    drop(site);
+}
+
 /// Distinct synthetic picture; WordPress names and URLs never identify it.
 fn png(tag: u8) -> String {
     format!("data:image/png;base64,{}", STANDARD.encode([b"\x89PNG\r\n\x1a\n".as_slice(), &[tag; 8]].concat()))
@@ -275,12 +354,13 @@ fn an_upload_that_never_connected_is_not_marked_uncertain() {
     let id = draft(root, &[1]);
     let j = reopened(root, &id, &settings(&srv));
     let t = thread::spawn(move || {
-        let (s, _, _) = super::tests::request(&srv);
-        drop(srv); // The site goes away before the picture is sent.
+        let s = accept_with_timeout(srv, Duration::from_secs(5)).unwrap();
+        // The listener is gone before the picture is sent.
+        assert!(read(&mut BufReader::new(&s)).is_some());
         super::tests::respond(s, json!({"id":1}));
     });
     assert_eq!(publish(root, j).unwrap_err(), "network");
-    t.join().unwrap();
+    join_bounded(t);
     let left: Vec<_> = std::fs::read_dir(root).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap())
         .filter(|n| n.ends_with(".staging")).collect();
     assert!(left.is_empty(), "{left:?}");
@@ -522,64 +602,54 @@ fn a_recovered_picture_without_an_id_can_still_become_the_featured_image() {
     }
 }
 
-/// Loopback FTP for publish retries. Each STOR is counted even when the reply is lost.
+// An attempted STOR, a transfer reaching EOF and a file surviving cleanup
+// are three separate observations.
+#[derive(Default)]
+struct FtpLog {
+    commands: Vec<String>,
+    completed: Vec<(String, Vec<u8>)>,
+    files: std::collections::HashMap<String, Vec<u8>>,
+}
 struct Ftp {
     port: u16,
-    stored: Arc<Mutex<Vec<(String, Vec<u8>)>>>,
-    stors: Arc<Mutex<usize>>,
-    stop: Arc<AtomicBool>,
-    thread: Option<JoinHandle<()>>,
-    addr: SocketAddr,
+    log: Arc<Mutex<FtpLog>>,
+    _server: Server,
 }
 #[derive(Clone, Copy)]
 enum FtpFault {
     DropAfterStor,
-    HangAfterStor,
+    HangAfterStor { allow_delete: bool },
 }
 impl Ftp {
     fn start(fault: FtpFault) -> Ftp {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let addr = listener.local_addr().unwrap();
-        let stored = Arc::new(Mutex::new(Vec::new()));
-        let stors = Arc::new(Mutex::new(0));
-        let stop = Arc::new(AtomicBool::new(false));
-        let (files, count, halt) = (stored.clone(), stors.clone(), stop.clone());
-        let thread = thread::spawn(move || loop {
-            let (ctrl, _) = listener.accept().unwrap();
-            if halt.load(Ordering::SeqCst) {
-                return;
-            }
-            serve_ftp(ctrl, fault, files.clone(), count.clone());
-        });
-        Ftp { port: addr.port(), stored, stors, stop, thread: Some(thread), addr }
-    }
-    fn uploads(&self) -> usize {
-        *self.stors.lock().unwrap()
-    }
-    fn files(&self) -> usize {
-        self.stored.lock().unwrap().len()
+        let port = listener.local_addr().unwrap().port();
+        let log = Arc::new(Mutex::new(FtpLog::default()));
+        let seen = log.clone();
+        let server = Server::start(listener, move |ctrl, stop| serve_ftp(ctrl, stop, fault, &seen));
+        Ftp { port, log, _server: server }
     }
 }
-impl Drop for Ftp {
-    fn drop(&mut self) {
-        self.stop.store(true, Ordering::SeqCst);
-        let _ = TcpStream::connect(self.addr);
-        let ended = self.thread.take().unwrap().join();
-        if !thread::panicking() {
-            ended.unwrap();
+fn accept_with_timeout(listener: TcpListener, timeout: Duration) -> Option<TcpStream> {
+    listener.set_nonblocking(true).unwrap();
+    let deadline = Instant::now() + timeout;
+    while Instant::now() < deadline {
+        match listener.accept() {
+            Ok((s, _)) => {
+                s.set_nonblocking(false).unwrap();
+                s.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+                return Some(s);
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => thread::sleep(Duration::from_millis(5)),
+            Err(e) => panic!("loopback accept: {e}"),
         }
     }
+    None
 }
-fn serve_ftp(
-    mut ctrl: TcpStream,
-    fault: FtpFault,
-    stored: Arc<Mutex<Vec<(String, Vec<u8>)>>>,
-    stors: Arc<Mutex<usize>>,
-) {
-    let _ = ctrl.set_read_timeout(Some(Duration::from_secs(20)));
+fn serve_ftp(mut ctrl: &TcpStream, stop: &AtomicBool, fault: FtpFault, log: &Mutex<FtpLog>) {
     let _ = write!(ctrl, "220 loopback\r\n");
     let (mut cwd, mut data) = ("/".to_owned(), None::<TcpListener>);
-    let reader = BufReader::new(ctrl.try_clone().unwrap());
+    let reader = BufReader::new(Control { socket: ctrl, stop });
     for line in reader.lines() {
         let Ok(line) = line else { break };
         let (cmd, arg) = line.split_once(' ').unwrap_or((line.as_str(), ""));
@@ -594,8 +664,8 @@ fn serve_ftp(
                 "250 ok".into()
             }
             "MKD" => format!("257 \"{arg}\""),
-            "SIZE" => stored.lock().unwrap().iter().find(|(name, _)| name == arg || cwd.ends_with(name) || name.ends_with(arg))
-                .map(|(_, bytes)| format!("213 {}", bytes.len()))
+            "SIZE" => log.lock().unwrap().files.get(arg)
+                .map(|bytes| format!("213 {}", bytes.len()))
                 .unwrap_or_else(|| "550 missing".into()),
             "PASV" => {
                 let l = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -605,36 +675,54 @@ fn serve_ftp(
             }
             "NLST" | "LIST" => {
                 let _ = write!(ctrl, "150 list\r\n");
-                if let Some(l) = data.take() {
-                    if let Ok((d, _)) = l.accept() {
-                        let _ = d.set_read_timeout(Some(Duration::from_secs(20)));
-                    }
+                match data.take().and_then(|l| accept_with_timeout(l, Duration::from_secs(2))) {
+                    Some(_) => "226 done".into(),
+                    None => "425 no data connection".into(),
                 }
-                "226 done".into()
             }
             "STOR" => {
-                *stors.lock().unwrap() += 1;
+                log.lock().unwrap().commands.push(line.clone());
                 let _ = write!(ctrl, "150 send\r\n");
+                let Some(mut d) = data.take().and_then(|l| accept_with_timeout(l, Duration::from_secs(2))) else {
+                    let _ = write!(ctrl, "425 no data connection\r\n");
+                    continue;
+                };
                 let mut bytes = Vec::new();
-                if let Some(l) = data.take() {
-                    if let Ok((mut d, _)) = l.accept() {
-                        let _ = d.set_read_timeout(Some(Duration::from_secs(20)));
-                        let _ = d.read_to_end(&mut bytes);
-                    }
+                if d.read_to_end(&mut bytes).is_err() {
+                    let _ = write!(ctrl, "426 interrupted\r\n");
+                    continue;
                 }
-                stored.lock().unwrap().push((arg.to_owned(), bytes));
+                drop(d);
+                {
+                    let mut seen = log.lock().unwrap();
+                    seen.completed.push((arg.to_owned(), bytes.clone()));
+                    seen.files.insert(arg.to_owned(), bytes);
+                }
                 match fault {
                     FtpFault::DropAfterStor => {
                         let _ = ctrl.shutdown(std::net::Shutdown::Both);
                         return;
                     }
-                    FtpFault::HangAfterStor => {
-                        hang(&mut ctrl);
-                        return;
+                    FtpFault::HangAfterStor { .. } => {
+                        // Withhold only 226. Keep parsing this same buffered control
+                        // stream through the client's 60s timeout and cleanup.
+                        continue;
                     }
                 }
             }
+            "DELE" => {
+                let mut seen = log.lock().unwrap();
+                seen.commands.push(line.clone());
+                if matches!(fault, FtpFault::HangAfterStor { allow_delete: true })
+                    && seen.files.remove(arg).is_some()
+                {
+                    "250 deleted".into()
+                } else {
+                    "550 delete refused".into()
+                }
+            }
             "QUIT" => {
+                log.lock().unwrap().commands.push(line.clone());
                 let _ = write!(ctrl, "221 bye\r\n");
                 break;
             }
@@ -645,6 +733,57 @@ fn serve_ftp(
         }
     }
 }
+#[test]
+fn missing_ftp_data_connection_does_not_create_a_file_or_block_quit() {
+    let ftp = Ftp::start(FtpFault::DropAfterStor);
+    let mut ctrl = TcpStream::connect(("127.0.0.1", ftp.port)).unwrap();
+    ctrl.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+    ctrl.write_all(b"PASV\r\nSTOR missing.png\r\nQUIT\r\n").unwrap();
+    let mut replies = BufReader::new(ctrl).lines();
+    for code in ["220", "227", "150", "425", "221"] {
+        assert!(replies.next().unwrap().unwrap().starts_with(code));
+    }
+    let seen = ftp.log.lock().unwrap();
+    assert_eq!(seen.commands, ["STOR missing.png", "QUIT"]);
+    assert!(seen.completed.is_empty() && seen.files.is_empty());
+}
+
+#[test]
+fn idle_ftp_control_connection_does_not_block_shutdown() {
+    let ftp = Ftp::start(FtpFault::DropAfterStor);
+    let ctrl = TcpStream::connect(("127.0.0.1", ftp.port)).unwrap();
+    ctrl.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+    let mut reader = BufReader::new(ctrl);
+    let mut greeting = String::new();
+    reader.read_line(&mut greeting).unwrap();
+    assert!(greeting.starts_with("220"));
+    drop(ftp);
+}
+
+#[test]
+fn stalled_ftp_data_is_not_recorded_as_a_completed_upload() {
+    let ftp = Ftp::start(FtpFault::DropAfterStor);
+    let mut ctrl = TcpStream::connect(("127.0.0.1", ftp.port)).unwrap();
+    ctrl.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+    ctrl.write_all(b"PASV\r\n").unwrap();
+    let mut replies = BufReader::new(&ctrl).lines().map(|line| line.unwrap());
+    assert!(replies.next().unwrap().starts_with("220"));
+    let passive = replies.next().unwrap();
+    let port = passive.strip_prefix("227 Passive (127,0,0,1,").unwrap().strip_suffix(')').unwrap();
+    let (hi, lo) = port.split_once(',').unwrap();
+    let port = hi.parse::<u16>().unwrap() * 256 + lo.parse::<u16>().unwrap();
+    let mut data = TcpStream::connect(("127.0.0.1", port)).unwrap();
+    (&ctrl).write_all(b"STOR stalled.png\r\nQUIT\r\n").unwrap();
+    assert!(replies.next().unwrap().starts_with("150"));
+    data.write_all(b"partial").unwrap();
+    // Keep the data socket open so read_to_end times out after some bytes.
+    assert!(replies.next().unwrap().starts_with("426"));
+    assert!(replies.next().unwrap().starts_with("221"));
+    let seen = ftp.log.lock().unwrap();
+    assert_eq!(seen.commands, ["STOR stalled.png", "QUIT"]);
+    assert!(seen.completed.is_empty() && seen.files.is_empty());
+}
+
 fn ftp_job(root: &Path, site: &Site, ftp: &Ftp, id: Option<&str>) -> Job {
     let mut j = match id {
         Some(id) => reopened(root, id, &site.settings),
@@ -818,35 +957,51 @@ fn an_update_whose_response_vanishes_is_not_posted_again() {
     assert_eq!(site.count("POST /wp-json/wp/v2/posts/42 "), 1);
 }
 
-#[test]
-fn an_ftp_upload_stored_without_confirmation_is_never_sent_again() {
+fn check_ftp_retry(fault: FtpFault) {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
     let site = wordpress("a", |_, _| None);
-    let ftp = Ftp::start(FtpFault::DropAfterStor);
+    let ftp = Ftp::start(fault);
     let j = ftp_job(root, &site, &ftp, None);
     let id = j.id.clone();
+    let expected = STANDARD.decode(png(1).split_once(',').unwrap().1).unwrap();
+    let check = || {
+        let seen = ftp.log.lock().unwrap();
+        assert_eq!(seen.completed.len(), 1);
+        let (name, bytes) = &seen.completed[0];
+        assert_eq!(bytes, &expected);
+        let mut commands = vec![format!("STOR {name}")];
+        if let FtpFault::HangAfterStor { .. } = fault {
+            commands.extend([format!("DELE {name}"), "QUIT".into()]);
+        }
+        assert_eq!(seen.commands, commands);
+        if matches!(fault, FtpFault::HangAfterStor { allow_delete: true }) {
+            assert!(seen.files.is_empty());
+        } else {
+            assert_eq!(seen.files.len(), 1);
+            assert_eq!(seen.files.get(name), Some(&expected));
+        }
+        assert!(site.posts().is_empty());
+    };
     assert_eq!(publish(root, j).unwrap_err(), "uncertain");
-    assert_eq!((ftp.uploads(), ftp.files()), (1, 1));
-    assert!(site.posts().is_empty());
+    check();
     for _ in 0..3 {
         assert_eq!(publish(root, ftp_job(root, &site, &ftp, Some(&id))).unwrap_err(), "uncertain");
+        check();
     }
-    assert_eq!((ftp.uploads(), ftp.files()), (1, 1));
-    assert!(site.posts().is_empty());
+}
+
+#[test]
+fn an_ftp_upload_stored_without_confirmation_is_never_sent_again() {
+    check_ftp_retry(FtpFault::DropAfterStor);
 }
 
 #[test]
 fn a_timed_out_ftp_upload_is_never_sent_again() {
-    let dir = tempfile::tempdir().unwrap();
-    let root = dir.path();
-    let site = wordpress("a", |_, _| None);
-    let ftp = Ftp::start(FtpFault::HangAfterStor);
-    let j = ftp_job(root, &site, &ftp, None);
-    let id = j.id.clone();
-    assert_eq!(publish(root, j).unwrap_err(), "uncertain");
-    assert_eq!((ftp.uploads(), ftp.files()), (1, 1));
-    assert_eq!(publish(root, ftp_job(root, &site, &ftp, Some(&id))).unwrap_err(), "uncertain");
-    assert_eq!((ftp.uploads(), ftp.files()), (1, 1));
-    assert!(site.posts().is_empty());
+    check_ftp_retry(FtpFault::HangAfterStor { allow_delete: false });
+}
+
+#[test]
+fn a_timed_out_ftp_upload_is_never_sent_again_after_cleanup() {
+    check_ftp_retry(FtpFault::HangAfterStor { allow_delete: true });
 }
