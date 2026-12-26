@@ -81,22 +81,44 @@ function chrome(host) {
   return clone.textContent.replace(/\s+/g, ' ').trim()
 }
 
+// Early and late UTC times cross midnight in Los Angeles and Taipei respectively.
+const dates = [
+  [GMT, INSTANT],
+  ['2026-01-02T19:04:05', Date.UTC(2026, 0, 2, 19, 4, 5)]
+]
+const articleDate = {year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'}
+const siteDate = {dateStyle: 'medium', timeStyle: 'short'}
+function expected(epoch, english, options) {
+  return new Intl.DateTimeFormat(english ? 'en-US' : 'zh-TW', options).format(epoch)
+}
+
+function expectedStamp(epoch, english) {
+  return expected(epoch, english, {...articleDate, month: '2-digit', day: '2-digit', hour12: english})
+}
+
 test('article-center when treats zoneless WordPress GMT as UTC in both languages', () => {
-  assert.equal(A.when(GMT, true), A.when(GMT + 'Z', true))
-  assert.equal(A.when(GMT, false), A.when(INSTANT, false))
-  assert.match(A.when(GMT, true), /Jan 2, 2026/)
-  assert.match(A.when(GMT, true), /11:04/)
-  assert.match(A.when(GMT, false), /2026年1月2日/)
-  assert.match(A.when(GMT, false), /11:04/)
+  for (const [gmt, epoch] of dates) {
+    for (const english of [true, false]) {
+      const tooltip = expected(epoch, english, articleDate)
+      const stamp = expectedStamp(epoch, english)
+      for (const value of [gmt, gmt + 'Z', epoch]) {
+        assert.equal(A.when(value, english), tooltip)
+        assert.equal(A.stamp(value, english), stamp)
+      }
+    }
+  }
   assert.equal(A.when('', true), '')
   assert.equal(A.when(null, false), '')
 })
 
 test('site-manager when uses locale dates for the same UTC instant', () => {
-  assert.equal(S.when(GMT, true), S.when(GMT + 'Z', true))
-  assert.match(S.when(GMT, true), /Jan 2, 2026/)
-  assert.match(S.when(GMT, true), /11:04/)
-  assert.match(S.when(GMT, false), /2026年1月2日/)
+  for (const [gmt, epoch] of dates) {
+    for (const english of [true, false]) {
+      const local = expected(epoch, english, siteDate)
+      assert.equal(S.when(gmt, english), local)
+      assert.equal(S.when(gmt + 'Z', english), local)
+    }
+  }
   assert.equal(S.when('', true), '')
   assert.equal(S.when('not-a-date', false), '')
 })
@@ -140,17 +162,13 @@ test('article center list dates follow the UI language and the same instant as t
       await click(button(v.host, lang === 'en' ? 'Sync' : '同步'))
       const time = $(v.host, '.ac-list time')
       assert.ok(time, lang + ' date cell')
-      assert.equal(time.getAttribute('title'), A.when(GMT, lang === 'en'))
-      assert.match(time.textContent, /11:04/, lang + ' list time uses local clock')
-      assert.doesNotMatch(time.textContent, /03:04/, lang + ' list must not treat GMT as local')
-      if (lang === 'en') {
-        assert.match(time.textContent, /01\/02\/2026|Jan 2, 2026|1\/2\/2026/)
-        assert.match(time.textContent, /AM|PM/)
-        assert.doesNotMatch(time.textContent, /^2026\/01\/02/)
+      const english = lang === 'en'
+      assert.equal(time.getAttribute('title'), expected(INSTANT, english, articleDate))
+      assert.equal(time.textContent, expectedStamp(INSTANT, english))
+      if (english) {
         assert.match($(v.host, '.ac-view .ac-meta').textContent, /Last sync .*(AM|PM)/)
         assert.equal(han.test(chrome(v.host).replace(/Synthetic Blog|Synthetic post|News|hello/g, '')), false)
       } else {
-        assert.match(time.textContent, /2026/)
         assert.match($(v.host, '.ac-view .ac-meta').textContent, /上次同步/)
         assert.match(chrome(v.host), /文章中心/)
         assert.doesNotMatch(chrome(v.host), /Article center|Last sync|Offline cache/)
@@ -283,15 +301,15 @@ test('site manager chrome and dates switch cleanly between languages', async () 
       await click(button(v.host, lang === 'en' ? 'List' : '列出'))
       await click($(v.host, '.sm-list button'))
       const text = chrome(v.host)
-      assert.match(text, /11:04/)
-      assert.doesNotMatch(text, /03:04/)
+      const local = expected(INSTANT, lang === 'en', siteDate)
+      for (const selector of ['.sm-list small', 'p.sm-meta']) {
+        assert.ok($(v.host, selector).textContent.endsWith(local), selector + ' should end with ' + local)
+      }
       if (lang === 'en') {
         assert.match(text, /Site manager/)
-        assert.match(text, /Jan 2, 2026/)
         assert.equal(han.test(text.replace(/Synthetic Blog|Synthetic item|Posts|Categories/g, '')), false)
       } else {
         assert.match(text, /網站管理/)
-        assert.match(text, /2026年1月2日/)
         assert.doesNotMatch(text, /Site manager|Connect|Taxonomies/)
       }
       await click(button(v.host, lang === 'en' ? 'Taxonomies' : '分類法'))
