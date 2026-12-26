@@ -4,6 +4,8 @@ import {adoptedTable,restoreCopiedTable,restoreInnerTables} from './legacy-table
 import {patchText,TAG} from './source-text.js'
 import {toBlock,fromBlock} from './gutenberg-blocks.js'
 import {parseFragment} from 'parse5'
+import {Plugin} from '@tiptap/pm/state'
+import {ReplaceAroundStep} from '@tiptap/pm/transform'
 
 // HTML fidelity for the visual editor.
 // The original HTML is split into contiguous source segments. Blocks that Tiptap can
@@ -24,7 +26,37 @@ const nextKey=()=>'k'+(++counter).toString(36)
 // HTML cannot forge it, and it is dropped on split so the new half counts as new content.
 const BlockKey=Extension.create({
  name:'olwBlockKey',
- addGlobalAttributes:()=>[{types:'*',attributes:{olwKey:{default:null,keepOnSplit:false,rendered:false,parseHTML:()=>null}}}]
+ addGlobalAttributes:()=>[{types:'*',attributes:{olwKey:{default:null,keepOnSplit:false,rendered:false,parseHTML:()=>null}}}],
+ addProseMirrorPlugins:()=>[new Plugin({
+  appendTransaction(transactions,_oldState,state){
+   // List commands replace the wrapper or move its key inside the list. Transfer
+   // a foreign delimiter only across a one-to-one top-level transformation.
+   if(!transactions.some(tx=>tx.steps.some(step=>step instanceof ReplaceAroundStep)))return
+   const tr=state.tr
+   transactions.forEach((tx,index)=>tx.steps.forEach((step,i)=>{
+    if(!(step instanceof ReplaceAroundStep))return
+    const {from,to}=step,doc=tx.docs[i],before=doc.nodeAt(from)
+    const key=before?.attrs.olwKey
+    if(!key?.startsWith('foreign:')||doc.resolve(from).depth||from+before.nodeSize!==to)return
+    // A heading first becomes a paragraph, then gets wrapped in the same
+    // command. Include both edges, excluding later appends (trailing node).
+    const command=tx.mapping.slice(i)
+    let start=command.map(from,-1),end=command.map(to,1)
+    for(let j=index+1;j<transactions.length;j++){
+     const mapping=transactions[j].mapping
+     start=mapping.map(start,1);end=mapping.map(end,-1)
+    }
+    const after=tr.doc.nodeAt(start)
+    if(!after||after.attrs.olwKey||tr.doc.resolve(start).depth||start+after.nodeSize!==end)return
+    if(!isList(before.type.name)&&!isList(after.type.name))return
+    tr.setNodeAttribute(start,'olwKey',key)
+    after.descendants((child,pos)=>{
+     if(child.attrs.olwKey===key)tr.setNodeAttribute(start+1+pos,'olwKey',null)
+    })
+   }))
+   return tr.docChanged?tr:null
+  }
+ })]
 })
 
 // Keeps attributes WordPress themes and Gutenberg rely on (class, style, id ...) on common blocks.
@@ -248,6 +280,7 @@ const fingerprint=node=>JSON.stringify(stripKeys(node.toJSON()))
 
 // Blocks whose content is interchangeable, so only their tags differ after a conversion.
 const FLOW=new Set(['paragraph','heading'])
+const isList=type=>type==='bulletList'||type==='orderedList'
 
 // ---- segmentation ------------------------------------------------------------------------
 function topLevel(html){
@@ -388,7 +421,7 @@ export function prepare(html,extensions,adapters={}){
    }
   }catch{nodes=null}
   if(!nodes){protect(outer,'unsupported',seg.run);continue}
-  const key=nextKey()
+  const key=(seg.wrap&&!block&&foreignWrap(seg.wrap,nodes.child(0).type.name)?'foreign:':'')+nextKey()
   // Gutenberg aligns with a class. Show it as the alignment so the toolbar can see and change it.
   const align=seg.wrap&&FLOW.has(nodes.child(0).type.name)&&nodes.child(0).attrs.textAlign===null&&nodes.child(0).attrs.class?.match(/(?:^|\s)has-text-align-(left|center|right|justify)(?!\S)/)?.[1]
   const node=nodes.child(0).type.create({...nodes.child(0).attrs,...(align?{textAlign:align}:{}),olwKey:key},nodes.child(0).content,nodes.child(0).marks)
@@ -495,13 +528,15 @@ function regenerate(node,schema,from,own,wrapped){
 // Paragraph/heading delimiters may be rewritten when the block type or alignment changes.
 // Any other wrapper (Custom HTML, freeform, more, plugin blocks) stays as written.
 const flowWrap=wrap=>/^<!--\s*wp:(?:core\/)?(?:paragraph|heading)(?:\s|-->)/i.test(wrap?.prefix||'')
+const foreignWrap=(wrap,type)=>FLOW.has(type)?!flowWrap(wrap):
+ isList(type)&&!/^<!--\s*wp:(?:core\/)?list(?:\s|-->)/i.test(wrap.prefix)
 // from: see regenerate(). own tells whether it is the block's own entry.
 function gutenbergWrap(node,html,from,own){
  const type=node.type.name,wrap=from?.wrap
  const plain=!FLOW.has(type)?toBlock(html):null
  const level=node.attrs.level,align=node.attrs.textAlign??null
  const realign=FLOW.has(type)&&(from?from.alignClass||from.original.attrs.textAlign==null:true)&&align!==(from?.original.attrs.textAlign??null)
- if(own&&wrap&&!flowWrap(wrap)&&FLOW.has(from.type))return wrap.prefix+html+wrap.suffix
+ if(own&&wrap&&foreignWrap(wrap,from.type))return wrap.prefix+html+wrap.suffix
  if(own&&wrap&&!realign&&type===from.type&&!(type==='heading'&&level!==from.level))return wrap.prefix+html+wrap.suffix
  if(!FLOW.has(type))return plain??html
  // the look of the code or list block it was converted from
