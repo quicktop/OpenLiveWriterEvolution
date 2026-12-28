@@ -2,9 +2,9 @@
 Open Live Writer Evolution makes it easy to write, preview, and post to your blog.
 This is a community-driven fork of Open Live Writer, focused on modern WordPress compatibility and long-term maintenance.
 
-## Writer Rust · Windows x64 公開測試版 / Public preview
+## Writer Rust Beta 1 · Windows x64 公開測試版 / Public preview
 
-**[0.4.0-alpha.79 下載 / Download](https://github.com/quicktop/OpenLiveWriterEvolution/releases/tag/writer-rust-v0.4.0-alpha.79)** · [完整功能介紹與清單](writer-rust/FEATURES.md) · [Feature guide and checklist](writer-rust/FEATURES.en.md)
+**[0.4.0-beta.1 下載 / Download](https://github.com/quicktop/OpenLiveWriterEvolution/releases/tag/writer-rust-v0.4.0-beta.1)** · [完整功能介紹與清單](writer-rust/FEATURES.md) · [Feature guide and checklist](writer-rust/FEATURES.en.md)
 
 [Code signing policy／程式碼簽章政策](writer-rust/SIGNING.md) · [Privacy／隱私權](writer-rust/PRIVACY.md)
 
@@ -14,7 +14,7 @@ This is a community-driven fork of Open Live Writer, focused on modern WordPress
 
 Write WordPress posts offline, edit images and tables, and switch between visual, HTML, split and preview modes. Back up your library before testing. Check layout and publishing on a staging site before updating live posts.
 
-| 選擇版本 / Edition | Writer Rust (alpha) | Classic C# |
+| 選擇版本 / Edition | Writer Rust (Beta 1) | Classic C# |
 | --- | --- | --- |
 | Windows | x64 · WebView2 | x86 · .NET Framework · MSHTML |
 | WordPress | REST API · Application Passwords | XML-RPC / WordPress REST |
@@ -27,9 +27,9 @@ Write WordPress posts offline, edit images and tables, and switch between visual
 
 Look for **Writer Rust** under pre-releases. Choose Setup, the regular ZIP or the portable ZIP. Extract ZIPs before running. Keep `portable.flag` for portable storage. Windows-protected credentials may need to be entered again on a different PC. The preview is unsigned. Compare your download with `SHA256SUMS.txt` using the [verification instructions](writer-rust/README.md).
 
-已用隔離測試文庫驗證 Alpha 78 的草稿與圖片可在 Alpha 79 開啟、編輯及重新儲存。尚未驗證安裝程式跨版升級、全新 Windows 帳戶安裝或真實 WordPress 發布。
+已用隔離測試文庫驗證 Alpha 79 的草稿與圖片可在 Beta 1 開啟、編輯及重新儲存。尚未驗證安裝程式跨版升級、全新 Windows 帳戶安裝或真實 WordPress 發布。
 
-In an isolated test library, Alpha 79 opened drafts and images from Alpha 78 and saved edits successfully. Installer upgrades, installation under a fresh Windows account and live WordPress publishing remain unverified for this release.
+In an isolated test library, Beta 1 opened drafts and images from Alpha 79 and saved edits successfully. Installer upgrades, installation under a fresh Windows account and live WordPress publishing remain unverified for this release.
 
 [回報問題 / Report a bug](https://github.com/quicktop/OpenLiveWriterEvolution/issues/new/choose) · [Release checklist](writer-rust/RELEASING.md)
 

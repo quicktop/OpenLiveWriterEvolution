@@ -2,6 +2,22 @@
 
 Newest first. Historical features and limitations describe each release at the time.
 
+## 0.4.0-beta.1
+
+### Fixed
+
+- Rejoin a custom paragraph after removing a horizontal rule. Writer now explains and refuses cross-block deletions, typing or pastes that would strip the wrapper or anchor from surviving text.
+- When IndexedDB is unreadable, Writer can still convert and resize clipboard files identified as new images and retain their originals in SQLite.
+- Distinguish a damaged original from a damaged library or a temporary read failure. If only the original entry is damaged, you can confirm editing the current picture without overwriting that entry.
+
+### Performance
+
+- Reduce repeated scans of custom blocks so Enter responds faster in long articles.
+
+### Known issues
+
+- Backspace at the start of an anchored native paragraph can remove its anchor when joining the preceding paragraph. Undo the join and edit in source mode to preserve the anchor.
+
 ## 0.4.0-alpha.79
 
 ### Fixed
