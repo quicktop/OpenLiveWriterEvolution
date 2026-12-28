@@ -620,6 +620,34 @@ fn outcome(o: &advanced::Options, live: bool, keep: bool, remote: &Value, now: &
     };
     Ok((action, date.filter(|_| keep).map(str::to_owned)))
 }
+/// Only core errors raised before the article write. Media, terms and meta
+/// can fail after insertion, even with a 4xx. Require a complete WP error.
+fn article_refusal(res: Response, update: bool) -> Option<&'static str> {
+    let status = res.status().as_u16();
+    if !matches!(status, 400 | 401 | 403 | 404) {
+        return None;
+    }
+    let mut bytes = Vec::new();
+    if res.take(65537).read_to_end(&mut bytes).ok()? > 65536 {
+        return None;
+    }
+    let error: Value = serde_json::from_slice(&bytes).ok()?;
+    if error["data"]["status"] != status || error.get("id").is_some()
+        || error.get("additional_errors").is_some()
+    {
+        return None;
+    }
+    match (status, error["code"].as_str()?) {
+        (400, "rest_invalid_param" | "rest_missing_callback_param" | "rest_invalid_json")
+        | (404, "rest_no_route") => Some("http"),
+        (404, "rest_post_invalid_id") if update => Some("http"),
+        (401, "rest_not_logged_in") => Some("auth"),
+        (401 | 403, "rest_cannot_create") if !update => Some("auth"),
+        (401 | 403, "rest_cannot_edit") if update => Some("auth"),
+        _ => None,
+    }
+}
+
 #[cfg(test)]
 pub fn publish(root: &Path, job: Job) -> Result<Value> {
     publish_with(root, job, &|_| {})
@@ -796,7 +824,10 @@ pub fn publish_with(root: &Path, job: Job, progress: &dyn Fn(Value)) -> Result<V
     }
     seo::apply(&c, &seo, &mut body)?;
     step("post", total);
-    let bound = std::mem::replace(&mut s.site, site.to_string());
+    // Keep the pre-POST binding and evidence, including legacy empty kind/base.
+    // The images and media IDs already saved above survive a refusal.
+    let previous = (s.site, s.kind, s.base, s.submitted, s.submitted_fields);
+    s.site = site.to_string();
     s.kind = kind.clone();
     s.base = base;
     s.submitted_fields = body.as_object().ok_or("options")?.keys().cloned().collect();
@@ -804,20 +835,22 @@ pub fn publish_with(root: &Path, job: Job, progress: &dyn Fn(Value)) -> Result<V
     s.proof = proof::Proof::new(&body, before.as_ref(), clock);
     s.pending = true;
     write_state(&path, &s)?;
-    let res = wp
-        .request(Method::POST, &route)
-        .json(&body)
-        .send()
-        .map_err(|_| "pending")?;
-    if res.status().as_u16() == 401 {
-        // Nothing was written, so a new draft may still go to another site.
-        s.site = bound;
+    let rollback = |mut s: State, reason| {
+        (s.site, s.kind, s.base, s.submitted, s.submitted_fields) = previous;
         s.pending = false;
-        s.submitted.clear();
-        s.submitted_fields.clear();
-        write_state(&path, &s)?;
-        return Err("auth");
-    }
+        s.proof = None;
+        write_state(&path, &s).map_err(|_| "pending")?;
+        Err(reason)
+    };
+    let res = match wp.request(Method::POST, &route).json(&body).send() {
+        Err(e) if e.is_connect() && !e.is_timeout() => return rollback(s, "network"),
+        Err(_) => return Err("pending"),
+        Ok(res) if !res.status().is_success() => {
+            let reason = article_refusal(res, s.post != 0).ok_or("pending")?;
+            return rollback(s, reason);
+        }
+        Ok(res) => res,
+    };
     let result = response(res).map_err(|_| "pending")?;
     let post = result["id"].as_u64().filter(|v| *v > 0).ok_or("pending")?;
     if !matches_item(&result, &kind, post) || (s.post != 0 && s.post != post) {

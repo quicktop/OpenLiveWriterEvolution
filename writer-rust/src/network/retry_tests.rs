@@ -444,14 +444,104 @@ fn another_site_never_receives_the_first_sites_pictures() {
 }
 
 #[test]
+fn article_post_connect_refused_after_preflight() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let id = draft(root, &[]);
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let raw = settings(&listener);
+    let server = thread::spawn(move || {
+        let mut stream = accept_with_timeout(listener, Duration::from_secs(5)).unwrap();
+        // accept_with_timeout owns the listener. No socket accepts the POST.
+        assert!(read(&mut BufReader::new(&stream)).unwrap().is("GET /wp-json/wp/v2/users/me"));
+        write!(stream, "HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: 2\r\n\r\n{{}}").unwrap();
+    });
+    let result = publish(root, reopened(root, &id, &raw));
+    server.join().unwrap();
+    assert_eq!(result.unwrap_err(), "network");
+    assert_eq!(serde_json::to_value(state(root, &id).unwrap()).unwrap(), json!(State::default()));
+}
+
+#[test]
+fn article_post_rejected_update_restores_previous_record() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let id = draft(root, &[]);
+    let site = wordpress("a", |q, _| {
+        if q.is("GET /wp-json/wp/v2/posts/42?") { return Some(Reply::Json(post())); }
+        q.is("POST /wp-json/wp/v2/posts/42 ").then_some(Reply::Raw(401, "", r#"{"code":"rest_cannot_edit","data":{"status":401}}"#))
+    });
+    let old = State {
+        post: 42, version: version(&post()).unwrap(), submitted: "old".into(),
+        submitted_fields: vec!["title".into()], ..Default::default()
+    };
+    write_state(&root.join(format!("{id}.remote")), &old).unwrap();
+    assert_eq!(publish(root, reopened(root, &id, &site.settings)).unwrap_err(), "auth");
+    assert_eq!(site.posts().len(), 1);
+    assert_eq!(json!(state(root, &id).unwrap()), json!(old));
+}
+
+#[test]
+fn article_post_rejected_schedule_can_be_reopened_and_retried() {
+    for (status, body, error) in [
+        (400, r#"{"code":"rest_invalid_param","data":{"status":400}}"#, "http"),
+        (403, r#"{"code":"rest_cannot_create","data":{"status":403}}"#, "auth"),
+        (404, r#"{"code":"rest_no_route","data":{"status":404}}"#, "http"),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let id = draft(root, &[1]);
+        let site = wordpress("a", move |q, n| {
+            (q.is("POST /wp-json/wp/v2/posts ") && n == 0).then_some(Reply::Raw(status, "", body))
+        });
+        let job = || {
+            let mut j = reopened(root, &id, &site.settings);
+            j.options = serde_json::from_value(json!({"date": FUTURE})).unwrap();
+            j.expected_status = Some("future".into());
+            j
+        };
+        assert_eq!(publish(root, job()).unwrap_err(), error);
+        assert_eq!(site.posts().len(), 1);
+        assert_eq!(publish(root, job()).unwrap()["status"], "future");
+        assert_eq!(site.posts()[1]["date_gmt"], FUTURE);
+        assert_eq!(site.uploads(), 1);
+    }
+}
+
+#[test]
+fn article_post_ambiguous_replies_block_reopened_jobs() {
+    for (status, body) in [
+        (401, "{}"),
+        (403, "<html>Forbidden</html>"),
+        (400, r#"{"code":"rest_invalid_featured_media","data":{"status":400}}"#),
+        (404, r#"{"code":"unknown","data":{"status":404}}"#),
+        (403, r#"{"code":"rest_cannot_create","data":{"status":401}}"#),
+        (500, r#"{"code":"rest_invalid_param","data":{"status":400}}"#),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let id = draft(root, &[]);
+        let site = wordpress("a", move |q, _| q.is("POST ").then_some(Reply::Raw(status, "", body)));
+        assert_eq!(publish(root, reopened(root, &id, &site.settings)).unwrap_err(), "pending");
+        let seen = site.total();
+        assert_eq!(publish(root, reopened(root, &id, &site.settings)).unwrap_err(), "pending");
+        assert_eq!(site.total(), seen);
+        assert_eq!(site.posts().len(), 1);
+    }
+}
+
+#[test]
 fn a_refused_new_article_does_not_bind_the_draft_to_that_site() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
-    let a = wordpress("a", |q, _| q.is("POST /wp-json/wp/v2/posts").then_some(Reply::Raw(401, "", "{}")));
+    let a = wordpress("a", |q, _| q.is("POST /wp-json/wp/v2/posts").then_some(Reply::Raw(401, "", r#"{"code":"rest_cannot_create","data":{"status":401}}"#)));
     let b = wordpress("b", |_, _| None);
     let id = draft(root, &[1]);
     assert_eq!(publish(root, reopened(root, &id, &a.settings)).unwrap_err(), "auth");
     assert_eq!(status(root, &id).unwrap()["pending"], false);
+    let saved = state(root, &id).unwrap();
+    assert!(saved.site.is_empty() && saved.kind.is_empty() && saved.base.is_empty());
+    assert!(!saved.media_ids.is_empty());
     // Same site: the uploaded picture is reused. Other site: a fresh start.
     assert_eq!(publish(root, reopened(root, &id, &a.settings)).unwrap_err(), "auth");
     assert_eq!(a.uploads(), 1);
@@ -463,7 +553,7 @@ fn a_refused_new_article_does_not_bind_the_draft_to_that_site() {
 fn a_replaced_picture_with_the_same_name_is_not_mistaken_for_the_old_one() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
-    let site = wordpress("a", |q, nth| (q.is("POST /wp-json/wp/v2/posts") && nth == 0).then_some(Reply::Raw(401, "", "{}")));
+    let site = wordpress("a", |q, nth| (q.is("POST /wp-json/wp/v2/posts") && nth == 0).then_some(Reply::Raw(401, "", r#"{"code":"rest_cannot_create","data":{"status":401}}"#)));
     let id = draft(root, &[1, 2]);
     assert_eq!(publish(root, reopened(root, &id, &site.settings)).unwrap_err(), "auth");
     // Picture 1 is replaced and the unchanged one moves to the front.
