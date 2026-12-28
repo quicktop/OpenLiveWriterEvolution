@@ -849,7 +849,7 @@ impl Storage {
             }
         }
         if process && crate::backup::recover::pending(&s.paths.drafts) {
-            s.recover(switching);
+            s.recover(switching)?;
         }
         if crate::backup::recover::incomplete_move(&s.paths.drafts) {
             return Err("busy");
@@ -859,9 +859,11 @@ impl Storage {
     }
     /// Applies a recovery staged by the wizard. Needs the exclusive lock so
     /// no other Writer window has the database open.
-    fn recover(&mut self, exclusive: bool) {
+    fn recover(&mut self, exclusive: bool) -> Result<()> {
         if !exclusive {
-            let _ = self._lock.unlock();
+            self._lock.unlock().map_err(|_| "busy")?;
+            #[cfg(test)]
+            tests::contend_after_unlock(false);
             // A restarting Writer may still be exiting: wait a moment for it.
             let mut got = false;
             for _ in 0..12 {
@@ -872,9 +874,9 @@ impl Storage {
                 std::thread::sleep(std::time::Duration::from_millis(250));
             }
             if !got {
-                let _ = self._lock.try_lock_shared();
+                self._lock.try_lock_shared().map_err(|_| "busy")?;
                 self.notices.push("recovery-waiting".into());
-                return;
+                return Ok(());
             }
         }
         match crate::backup::recover::apply_pending(&self.paths.drafts) {
@@ -883,12 +885,16 @@ impl Storage {
             Err(code) => self.notices.push(format!("recovery-failed:{code}")),
         }
         if !exclusive {
-            let _ = self._lock.unlock();
-            if self._lock.try_lock_shared().is_err() {
-                // Another process won the race; keep exclusive rather than none.
-                let _ = self._lock.try_lock();
-            }
+            self._lock.unlock().map_err(|_| "busy")?;
+            #[cfg(test)]
+            tests::contend_after_unlock(true);
+            // Downgrading is not atomic. Startup needs at least one lock.
+            self._lock
+                .try_lock_shared()
+                .or_else(|_| self._lock.try_lock())
+                .map_err(|_| "busy")?;
         }
+        Ok(())
     }
     /// Isolated library in the local app data folder used when the
     /// configured folders cannot be used safely. Never touches them.

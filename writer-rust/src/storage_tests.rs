@@ -1,4 +1,98 @@
 use super::*;
+
+// Hold a second OS file handle across the exact gap between lock modes.
+thread_local! {
+    static CONTENDER: std::cell::RefCell<Option<(bool, fs::File)>> = const {
+        std::cell::RefCell::new(None)
+    };
+}
+
+pub(super) fn contend_after_unlock(downgrade: bool) {
+    CONTENDER.with_borrow(|slot| {
+        if let Some((phase, file)) = slot {
+            if *phase == downgrade {
+                file.try_lock().unwrap();
+            }
+        }
+    });
+}
+
+fn recovery_race(downgrade: bool) {
+    let (_tmp, s) = setup();
+    let pending = s.paths.drafts.join(crate::backup::recover::PENDING);
+    fs::write(&pending, b"invalid").unwrap();
+    let contender = open_lock(&s.base).unwrap();
+    let (home, exe) = (s.home.clone(), s.exe.clone());
+    drop(s);
+    CONTENDER.set(Some((downgrade, contender)));
+    let result = Storage::open(home, exe);
+    drop(CONTENDER.take());
+    assert_eq!(pending.exists(), !downgrade);
+    assert!(matches!(result, Err("busy")));
+}
+
+#[test]
+fn recovery_race_while_waiting() {
+    recovery_race(false);
+}
+
+#[test]
+fn recovery_race_while_downgrading() {
+    recovery_race(true);
+}
+
+fn assert_shared(s: &Storage) {
+    let probe = open_lock(&s.base).unwrap();
+    assert!(probe.try_lock().is_err());
+    probe.try_lock_shared().unwrap();
+}
+
+#[test]
+fn recovery_waits_for_reader_then_restores_and_shares() {
+    use crate::{backup, store};
+    let (_tmp, s) = setup();
+    assert_shared(&s);
+    let root = &s.paths.drafts;
+    let draft = store::Draft {
+        id: String::new(),
+        title: "saved".into(),
+        html: "<p>saved</p>".into(),
+        revision: 0,
+        updated: 0,
+    };
+    store::save(root, draft).unwrap();
+    let archive = backup::create(root, None, None, false).unwrap();
+    fs::remove_file(root.join(store::DATABASE)).unwrap();
+    let restored = backup::restore(root, Path::new(&archive.path), None).unwrap();
+    backup::recover::stage(root, &restored.folder).unwrap();
+
+    let waiting = Storage::open(s.home.clone(), s.exe.clone()).unwrap();
+    assert!(waiting.notices.iter().any(|n| n == "recovery-waiting"));
+    assert!(backup::recover::pending(root));
+    assert!(!root.join(store::DATABASE).exists());
+    drop(s);
+    assert_shared(&waiting);
+
+    let recovered = restart(waiting);
+    assert!(recovered.notices.iter().any(|n| n.starts_with("recovered:")));
+    assert_shared(&recovered);
+    let root = &recovered.paths.drafts;
+    assert!(!backup::recover::pending(root));
+    assert_eq!(store::list(root).unwrap().drafts[0].title, "saved");
+}
+
+#[test]
+fn recovery_keeps_switch_lock_after_failed_switch() {
+    let (_tmp, s) = setup();
+    fs::write(s.paths.drafts.join(crate::store::DATABASE), b"corrupt").unwrap();
+    schedule(&s, "portable", s.paths.clone(), true).unwrap();
+    fs::write(s.paths.drafts.join(crate::backup::recover::PENDING), b"invalid").unwrap();
+    let s = restart(s);
+    assert_eq!(s.warning.as_deref(), Some("database"));
+    assert!(s.notices.iter().any(|n| n == "recovery-failed:config"));
+    assert!(open_lock(&s.base).unwrap().try_lock_shared().is_err());
+}
+
 fn setup() -> (tempfile::TempDir, Storage) {
     let tmp = tempfile::tempdir().unwrap();
     let s = Storage::start(tmp.path().join("home"), tmp.path().join("bin"), true).unwrap();
