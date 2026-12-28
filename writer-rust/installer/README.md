@@ -17,4 +17,4 @@ $verification = Start-Process -FilePath .\out\WriterRust-0.4.0-alpha.52-win-x64-
 $verification.ExitCode
 ```
 
-Publish Rust releases in the shared repository with tags of the form `writer-rust-v<version>`. For example, use `writer-rust-v0.4.0-alpha.52` only after publication approval. The [release workflow](../../.github/workflows/rust-release.yml) automatically publishes a prerelease after successful verification. Stable installations follow stable releases. The checker only reads release metadata.
+Publish Rust releases in the shared repository with tags of the form `writer-rust-v<version>`. For example, use `writer-rust-v0.4.0-alpha.52` only after publication approval. The [release workflow](../../.github/workflows/rust-release.yml) automatically publishes a prerelease after successful verification. Do not create the release by hand. See the [release checklist](../RELEASING.md). Stable installations follow stable releases. The checker only reads release metadata.

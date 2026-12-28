@@ -14,22 +14,15 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
           name: writer-rust-win-x64
           path: assets
-      - name: Publish verified prerelease
-        working-directory: assets
+      - name: Publish or confirm the verified prerelease
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          tag="$GITHUB_REF_NAME"
-          [[ "$tag" =~ ^writer-rust-v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-(alpha|beta|rc)\.(0|[1-9][0-9]*)$ ]]
-          version="${tag#writer-rust-v}"
-          base="WriterRust-$version-win-x64"
-          sha256sum --check "SHA256SUMS.txt"
-          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --verify-tag --prerelease --latest=false \
-            --title "Writer Rust $version · Windows x64 Preview" \
-            --notes "Windows x64 · WebView2 · Unsigned preview. Back up drafts before testing. 測試版尚未簽章，請先備份草稿。[Code signing policy](https://github.com/$GITHUB_REPOSITORY/blob/$tag/writer-rust/SIGNING.md) · [繁中](https://github.com/$GITHUB_REPOSITORY/blob/$tag/writer-rust/CHANGELOG.md) · [English](https://github.com/$GITHUB_REPOSITORY/blob/$tag/writer-rust/CHANGELOG.en.md)" \
-            "$base-setup.exe" "$base.zip" "$base-portable.zip" "SHA256SUMS.txt"
+        run: node writer-rust/publish-preview.mjs assets
