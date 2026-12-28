@@ -4,11 +4,17 @@ Open Live Writer Evolution 讓您可以輕鬆撰寫、預覽並發布文章到�
 
 ## Writer Rust · Windows x64 公開測試版
 
-Writer Rust 可離線撰寫 WordPress 文章，並排編輯 HTML 與檢視預覽，也能直接調整圖片、表格和版面。需要 WebView2，試用前請先備份文庫。
+Writer Rust 可離線撰寫 WordPress 文章，並排編輯 HTML 與檢視預覽，也能直接調整圖片、表格和版面。需要 WebView2，試用前請先備份文庫，並在測試網站確認舊文排版與圖片上傳。
 
 [下載 0.4.0-alpha.77](https://github.com/quicktop/OpenLiveWriterEvolution/releases/tag/writer-rust-v0.4.0-alpha.77) · [完整功能介紹與清單](writer-rust/FEATURES.md) · [English feature guide](writer-rust/FEATURES.en.md) · [使用與建置說明](writer-rust/README.md)
 
 [Code signing policy／程式碼簽章政策](writer-rust/SIGNING.md) · [Privacy／隱私權](writer-rust/PRIVACY.md)
+
+[繁中更新紀錄](writer-rust/CHANGELOG.md) · [English changelog](writer-rust/CHANGELOG.en.md) · [開發路線圖](writer-rust/ROADMAP.md)
+
+一般使用可選 `-setup.exe` 或解壓 `-win-x64.zip`。若要隨身攜帶文庫，請將 `-portable.zip` 解壓至可寫入的資料夾，保留 `portable.flag`。換機時可能需要重新輸入密碼。
+
+此公開測試版尚未數位簽章。請依[核對步驟](writer-rust/README.md)比對下載檔與同版的 `SHA256SUMS.txt`。Alpha 77 未重測真實 WordPress 發布、全新 Windows 帳戶安裝或跨版本升級。
 
 ### Writer Rust α75 · 編輯器
 

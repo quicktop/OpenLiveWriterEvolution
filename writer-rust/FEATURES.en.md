@@ -57,7 +57,7 @@ After downloading, you can compare the file using PowerShell's `Get-FileHash` wi
 4. Paste or insert pictures, then crop, annotate or watermark them as needed.
 5. Switch to **HTML** or **Preview** to check the result.
 6. In the post properties bar below the title, choose the site, categories, tags and schedule. Writer saves these settings locally without publishing the article.
-7. Click **Publish…** and review the fields and the upload estimate. The default is a **remote draft**. To publish publicly, select that option and confirm.
+7. Click **Publish…** and review the fields and the upload estimate. Check the site and publishing mode, then tick the confirmation box. This is required even for the default **remote draft**.
 8. Publishing the same local draft again updates the original post on the site.
 
 ## Workspace
@@ -148,7 +148,7 @@ Older or pasted articles often contain markup a visual editor cannot fully repre
 
 ### Adding pictures
 
-- Use the **Picture** button or paste with `Ctrl+V`. Inserting supports PNG, JPEG, GIF and WebP up to 12 MB each.
+- The **Picture** picker lists PNG, JPEG, GIF and WebP. The visual editor also accepts AVIF files supplied by the clipboard. The limit is 12 MiB per file for the picker and direct image pastes.
 - Pasted pictures are written to a local `attachments` folder and referenced by relative path. Identical files are reused. Existing Base64 pictures in old articles are not rewritten.
 - **Screen capture**: full screen, a region, a chosen window or display, with an optional delay and hiding Writer during capture.
 - **WordPress media library**: search, browse and insert pictures from your site.
@@ -171,6 +171,7 @@ Click a picture to resize it, or double-click to open the picture editor.
 - **Resize or convert article images**: resize or re-encode the pictures in a post, optionally replacing only when the file gets smaller.
 - **Image manager**: see every picture in a post, set alt text and titles in bulk, reorder, group into galleries, replace or watermark in batches, export with a filename rule, and review upload records and missing attachments.
 - **Clipboard image workflows**: per-site rules for format, width, quality, watermark, keeping the original bytes and export folder.
+- **AVIF output** is limited to 8,388,608 pixels (width × height). If you clear **Site can show AVIF** for a site, pasting with AVIF selected saves WebP instead. Restore the original before editing again to avoid repeated compression.
 - **Settings**: paste format can be PNG (default), JPG, WebP, AVIF or automatic. You can strip EXIF, link to the original and save named copies.
 
 ### Website pictures and originals
@@ -199,6 +200,7 @@ Pictures can go to the WordPress media library or to your existing web space.
 - **Automatic subfolders and paths**: account folder, year/month, post slug, or a pattern such as `{year}/{month}/{slug}/{seq}.{ext}`.
 - An optional CDN base URL. Pictures already uploaded keep their URLs.
 - **Stage images**: upload the pictures of a saved draft in advance, with pause, resume, retry and verification.
+- You can retry SFTP failures before the remote file is opened. If a write may have occurred, Writer blocks retries. Check the file on the server first.
 - For an encrypted SFTP private key, enter the passphrase in the staging window first.
 
 ## Publishing to WordPress
@@ -222,9 +224,9 @@ Pictures can go to the WordPress media library or to your existing web space.
 
 ### Conflicts and uncertain results
 
-- Publishing again updates the same post. Reviewing a linked post requires a connection to check its version, schedule and visibility. Private posts stay private unless you change visibility. If the status changes before submission, review the post again.
+- Publishing again updates the same post. Writer cannot revert a published post to a draft or reschedule it. Reviewing a linked post requires a connection to check its version, schedule and visibility. Private posts stay private unless you change visibility. If the status changes before submission, review the post again.
 - If the site version changed, use **Compare and merge** to keep local, site or both, paragraph by paragraph.
-- If the connection drops and the result is unknown, use **Verify publish outcome (read-only)** or check the site before sending again.
+- You can retry when Writer confirms the request was never sent or recognizes an explicit rejection from WordPress. If the write may have succeeded, Writer blocks resubmission. If no ID is linked, look up the post or page ID in WordPress and enter it. Click **Verify publish outcome (read-only)**.
 - If WordPress does not confirm an image upload, Writer pauses retries. Find the image in the site's media library and paste its public HTTPS URL (for pictures over 2560px, the -scaled address shown there works) into **Stage images** for verification. If a cropped featured image is missing from the list, select it again from the media library.
 - The last 50 publishing and transfer records are kept per article.
 
@@ -291,7 +293,7 @@ New post, Publish, Article center, Preflight, Site manager, Focus mode, Source t
 - Drafts are stored in a local SQLite database and autosave after you stop typing (the delay is adjustable).
 - **Version history** lets you view and restore earlier versions. Restoring creates a new revision.
 - If another window changed the same draft, you can save a copy, load the newest version or overwrite.
-- After an abnormal exit you can recover unsaved work. Very large picture-heavy articles may exceed the recovery space, so rely on the save result in the status bar.
+- After an abnormal exit, you can recover unsaved work from available snapshots. If a snapshot, window activity record or draft is temporarily unreadable, Writer keeps the snapshot and defers recovery. Very large picture-heavy articles may exceed the recovery space, so rely on the save result in the status bar.
 
 ### Backups
 
@@ -305,9 +307,9 @@ New post, Publish, Article center, Preflight, Site manager, Focus mode, Source t
 
 - Storage usage, database optimization and integrity checks.
 - Archive old versions or quarantine unused attachments, with preview, confirmation and restore.
-- **Database recovery wizard**: choose a backup or pre-upgrade snapshot, verify it and schedule the replacement. The old database is kept in a `Damaged` folder.
+- **Database recovery wizard**: choose a backup or pre-upgrade snapshot, verify it and schedule replacement at the next start. Close all Writer windows first. Draft changes after scheduling cancel the replacement. During replacement, Writer moves the old database to `Damaged`. If Writer cannot reacquire the library lock during recovery, it stops opening the library.
 - Use the **Migration wizard** to create a `.olwmig` file and restore it into a new folder on another PC. You can include portable settings and site account settings. Passwords and keys are excluded.
-- If a library on an external drive is missing or replaced, Writer opens a separate offline library. Offline drafts are **not merged automatically**.
+- If the drive is missing, replaced or unverified, or the portable folder is read-only, Writer opens a separate local offline library. Offline drafts are **not merged automatically**. Save offline work separately, reconnect the original drive or restore write access, close all windows and restart. Offline mode only allows returning to Windows defaults without copying. A read-only portable folder prevents any location change.
 
 ## Portable mode
 

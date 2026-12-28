@@ -8,7 +8,7 @@ This is a community-driven fork of Open Live Writer, focused on modern WordPress
 
 [Code signing policy／程式碼簽章政策](writer-rust/SIGNING.md) · [Privacy／隱私權](writer-rust/PRIVACY.md)
 
-[使用與建置說明](writer-rust/README.md) · [繁中更新紀錄](writer-rust/CHANGELOG.md) · [English changelog](writer-rust/CHANGELOG.en.md) · [Roadmap](writer-rust/ROADMAP.md)
+[使用與建置說明 / Usage and build](writer-rust/README.md) · [繁中更新紀錄](writer-rust/CHANGELOG.md) · [English changelog](writer-rust/CHANGELOG.en.md) · [Roadmap](writer-rust/ROADMAP.md)
 
 在 Windows 上離線撰寫 WordPress 文章，切換視覺、原始碼、並排與預覽模式，並直接編輯圖片、表格與版面區塊。這個版本仍在測試，請先備份文庫，並用測試網站確認舊文排版和圖片上傳。
 
@@ -17,15 +17,19 @@ Write WordPress posts offline, edit images and tables, and switch between visual
 | 選擇版本 / Edition | Writer Rust (alpha) | Classic C# |
 | --- | --- | --- |
 | Windows | x64 · WebView2 | x86 · .NET Framework · MSHTML |
-| WordPress | REST API · Application Passwords | XML-RPC |
+| WordPress | REST API · Application Passwords | XML-RPC / WordPress REST |
 | 草稿 / Drafts | SQLite · 可匯入 / imports .wpost | .wpost |
 | 資料位置 / Storage | 預設、自訂、可攜 / Default, custom, portable | Windows profile |
 
 ### 下載 / Downloads
 
-在 [GitHub Releases](https://github.com/quicktop/OpenLiveWriterEvolution/releases) 尋找標示 **Writer Rust** 的預發行版。一般使用可選 `-setup.exe`，免安裝可選 `-win-x64.zip`。希望文庫隨身攜帶請選 `-portable.zip`，解壓後保留 `portable.flag`。可攜模式不會讓 Windows 加密的密碼跨電腦通用。
+在 [GitHub Releases](https://github.com/quicktop/OpenLiveWriterEvolution/releases) 尋找標示 **Writer Rust** 的預發行版。一般使用可選 `-setup.exe`，免安裝可選 `-win-x64.zip`。希望文庫隨身攜帶請選 `-portable.zip`，解壓後保留 `portable.flag`。可攜模式不會讓 Windows 加密的密碼跨電腦通用。此公開測試版尚未數位簽章。請依[核對步驟](writer-rust/README.md)比對下載檔與同版的 `SHA256SUMS.txt`。
 
 Look for **Writer Rust** under pre-releases. Choose Setup, the regular ZIP or the portable ZIP. Extract ZIPs before running. Keep `portable.flag` for portable storage. Windows-protected credentials may need to be entered again on a different PC. The preview is unsigned. Compare your download with `SHA256SUMS.txt` using the [verification instructions](writer-rust/README.md).
+
+Alpha 77 未重測真實 WordPress 發布、全新 Windows 帳戶安裝或跨版本升級。
+
+Live WordPress publishing, installation under a fresh Windows account and upgrades from earlier versions were not retested for Alpha 77.
 
 [回報問題 / Report a bug](https://github.com/quicktop/OpenLiveWriterEvolution/issues/new/choose) · [Release checklist](writer-rust/RELEASING.md)
 
