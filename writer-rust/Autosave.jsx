@@ -125,7 +125,13 @@ export function useAutosave({ draft, setDraft, load, invoke, onSaved, onRemote, 
       const recoverLocked = async () => {
         const e = await journal.peek(entry.key, entry)
         if (!e) return
-        const newest = e.id ? await cb.current.invoke('load_draft', { id: e.id }).catch(() => undefined) : undefined
+        let newest
+        if (e.id) {
+          try { newest = await cb.current.invoke('load_draft', { id: e.id }) }
+          catch (error) {
+            if (String(error?.message ?? error) !== 'missing') return
+          }
+        }
         if (e.id && !await journal.peek(e.key, e)) return
         if (session !== ctl.session || token !== leaving.current || ctl.dirty || ctl.status().paused) return
         const plan = planRecovery(e, newest)

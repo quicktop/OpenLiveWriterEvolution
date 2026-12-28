@@ -18,7 +18,8 @@ export const isConflict = e => String(e?.message ?? e) === 'conflict'
 export function isBlank(d) {
   if (!d || d.id) return false
   const html = String(d.html || '')
-  if (/<(img|iframe|video|audio|embed|object|hr|table)\b/i.test(html)) return false
+  if (/<(img|iframe|video|audio|embed|object|hr|table|svg)\b/i.test(html)) return false
+  if (/<!--\s*wp:[\w/-]+\s*(?:\{(?:(?!-->)[\s\S])*?\}\s*)?\/-->/i.test(html)) return false
   return !String(d.title || '').trim() && !html.replace(/<[^>]*>/g, '').replace(/&nbsp;|\s/gi, '')
 }
 
@@ -71,9 +72,9 @@ export function createJournal({ storage, overflow, locks, owner = randomId(), no
   const safe = fn => { try { return fn() } catch { return undefined } }
   const valid = v => v && typeof v.html === 'string' && typeof v.title === 'string'
   const read = key => safe(() => {
-    const v = JSON.parse(storage.getItem(key))
+    const v = JSON.parse(storage?.getItem(key) ?? null)
     return valid(v) ? { ...v, key } : null
-  }) || null
+  })
   const remove = key => safe(() => { storage.removeItem(key); return true }) || false
   const queue = new Map()
   const overflowKeys = new Set()
@@ -105,7 +106,7 @@ export function createJournal({ storage, overflow, locks, owner = randomId(), no
     acquire()
   }
   async function heldOwners(entries) {
-    if (!locks?.query || !entries.some(e => e.ownerLocked && e.owner !== owner)) return
+    if (!locks?.query || !entries.some(e => e.owner !== owner)) return
     try { return new Set((await locks.query()).held.map(lock => lock.name)) }
     catch { return undefined }
   }
@@ -113,13 +114,16 @@ export function createJournal({ storage, overflow, locks, owner = randomId(), no
     if (entry.owner === owner) return false
     const key = ALIVE_PREFIX + entry.owner
     // Synchronous callers cannot verify locks. A failed query is inconclusive too.
-    if (entry.ownerLocked && locks?.query && !held) return false
+    // A lock may have been granted after this checkpoint was written.
+    if (locks?.query && !held) return false
     if (held?.has(key)) return false
-    const localBeat = safe(() => storage.getItem(key))
+    const localBeat = safe(() => storage?.getItem(key) ?? null)
+    if (localBeat === undefined) return false
     const beats = [localBeat, overflowBeat].filter(value => value != null).map(Number)
     const time = now()
     return !beats.some(beat => {
-      if (!Number.isFinite(beat) || time - beat >= stale) return false
+      if (!Number.isFinite(beat)) return true
+      if (time - beat >= stale) return false
       // Small forward offsets still count as fresh. Never infer death from skew alone.
       return beat - time <= stale || !entry.ownerLocked || !held
     })
@@ -142,12 +146,16 @@ export function createJournal({ storage, overflow, locks, owner = randomId(), no
   }
   async function peek(key, expected) {
     if (!key?.startsWith(RECOVERY_PREFIX)) return null
-    const fallback = await overflow?.get(key).catch(() => null)
-    const entry = newer(read(key), valid(fallback) ? fallback : null)
+    // A failed read is inconclusive. Never authorize deletion from one store alone.
+    let fallback, beat
+    try { fallback = await overflow?.get(key) } catch { return null }
+    const local = read(key)
+    if (local === undefined) return null
+    const entry = newer(local, valid(fallback) ? fallback : null)
     if (!entry) return null
     if (expected && (expected.owner !== entry.owner || expected.at !== entry.at ||
         expected.id !== entry.id || expected.revision !== entry.revision || !same(entry, expected))) return null
-    const beat = await overflow?.get(ALIVE_PREFIX + entry.owner).catch(() => null)
+    try { beat = await overflow?.get(ALIVE_PREFIX + entry.owner) } catch { return null }
     return isOrphan(entry, beat?.at, await heldOwners([entry])) ? entry : null
   }
   return {
@@ -178,7 +186,19 @@ export function createJournal({ storage, overflow, locks, owner = randomId(), no
       protectOwner()
       const at = now()
       const local = safe(() => { storage.setItem(heartbeatKey, String(at)); return true })
-      if (!local && overflow) enqueue(heartbeatKey, () => overflow.put({ key: heartbeatKey, at }))
+      if (!overflow) return
+      if (!local) {
+        enqueue(heartbeatKey, async () => {
+          await overflow.put({ key: heartbeatKey, at })
+          overflowKeys.add(heartbeatKey)
+        })
+      } else if (overflowKeys.has(heartbeatKey) || queue.has(heartbeatKey)) {
+        // After clock rollback a superseded overflow beat may still be far in the future.
+        enqueue(heartbeatKey, async () => {
+          await overflow.remove(heartbeatKey)
+          overflowKeys.delete(heartbeatKey)
+        })
+      }
     },
     end() {
       lifetime?.release()
@@ -186,14 +206,17 @@ export function createJournal({ storage, overflow, locks, owner = randomId(), no
       remove(heartbeatKey)
       if (overflow) enqueue(heartbeatKey, () => overflow.remove(heartbeatKey))
     },
-    orphans() { return sorted(localEntries().filter(entry => isOrphan(entry))) },
+    orphans() { return overflow ? [] : sorted(localEntries().filter(entry => isOrphan(entry))) },
     async scan() {
-      const records = overflow ? await overflow.list().catch(() => []) : []
+      let records
+      try { records = overflow ? await overflow.list() : [] } catch { return [] }
       const fallback = new Map(records.map(entry => [entry.key, entry]))
       const entries = new Map(localEntries().map(entry => [entry.key, entry]))
       for (const entry of records) {
-        if (entry.key.startsWith(RECOVERY_PREFIX) && valid(entry))
-          entries.set(entry.key, newer(entries.get(entry.key), entry))
+        if (!entry.key.startsWith(RECOVERY_PREFIX) || !valid(entry)) continue
+        const local = read(entry.key)
+        if (local === undefined) entries.delete(entry.key)
+        else entries.set(entry.key, newer(local, entry))
       }
       const snapshots = [...entries.values()]
       const held = await heldOwners(snapshots)
@@ -201,7 +224,7 @@ export function createJournal({ storage, overflow, locks, owner = randomId(), no
     },
     peek,
     take(key) {
-      if (!key?.startsWith(RECOVERY_PREFIX)) return null
+      if (overflow || !key?.startsWith(RECOVERY_PREFIX)) return null
       const entry = read(key)
       return entry && isOrphan(entry) && remove(key) ? entry : null
     },
