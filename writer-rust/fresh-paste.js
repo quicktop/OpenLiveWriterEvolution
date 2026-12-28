@@ -1,5 +1,4 @@
 const EXTENSIONS={png:'png',jpeg:'jpg',webp:'webp',gif:'gif',avif:'avif'}
-const confirmed=new Set()
 
 async function contentHash(src){
  const match=/^data:image\/(png|jpeg|webp|gif|avif);base64,([a-z0-9+/]+=*)$/i.exec(src)
@@ -22,13 +21,10 @@ export function newToWriter(invoke,src,name=''){
    const content=await contentHash(src)
    if(!content)return false
    const {hex,ext}=content
-   // The attachment is saved right after a successful paste, so pasting again needs this memory.
-   if(confirmed.has(hex))return true
    if(String(name).toLowerCase().includes(hex.slice(0,12)))return false
    const path='attachments/'+hex+'.'+ext
    const found=await invoke('image_inventory',{id:'',references:[path],sources:[path]})
    if(!Array.isArray(found?.missing)||!found.missing.includes(path)||!found.files||Object.hasOwn(found.files,path))return false
-   confirmed.add(hex)
    return true
   }catch{return false}
  }

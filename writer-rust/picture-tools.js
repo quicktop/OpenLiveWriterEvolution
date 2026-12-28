@@ -643,8 +643,9 @@ export function hybridOriginals(invoke,fallback){
   if(r.missing||r.value!==null)return store.find(src)
   try{return await fallback.find(src)}
   catch(e){
-   const saved=await call('get_original',{src:result}).catch(()=>null)
-   if(saved?.value===src||await isNew()===true)return null
+   let saved
+   try{saved=await call('get_original',{src:result})}catch(error){throw unavailable(error)}
+   if(saved.value===src||(!saved.missing&&await isNew()===true))return null
    throw unavailable(e)
   }
  }

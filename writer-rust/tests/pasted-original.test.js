@@ -70,6 +70,23 @@ test('unknown sources write nothing: known attachment, exported name, failed or 
  assert.equal(await newToWriter(nativeSide().invoke,'https://example.test/a.png')(),false)
 })
 
+test('a later paste checks the current attachment inventory again',async()=>{
+ const n=nativeSide(),src=url('became an attachment')
+ assert.equal(await newToWriter(n.invoke,src)(),true)
+ n.files.add(pathOf(src))
+ assert.equal(await newToWriter(n.invoke,src)(),false)
+})
+
+test('a failed SQLite lookup for the processed result prevents writing',async()=>{
+ const n=nativeSide(),out=url('unreadable result')
+ const store=hybridOriginals(async(cmd,args)=>{
+  if(cmd==='get_original'&&args.src===out)throw Error('disk')
+  return n.invoke(cmd,args)
+ },originalStore(brokenBackend()))
+ await assert.rejects(store.remember(out,url('fresh input'),undefined,async()=>true),unavailable)
+ assert.deepEqual(n.writes,[])
+})
+
 test('SQLite read failures still stop a new paste before anything else is asked',async()=>{
  for(const error of ['disk','database is locked','missing']){
   const n=nativeSide();n.fail.get_original=error
