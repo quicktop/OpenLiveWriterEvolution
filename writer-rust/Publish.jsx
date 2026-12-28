@@ -104,6 +104,13 @@ function PublishDialog({advanced,draft,t,close,block,copy,preflight,open}){
  const [keepDate,setKeepDate]=useState(false)
  const articleImages=useMemo(()=>{try{return splitImages(draft.html).filter((_,i)=>i%2===1)}catch{return []}},[draft.html])
  const requestScope=useRef(null),sending=useRef(false)
+ const probeScope=useRef(null),mediaRequest=useRef(0)
+ useLayoutEffect(()=>{
+  probeScope.current={}
+  test(false);tested(null)
+  return ()=>{probeScope.current=null}
+ },[account,c])
+ useLayoutEffect(()=>{setHostKey('')},[account,c.site,c.route,c.host,c.port])
  const scope=useMemo(()=>({}),[key,account,c.user,c.route,reset])
 
  if(prefs.key!==key){
@@ -163,7 +170,10 @@ function PublishDialog({advanced,draft,t,close,block,copy,preflight,open}){
     choose(match.id);set({...defaults,...match.settings,password:'',secret:''});setOpened(match)
    }else{
     choose('')
-    if(s.site)setRaw(old=>({...old,site:s.site}))
+    if(s.site)setRaw(old=>{
+     const linked=publishPreferencesKey(draft.id,s.site)
+     return {...(linked&&linked===publishPreferencesKey(draft.id,old.site)?old:defaults),site:s.site}
+    })
    }
   }).catch(e=>{if(!cancelled)error(String(e))})
   return ()=>{cancelled=true}
@@ -191,9 +201,13 @@ function PublishDialog({advanced,draft,t,close,block,copy,preflight,open}){
  function fail(e){const code=errorCode(e);error(old=>old==='pending'?old:code)}
  async function check(){
   if(busy||testing)return
+  const scope=probeScope.current
   test(true);tested(null);if(msg!=='pending')error('')
-  try{tested(await invoke('test_connection',{settings:checked(c).settings,accountId:account||null}))}
-  catch(e){fail(e)}finally{test(false)}
+  try{
+   const result=await invoke('test_connection',{settings:checked(c).settings,accountId:account||null})
+   if(scope===probeScope.current)tested(result)
+  }
+  catch(e){if(scope===probeScope.current)fail(e)}finally{if(scope===probeScope.current)test(false)}
  }
  function field(k,z,e,type='text',placeholder=''){
   const secret=['password','secret'].includes(k)
@@ -205,10 +219,14 @@ function PublishDialog({advanced,draft,t,close,block,copy,preflight,open}){
  }
  async function readHostKey(){
   if(testing)return
+  const scope=probeScope.current
   test(true);setHostKey('');if(msg!=='pending')error('')
   // Key exchange only: no user name or password is sent.
-  try{setHostKey(await invoke('sftp_host_key',{settings:{route:'sftp',host:c.host.trim(),port:Number(c.port)}}))}
-  catch(e){fail(e)}finally{test(false)}
+  try{
+   const key=await invoke('sftp_host_key',{settings:{route:'sftp',host:c.host.trim(),port:Number(c.port)}})
+   if(scope===probeScope.current)setHostKey(key)
+  }
+  catch(e){if(scope===probeScope.current)fail(e)}finally{if(scope===probeScope.current)test(false)}
  }
  // ---- Advanced fields: only touched fields are sent. ----
  function touch(k,patch){edit(p=>({form:{...p.form,...patch},touched:new Set(p.touched).add(k)}))}
@@ -226,12 +244,13 @@ function PublishDialog({advanced,draft,t,close,block,copy,preflight,open}){
  }
  async function browse(page=1,search=picker?.search||''){
   if(picker?.busy)return
-  const scope=requestScope.current
+  const scope=requestScope.current,request=++mediaRequest.current
+  const current=()=>scope===requestScope.current&&request===mediaRequest.current
   setPicker(p=>({items:[],pages:1,...p,page,search,busy:true}))
   try{
    const r=await invoke('media_library',{settings:checked(c).settings,accountId:account||null,page,search})
-   if(scope===requestScope.current)setPicker(p=>p&&{search,...r,busy:false})
-  }catch(e){if(scope===requestScope.current){fail(e);setPicker(p=>p&&{...p,busy:false})}}
+   if(current())setPicker(p=>p&&{search,...r,busy:false})
+  }catch(e){if(current()){fail(e);setPicker(p=>p&&{...p,busy:false})}}
  }
  function connection(){
   return {settings:checked(c).settings,accountId:account||null}
@@ -383,7 +402,7 @@ function PublishDialog({advanced,draft,t,close,block,copy,preflight,open}){
   <div className="featured"><span>{t('精選圖片','Featured image')}</span>
    {cropCopy&&<span className="chosen"><img src={cropCopy} alt=""/>{t('裁切副本','Cropped copy')}</span>}
    {!cropCopy&&(form.featured?<span className="chosen">{form.featured.thumb&&<img src={form.featured.thumb} alt=""/>}{form.featured.title||'#'+form.featured.id}</span>:<span className="hint">{touched.has('featured')?t('將移除','Will be removed'):t('不變更','Unchanged')}</span>)}
-   <button type="button" disabled={cropBusy} onClick={()=>picker?setPicker(null):browse(1,'')}>{picker?t('關閉媒體庫','Close library'):t('從媒體庫選擇','Choose from library')}</button>
+   <button type="button" disabled={cropBusy} onClick={()=>{if(picker){mediaRequest.current++;setPicker(null)}else browse(1,'')}}>{picker?t('關閉媒體庫','Close library'):t('從媒體庫選擇','Choose from library')}</button>
    {form.featured&&<button type="button" disabled={cropBusy} onClick={()=>{setFeaturedImage('');setCropCopy('');setCropSource('');touch('featured',{featured:null})}}>{t('移除','Remove')}</button>}
    {!file&&articleImages.length>0&&<label>{t('使用本文圖片','Use article image')}<select disabled={cropBusy} value={featuredImage} onChange={e=>{setFeaturedImage(e.target.value);setCropCopy('');setCropSource('');consent(false)}}>
     <option value="">{t('使用上方設定','Use the setting above')}</option>
@@ -394,7 +413,7 @@ function PublishDialog({advanced,draft,t,close,block,copy,preflight,open}){
   {cropCopy&&<button type="button" disabled={cropBusy} onClick={()=>{setCropCopy('');setCropSource('');consent(false)}}>{t('捨棄裁切副本','Discard cropped copy')}</button>}
   {cropSource&&<FeaturedCrop t={t} src={cropSource} close={()=>setCropSource('')} apply={src=>{setCropCopy(src);setCropSource('');consent(false)}}/>}
   {picker&&<div className="picker">
-   <div className="row"><input value={picker.search} placeholder={t('搜尋媒體','Search media')} onChange={e=>setPicker({...picker,search:e.target.value})} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();browse(1)}}}/><button type="button" disabled={picker.busy} onClick={()=>browse(1)}>{t('搜尋','Search')}</button></div>
+   <div className="row"><input value={picker.search} placeholder={t('搜尋媒體','Search media')} onChange={e=>{mediaRequest.current++;setPicker({...picker,search:e.target.value,busy:false})}} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();browse(1)}}}/><button type="button" disabled={picker.busy} onClick={()=>browse(1)}>{t('搜尋','Search')}</button></div>
    {picker.busy?<p className="hint">{t('讀取中…','Loading…')}</p>:picker.items.length===0?<p className="hint">{t('沒有圖片','No images')}</p>:
    <div className="grid">{picker.items.map(m=><button type="button" key={m.id} className={form.featured?.id===m.id?'on':''} title={m.alt||m.title} disabled={cropBusy} onClick={()=>{setFeaturedImage('');setCropCopy('');setCropSource('');touch('featured',{featured:{id:m.id,thumb:m.thumb,title:m.title||'#'+m.id}})}}>{m.thumb?<img src={m.thumb} alt={m.alt||''}/>:<span>{m.title||'#'+m.id}</span>}</button>)}</div>}
    <div className="row"><button type="button" disabled={picker.busy||picker.page<=1} onClick={()=>browse(picker.page-1)}>‹</button><span>{picker.page} / {picker.pages}</span><button type="button" disabled={picker.busy||picker.page>=picker.pages} onClick={()=>browse(picker.page+1)}>›</button></div>

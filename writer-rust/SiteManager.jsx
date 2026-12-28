@@ -51,11 +51,11 @@ export function SiteManager({t,close,open}){
   setBusy(name);say(null)
   try{return await fn()}catch(e){fail(e)}finally{if(alive.current)setBusy('')}
  }
- function confirmWrite(text,run,danger=false){setAsk({text,run,danger})}
- async function answer(yes){const a=ask;setAsk(null);if(yes&&a)await a.run()}
+ function confirmWrite(text,run,danger=false){setAsk({accountId,text,run,danger})}
+ async function answer(yes){const a=ask;setAsk(null);if(yes&&a&&a.accountId===accountId)await a.run()}
 
  // ---- Site ----
- function pickAccount(id){setAccountId(id);setSite(null);setItems(null);setItem(null);setRevs(null);setTerms(null);say(null);if(id)remember(id)}
+ function pickAccount(id){setAsk(null);setForm(null);setAccountId(id);setSite(null);setItems(null);setItem(null);setRevs(null);setTerms(null);say(null);if(id)remember(id)}
  const load=()=>task('site',async()=>{
   const s=await invoke('site_types',{accountId})
   if(!alive.current)return
