@@ -93,10 +93,8 @@ for(const mode of ['Office TSV','Office HTML only','inner table'])test(mode+' pa
  assert.equal(save(),result)
 })
 for(const [label,body,edit] of [
- ['split paragraph','<p id="once">target</p>',(c,p)=>c.setTextSelection(p+2).splitBlock()],
  ['lift entire list','<ul id="once"><li>target</li><li>second</li></ul>',(c,p,e)=>c.setTextSelection({from:p,to:at(e,'second')+1}).toggleBulletList()],
- ['lift middle item','<ul id="once"><li>first</li><li>target</li><li>last</li></ul>',(c,p)=>c.setTextSelection(p).toggleBulletList()],
- ['merge with next paragraph','<p id="once">target</p>',(c,p)=>c.setTextSelection(p+6).joinForward()]
+ ['lift middle item','<ul id="once"><li>first</li><li>target</li><li>last</li></ul>',(c,p)=>c.setTextSelection(p).toggleBulletList()]
 ])test('reject ambiguous edit: '+label,t=>{
  const source=wrap(body)+'<p>after</p>'
  const {editor,save}=open(t,source)

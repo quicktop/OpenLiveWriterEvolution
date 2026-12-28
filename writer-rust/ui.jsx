@@ -78,7 +78,7 @@ import {PictureBatch} from './PictureBatch.jsx'
 import {useAutosave,AutosaveStatus,ConflictBar,RecoveryDialog,HistoryPanel} from './Autosave.jsx'
 import {EditorToolbar} from './EditorToolbar.jsx'
 import {visualExtensions} from './toolbar'
-import {prepare,serialize,fidelityExtensions,fidelityMessage,starterKitOptions} from './fidelity'
+import {prepare,serialize,fidelityExtensions,fidelityMessage,protectedMessage,starterKitOptions} from './fidelity'
 import {PostProperties} from './PostProperties.jsx'
 import {Publish} from './Publish.jsx'
 
@@ -351,6 +351,14 @@ function Visual({value,change,t,toSource,bind,web,articleBatch}){
    editor.on('olwEditHtml',edit)
    return ()=>editor.off('olwEditHtml',edit)
  },[editor,session])
+ // Say why a key did nothing; the next real edit clears the message.
+ const [refused,setRefused]=useState(false)
+ useEffect(()=>{
+   if(!editor)return
+   const show=()=>setRefused(true),hide=()=>setRefused(false)
+   editor.on('olwProtected',show);editor.on('update',hide)
+   return ()=>{editor.off('olwProtected',show);editor.off('update',hide)}
+ },[editor])
  const [capturing,capture]=useState(false)
  useEffect(()=>{
    if(!editor)return
@@ -393,6 +401,7 @@ function Visual({value,change,t,toSource,bind,web,articleBatch}){
    if(!editor.isDestroyed&&editor.isEditable)editor.chain().focus().insertContent(list.flatMap(attrs=>[{type:'image',attrs},{type:'paragraph'}])).run()
  }}/>}
  {warning&&<div className="warn">{warning}</div>}
+ {refused&&<div className="warn" role="status">{protectedMessage(t)}</div>}
  <div className="paper"><EditorContent editor={editor}/></div>
  {details&&<ExistingDetails t={t} target={details} close={()=>describeImage(null)} apply={source=>{
    const {pos,node}=details

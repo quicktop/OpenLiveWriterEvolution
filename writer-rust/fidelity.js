@@ -23,65 +23,99 @@ const PRESERVED='class style id dir lang'.split(' ')
 let counter=0
 const nextKey=()=>'k'+(++counter).toString(36)
 
-// Track both edges through structural edits. Exclude insertions just
-// outside the block (e.g. StarterKit's trailing paragraph during redo).
+// Which top-level block owns each foreign wrapper after a structural edit. Returns the attributes
+// to set so that every wrapper, its metadata and its anchor stay on exactly one block, or null when
+// no single block can own one: two wrappers in one block, or a list taken apart into several.
+// Edges are mapped so that insertions just outside a block (e.g. StarterKit's trailing paragraph
+// during redo) do not count as part of it.
 function foreignChanges(tx){
  // History restores keys itself. A grouped undo can rejoin two halves with the same key.
  if(isHistoryTransaction(tx))return []
  if(!tx.steps.some(step=>step instanceof ReplaceAroundStep||step.structure))return []
- const changes=[]
- for(let i=0,offset=0;i<tx.before.childCount;i++){
-  const before=tx.before.child(i),key=before.attrs.olwKey
-  let start=offset,end=start+before.nodeSize
-  offset=end
-  if(!key?.startsWith('foreign:'))continue
-  let touched=false
+ const olds=[],news=[],changes=[]
+ tx.doc.forEach((node,pos)=>news.push({node,pos}))
+ tx.before.forEach((node,offset)=>{
+  const key=node.attrs.olwKey,foreign=!!key?.startsWith('foreign:')
+  let start=offset,end=offset+node.nodeSize
   for(const step of tx.steps){
-   if(step.from<end&&step.to>start&&(step instanceof ReplaceAroundStep||step.structure))touched=true
    const map=step.getMap()
-   start=map.map(start,step.to<=start?1:-1)
-   end=map.map(end,step.from>=end?-1:1)
+   start=map.map(start,!foreign||step.to<=start?1:-1)
+   end=map.map(end,!foreign||step.from>=end?-1:1)
   }
-  if(!touched)continue
-  const node=tx.doc.nodeAt(start)
-  if(!node||tx.doc.resolve(start).depth||start+node.nodeSize!==end||
-   (node.attrs.olwKey&&node.attrs.olwKey!==key))return null
-  changes.push({start,end,key})
+  olds.push({node,key,foreign,parts:news.filter(n=>n.pos<end&&n.pos+n.node.nodeSize>start)})
+ })
+ for(const old of olds){
+  const {node:before,key,parts}=old
+  if(!old.foreign||!parts.length)continue
+  const owner=foreignOwner(before,key,parts)
+  if(!owner)return null
+  for(const other of olds){
+   if(other===old||!other.parts.some(p=>parts.includes(p)))continue
+   if(other.foreign)return null
+   // The neighbour lives on in a block of its own, or was new and had nothing to lose.
+   if(parts.some(p=>p!==owner&&p.node.attrs.olwKey===other.key)||(!other.key&&!owner.node.isTextblock))continue
+   if(!before.isTextblock||!other.node.isTextblock||!owner.node.isTextblock||other.node.attrs.id||other.key?.startsWith('named:'))return null
+   if(owner.node.attrs.olwKey!==key&&!(FLOW.has(before.type.name)&&FLOW.has(owner.node.type.name)))return null
+  }
+  const set=(pos,node,name,value)=>{if(name in node.attrs&&node.attrs[name]!==value)changes.push({pos,name,value})}
+  // Text that moved to another block takes the look and the anchor of the wrapped block along.
+  if(owner.node.attrs.olwKey!==key&&FLOW.has(before.type.name)&&FLOW.has(owner.node.type.name))
+   for(const [name,value] of Object.entries(before.attrs))if(name!=='olwKey')set(owner.pos,owner.node,name,value)
+  set(owner.pos,owner.node,'olwKey',key)
+  for(const part of parts){
+   if(part!==owner){
+    if(part.node.attrs.olwKey===key)set(part.pos,part.node,'olwKey',null)
+    if(before.attrs.id&&part.node.attrs.id===before.attrs.id)set(part.pos,part.node,'id',null)
+   }
+   part.node.descendants((child,pos)=>{if(child.attrs.olwKey===key)set(part.pos+1+pos,child,'olwKey',null)})
+  }
  }
  return changes
+}
+function foreignOwner(before,key,parts){
+ if(parts.length===1)return parts[0]
+ const holder=parts.find(p=>p.node.attrs.olwKey===key)
+ if(before.isTextblock){
+  if(parts.some(p=>!p.node.isTextblock))return null
+  // Enter at the start leaves an empty block behind; the wrapper stays with the text.
+  if(holder===parts[0]&&!holder.node.content.size&&parts[1].node.content.size&&[null,key].includes(parts[1].node.attrs.olwKey))return parts[1]
+  return holder||parts.find(p=>!p.node.attrs.olwKey)||null
+ }
+ // Enter on an empty line leaves a list or quote. What remains of it is the owner; when the line was
+ // in the middle that is the first half. Taking content out of the wrapper stays ambiguous. (Redo can
+ // replay the exit together with text typed after it, so a filled line alone proves nothing.)
+ const same=parts.filter(p=>p.node.type===before.type),size=node=>node.textBetween(0,node.content.size,'','\ufffc').length
+ if(!parts.every(p=>same.includes(p)||(p.node.isTextblock&&!p.node.content.size))&&same.reduce((n,p)=>n+size(p.node),0)<size(before))return null
+ return same.length===1||(same.length===2&&same[0]===parts[0]&&same[1]===parts.at(-1))?same[0]:null
 }
 
 // Keeps a hidden identity on top-level nodes. It is never rendered or parsed, so pasted
 // HTML cannot forge it, and it is dropped on split so the new half counts as new content.
+// Emits 'olwProtected' when an edit is refused, so the page can say why nothing happened.
 const BlockKey=Extension.create({
  name:'olwBlockKey',
  addGlobalAttributes:()=>[{types:'*',attributes:{olwKey:{default:null,keepOnSplit:false,rendered:false,parseHTML:()=>null}}}],
- addProseMirrorPlugins:()=>[new Plugin({
-  filterTransaction(tx){
-   // A list join can swallow a neighbour, and lifting one item can split
-   // the wrapper. Neither has a unique owner for plugin metadata or IDs.
-   return foreignChanges(tx)!==null
-  },
-  appendTransaction(transactions,_oldState,state){
-   const tr=state.tr
-   transactions.forEach((tx,index)=>{
-    for(const change of foreignChanges(tx)||[]){
-     let {start,end,key}=change
-     for(let j=index+1;j<transactions.length;j++){
-      const mapping=transactions[j].mapping
-      start=mapping.map(start,1);end=mapping.map(end,-1)
+ addProseMirrorPlugins(){
+  const {editor}=this
+  return [new Plugin({
+   filterTransaction(tx){
+    if(foreignChanges(tx)!==null)return true
+    editor.emit('olwProtected',{})
+    return false
+   },
+   appendTransaction(transactions,_oldState,state){
+    const tr=state.tr
+    transactions.forEach((tx,index)=>{
+     for(const {pos,name,value} of foreignChanges(tx)||[]){
+      const at=transactions.slice(index+1).reduce((p,later)=>later.mapping.map(p,1),pos)
+      const node=tr.doc.nodeAt(at)
+      if(node&&name in node.attrs&&node.attrs[name]!==value)tr.setNodeAttribute(at,name,value)
      }
-     const after=tr.doc.nodeAt(start)
-     if(!after||tr.doc.resolve(start).depth||start+after.nodeSize!==end)continue
-     if(after.attrs.olwKey!==key)tr.setNodeAttribute(start,'olwKey',key)
-     after.descendants((child,pos)=>{
-      if(child.attrs.olwKey===key)tr.setNodeAttribute(start+1+pos,'olwKey',null)
-     })
-    }
-   })
-   return tr.docChanged?tr:null
-  }
- })]
+    })
+    return tr.docChanged?tr:null
+   }
+  })]
+ }
 })
 
 // Keeps attributes WordPress themes and Gutenberg rely on (class, style, id ...) on common blocks.
@@ -446,7 +480,7 @@ export function prepare(html,extensions,adapters={}){
    }
   }catch{nodes=null}
   if(!nodes){protect(outer,'unsupported',seg.run);continue}
-  const key=(seg.wrap&&!block&&foreignWrap(seg.wrap,nodes.child(0).type.name)?'foreign:':'')+nextKey()
+  const key=(seg.wrap&&!block&&foreignWrap(seg.wrap,nodes.child(0).type.name)?'foreign:':/"(?:metadata|anchor)"\s*:/.test(seg.wrap?.prefix||'')?'named:':'')+nextKey()
   // Gutenberg aligns with a class. Show it as the alignment so the toolbar can see and change it.
   const align=seg.wrap&&FLOW.has(nodes.child(0).type.name)&&nodes.child(0).attrs.textAlign===null&&nodes.child(0).attrs.class?.match(/(?:^|\s)has-text-align-(left|center|right|justify)(?!\S)/)?.[1]
   const node=nodes.child(0).type.create({...nodes.child(0).attrs,...(align?{textAlign:align}:{}),olwKey:key},nodes.child(0).content,nodes.child(0).marks)
@@ -613,6 +647,8 @@ export function serialize(session,doc){
   if(entry)origin=entry.original&&!entry.table&&!entry.block?entry:null
   else if(!origin||origin.type!==node.type.name||!(node.attrs.class||node.attrs.style||node.attrs.id)||ownAttrs(origin.original)!==ownAttrs(node))origin=null
   let lead=entry?entry.lead:first?'':session.separator
+  // The first wrapped block had nothing in front of it until text was moved out above it.
+  if(!first&&!lead&&entry?.wrap&&key===session.content.content[0].attrs?.olwKey)lead=session.separator
   // Classic paragraphs are separated only by a blank line. When what stood between two of them was
   // deleted or moved, add one so they do not run together.
   if(afterRun&&entry?.run&&!/\n[ \t]*\r?\n/.test(lead))lead=session.html.includes('\r\n')?'\r\n\r\n':'\n\n'
@@ -643,6 +679,8 @@ export function serialize(session,doc){
 
 // True when serialize() would reproduce the original exactly (nothing edited).
 export const unchanged=(session,doc)=>serialize(session,doc)===session.html
+
+export const protectedMessage=t=>t('這個動作會拆散或合併有專屬設定的區塊，因此沒有執行。可切換到原始碼模式調整。','This would break up or merge a custom block that has its own settings, so nothing was changed. You can do it in source mode.')
 
 export function fidelityMessage(report,t){
  if(!report?.protected)return ''
