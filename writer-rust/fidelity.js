@@ -32,26 +32,39 @@ function foreignChanges(tx){
  // History restores keys itself. A grouped undo can rejoin two halves with the same key.
  if(isHistoryTransaction(tx))return []
  if(!tx.steps.some(step=>step instanceof ReplaceAroundStep||step.structure))return []
- const olds=[],news=[],changes=[]
- tx.doc.forEach((node,pos)=>news.push({node,pos}))
+ // The filter and the append hook ask about the same transaction. It can still grow in between.
+ const known=foreignCache.get(tx)
+ if(known?.doc===tx.doc&&known.steps===tx.steps.length)return known.changes
+ const changes=findForeignChanges(tx)
+ foreignCache.set(tx,{doc:tx.doc,steps:tx.steps.length,changes})
+ return changes
+}
+const foreignCache=new WeakMap()
+const isForeign=node=>!!node.attrs.olwKey?.startsWith('foreign:')
+function findForeignChanges(tx){
+ // Without a wrapper there is nothing to own, however long the article is.
+ if(!tx.before.content.content.some(isForeign))return []
+ const olds=[],news=[],changes=[],steps=tx.steps.map(step=>({from:step.from,to:step.to,map:step.getMap()}))
+ // olds: the old blocks that reach into this new one, so neighbours are found without a full scan.
+ tx.doc.forEach((node,pos)=>news.push({node,pos,olds:[]}))
  tx.before.forEach((node,offset)=>{
-  const key=node.attrs.olwKey,foreign=!!key?.startsWith('foreign:')
+  const key=node.attrs.olwKey,foreign=isForeign(node)
   let start=offset,end=offset+node.nodeSize
-  for(const step of tx.steps){
-   const map=step.getMap()
-   start=map.map(start,!foreign||step.to<=start?1:-1)
-   end=map.map(end,!foreign||step.from>=end?-1:1)
+  for(const {from,to,map} of steps){
+   start=map.map(start,!foreign||to<=start?1:-1)
+   end=map.map(end,!foreign||from>=end?-1:1)
   }
-  olds.push({node,key,foreign,parts:news.filter(n=>n.pos<end&&n.pos+n.node.nodeSize>start)})
+  const old={node,key,foreign,parts:partsBetween(news,start,end)}
+  for(const part of old.parts)part.olds.push(old)
+  olds.push(old)
  })
  for(const old of olds){
   const {node:before,key,parts}=old
   if(!old.foreign||!parts.length)continue
   const owner=foreignOwner(before,key,parts)
   if(!owner)return null
-  for(const other of olds){
-   if(other===old||!other.parts.some(p=>parts.includes(p)))continue
-   if(sameWrapper(old,other))continue
+  for(const other of sharing(parts)){
+   if(other===old||sameWrapper(old,other))continue
    if(other.foreign)return null
    // The neighbour lives on in a block of its own, or was new and had nothing to lose.
    if(parts.some(p=>p!==owner&&p.node.attrs.olwKey===other.key)||(!other.key&&!owner.node.isTextblock))continue
@@ -76,6 +89,23 @@ function foreignChanges(tx){
 // Inserting a rule inside a wrapped paragraph leaves the same key on both halves, so joining them again
 // takes nothing from another block. A half that was given an anchor of its own no longer counts.
 const sameWrapper=(a,b)=>a.key===b.key&&a.node.isTextblock&&b.node.isTextblock&&a.node.attrs.id===b.node.attrs.id
+// New blocks overlapping start..end. They are in document order, so the first one is a binary search.
+function partsBetween(news,start,end){
+ let low=0,high=news.length
+ while(low<high){
+  const mid=(low+high)>>1
+  if(news[mid].pos+news[mid].node.nodeSize>start)high=mid
+  else low=mid+1
+ }
+ let stop=low
+ while(stop<news.length&&news[stop].pos<end)stop++
+ return news.slice(low,stop)
+}
+// Every old block that reaches into one of these new blocks, once each.
+function* sharing(parts){
+ const seen=new Set()
+ for(const part of parts)for(const old of part.olds)if(!seen.has(old)){seen.add(old);yield old}
+}
 function foreignOwner(before,key,parts){
  if(parts.length===1)return parts[0]
  const holder=parts.find(p=>p.node.attrs.olwKey===key)
