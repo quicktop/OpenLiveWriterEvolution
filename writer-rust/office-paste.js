@@ -79,12 +79,27 @@ function rename(el,tag){
  el.parentNode.replaceChild(n,el)
  return n
 }
+const blockTags=new Set([...BLOCKS,...STRUCT,'pre','section','article','figure','figcaption'])
+blockTags.delete('br')
+blockTags.delete('img')
+const isBlock=node=>node?.nodeType===1&&blockTags.has(name(node))
+
+// Wrap inline runs separately so inherited cell styles never enclose paragraphs.
 function wrapChildren(el,tag,attrs){
- const w=el.ownerDocument.createElement(tag)
- for(const [k,v] of Object.entries(attrs||{}))w.setAttribute(k,v)
- while(el.firstChild)w.appendChild(el.firstChild)
- el.appendChild(w)
- return w
+ let wrapper=null
+ for(const child of children(el)){
+  if(isBlock(child)){
+   wrapper=null
+   if(tag!=='p'&&name(child)!=='pre')wrapChildren(child,tag,attrs)
+   continue
+  }
+  if(!wrapper){
+   wrapper=el.ownerDocument.createElement(tag)
+   for(const [k,v] of Object.entries(attrs||{}))wrapper.setAttribute(k,v)
+   el.insertBefore(wrapper,child)
+  }
+  wrapper.appendChild(child)
+ }
 }
 const name=el=>(el.localName||el.nodeName||'').toLowerCase()
 const isBlank=el=>!/[^\s\u00a0]/.test(el.textContent||'')&&!el.querySelector?.('img,br,hr,table')
@@ -238,15 +253,22 @@ function clean(el,ctx){
   if(kept.length)node.setAttribute('style',kept.join('; '))
   if((tag==='td'||tag==='th')&&kept.length){
    // Cell alignment lives on paragraphs in the editor.
-   const blocks=Array.from(node.children).filter(c=>BLOCKS.has(name(c))&&name(c)!=='td')
-   if(!blocks.length)wrapChildren(node,'p',{style:kept.join('; ')})
-   else for(const b of blocks)if(!/text-align/.test(b.getAttribute('style')||''))b.setAttribute('style',kept.join('; '))
+   if(!node.firstChild)node.appendChild(node.ownerDocument.createElement('p'))
+   else wrapChildren(node,'p')
+   for(const b of node.children)if(BLOCKS.has(name(b))&&!/text-align/.test(b.getAttribute('style')||''))b.setAttribute('style',kept.join('; '))
    node.removeAttribute('style')
   }
   if(tag==='font'){if(kept.length){const s=rename(node,'span');s.setAttribute('style',kept.join('; '))}else unwrap(node);continue}
   if((tag==='span'||tag==='div')&&!node.attributes.length){unwrap(node);continue}
   if(INLINE.has(tag)&&!node.textContent&&!node.querySelector('img,br')){node.remove();continue}
   if(tag==='p'&&isBlank(node)&&!node.closest('td,th,li')){node.remove();continue}
+ }
+ // insertContent preserves every space. After unwrapping Office spans and
+ // removing comments, indentation beside a block would become editable text.
+ if(!el.closest('pre')&&Array.from(el.children).some(isBlock)){
+  for(const n of children(el)){
+   if(n.nodeType===3&&/^[ \t\r\n\f]*$/.test(n.data)&&(isBlock(n.previousSibling)||isBlock(n.nextSibling)||!n.previousSibling||!n.nextSibling))n.remove()
+  }
  }
 }
 

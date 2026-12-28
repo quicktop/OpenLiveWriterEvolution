@@ -251,8 +251,15 @@ export function tableClipboard(){
    const text=event.clipboardData.getData('text/plain')
    if(!text)return false
    const hasSeparators=/[\t\r\n]/.test(text)
-   const rows=!html&&!hasSeparators&&text.length<=MAX_TEXT?[[text]]:parseTableText(text)
+   let rows=!html&&!hasSeparators&&text.length<=MAX_TEXT?[[text]]:parseTableText(text)
    if(!rows||(!html&&!hasSeparators&&!(view.state.selection instanceof CellSelection)))return false
+   // Some spreadsheets omit TSV quotes around line breaks inside one cell.
+   // Only override a single-column interpretation when HTML confirms one cell.
+   if(html&&rows.length>1&&rows[0].length===1){
+    const template=view.dom.ownerDocument.createElement('template')
+    template.innerHTML=html
+    if(template.content.querySelectorAll('td,th').length===1)rows=[[text.replace(/(?:\r\n?|\n)$/,'')]]
+   }
    if(!pasteTableText(view.state,rows,tr=>view.dispatch(tr)))return false
    event.preventDefault()
    return true
