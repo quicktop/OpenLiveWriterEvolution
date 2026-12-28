@@ -53,8 +53,10 @@ await withCleanup(async()=>{
  await evaluate("document.querySelector('header .primary').click()")
  assert.ok(await evaluate("document.querySelector('#local-drafts').hidden && !document.querySelector('#local-drafts .item')"))
  await evaluate("document.querySelector('.drafts-toggle').click()")
- for(let i=0;i<300&&!await evaluate("!!document.querySelector('.current')");i++)await wait(100)
- assert.ok(await evaluate("!!document.querySelector('.current')"),await evaluate("document.body.innerText.slice(-500)"))
+ // An earlier autosave may already have selected this draft before the title was set.
+ const savedTitle="document.querySelector('#local-drafts .item.current strong')?.textContent"
+ for(let i=0;i<300&&await evaluate(savedTitle)!==marker;i++)await wait(100)
+ assert.equal(await evaluate(savedTitle),marker,await evaluate("document.body.innerText.slice(-500)"))
  assert.ok(await evaluate("document.querySelector('.drafts-toggle').ariaExpanded==='true' && !!document.querySelector('#local-drafts input')"))
  assert.ok(existsSync(join(sandbox,'Drafts')), 'Expected a sandboxed draft store')
  const invoke=(name,args={})=>evaluate('window.__TAURI_INTERNALS__.invoke('+JSON.stringify(name)+','+JSON.stringify(args)+')')
@@ -348,7 +350,9 @@ await withCleanup(async()=>{
   assert.ok(await evaluate("!!document.querySelector('dialog canvas')"),'context command')
   console.log('WebView2 Gutenberg gallery, repeated source, double-click, watermark, exact save, original and context menu passed')
  }else{
- assert.equal((await invoke('draft_index',{query:marker,offset:0,limit:1})).drafts[0].html,undefined)
+ const indexed=(await invoke('draft_index',{query:marker,offset:0,limit:1})).drafts[0]
+ assert.equal(indexed?.title,marker,'Saved draft must be searchable by its current title')
+ assert.equal(indexed.html,undefined)
  assert.ok(await evaluate("!!document.querySelector('.olw-exp-bar')"))
  for(const [action,selector] of [['workflow','.image-workflow'],['diagnostics','.writer-diagnostics'],['accountTransfer','dialog input[type=password]']]){
    await click('[data-workspace-tools]')
