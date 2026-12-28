@@ -12,18 +12,43 @@ const TABS=['check','format','find','markdown']
 const SHOWN_ISSUES=200
 // The textarea reports LF only, so work in LF to keep comparisons and selection offsets exact.
 const toLF=s=>String(s??'').replace(/\r\n?/g,'\n')
+// Keep the exact working copy for Apply and Undo. Align unchanged breaks on
+// both sides of a textarea edit and use the first ending for new lines.
+function editSource(raw,before,next){
+ next=toLF(next)
+ if(!raw.includes('\r'))return next
+ const endings=raw.match(/\r\n?|\n/g)
+ let start=0,end=0,right=0
+ const limit=Math.min(before.length,next.length)
+ while(start<limit&&before[start]===next[start])start++
+ while(end<limit-start&&before.at(-1-end)===next.at(-1-end)){
+  if(next.at(-1-end)==='\n')right++
+  end++
+ }
+ const suffix=(next.match(/\n/g)||[]).length-right
+ const endingAt=i=>i>=suffix?endings[endings.length-right+i-suffix]:
+  i<endings.length-right?endings[i]:endings[0]
+ let index=0
+ return next.replace(/\n/g,(_,offset)=>{
+  const ending=endingAt(index++)
+  // A lone CR next to LF would collapse two textarea lines into one.
+  return ending==='\r'&&next[offset+1]==='\n'&&endingAt(index)==='\n'?'\r\n':ending
+ })
+}
 
 /**
  * HTML source tools dialog. Edits a private working copy; the editor is only changed when the
  * user presses Apply, which calls apply(html) once and then close(). Optional test hooks:
  * libs {marked,turndown} loader functions, createWorker, timeout (ms).
  */
-export function SourceTools({t,html,apply,close,libs=LIBS,createWorker,timeout=1500}){
+export function SourceTools({t,html='',apply,close,libs=LIBS,createWorker,timeout=1500}){
  const ref=useRef(null),area=useRef(null),tabRefs=useRef([])
  const latest=useMemo(()=>toLF(html),[html])
  // `original` is the post HTML the working copy started from.
- const [original,setOriginal]=useState(latest)
- const [work,setWorkRaw]=useState(latest),[history,setHistory]=useState([])
+ const [originalRaw,setOriginal]=useState(html)
+ const [raw,setWorkRaw]=useState(html),[history,setHistory]=useState([])
+ const original=useMemo(()=>toLF(originalRaw),[originalRaw])
+ const work=useMemo(()=>toLF(raw),[raw])
  const [tab,setTab]=useState('check'),[note,setNote]=useState('')
  const [indent,setIndent]=useState('2')
  const [find,setFind]=useState({find:'',replace:'',regex:false,caseSensitive:false,wholeWord:false})
@@ -33,7 +58,7 @@ export function SourceTools({t,html,apply,close,libs=LIBS,createWorker,timeout=1
  const issues=useMemo(()=>checkHtml(work),[work])
  const errors=issues.filter(i=>i.severity==='error').length
  const changed=work!==original
- const conflict=latest!==original
+ const conflict=html!==originalRaw
  const search=useRef(null),applied=useRef(false),current=useRef({})
  current.current={work,md}
  // Drops a running search so its result can never land on newer content or options.
@@ -45,19 +70,19 @@ export function SourceTools({t,html,apply,close,libs=LIBS,createWorker,timeout=1
  useEffect(()=>()=>{search.current?.abort();search.current=null},[])
  // The post changed behind the dialog: an untouched copy follows it, an edited one is kept.
  useEffect(()=>{
-  if(latest===original)return
+  if(html===originalRaw)return
   cancel();setFound(null)
-  if(work===original){setWorkRaw(latest);setHistory([]);setOriginal(latest)}
-  else if(work===latest)setOriginal(latest)
- },[latest])
+  if(work===original){setWorkRaw(html);setHistory([]);setOriginal(html)}
+  else if(work===latest){setWorkRaw(html);setOriginal(html)}
+ },[html])
 
  const typing=useRef(false)
- const setWork=(next,msg='')=>{typing.current=false;if(next===work){setNote(msg);return}cancel();setHistory(h=>[...h.slice(-49),work]);setWorkRaw(next);setFound(null);setNote(msg)}
+ const setWork=(next,msg='',exact=editSource(raw,work,next))=>{typing.current=false;if(next===work){setNote(msg);return}cancel();setHistory(h=>[...h.slice(-49),raw]);setWorkRaw(exact);setFound(null);setNote(msg)}
  // Typing is coalesced into one undo step per run of keystrokes.
- const type=next=>{if(!typing.current)setHistory(h=>[...h.slice(-49),work]);typing.current=true;setWorkRaw(next);setFound(null);setNote(cancelled())}
+ const type=next=>{if(!typing.current)setHistory(h=>[...h.slice(-49),raw]);typing.current=true;setWorkRaw(editSource(raw,work,next));setFound(null);setNote(cancelled())}
  const undo=()=>{if(!history.length)return;cancel();typing.current=false;setWorkRaw(history.at(-1));setHistory(h=>h.slice(0,-1));setFound(null);setNote(t('已復原','Undone'))}
- const reset=()=>setWork(original,t('已還原為原始 HTML','Restored the original HTML'))
- const loadLatest=()=>{setOriginal(latest);setWork(latest,t('已載入最新內容；按「復原」可取回剛才的工作副本','Loaded the latest content; Undo brings back your working copy'))}
+ const reset=()=>setWork(original,t('已還原為原始 HTML','Restored the original HTML'),originalRaw)
+ const loadLatest=()=>{setOriginal(html);setWork(latest,t('已載入最新內容；按「復原」可取回剛才的工作副本','Loaded the latest content; Undo brings back your working copy'),html)}
  const changeFind=(k,v)=>{setFind({...find,[k]:v});setFound(null);setNote(cancelled())}
  const select=(start,len=0)=>{const a=area.current;if(!a)return;a.focus();a.setSelectionRange?.(start,start+len)}
 
@@ -100,9 +125,7 @@ export function SourceTools({t,html,apply,close,libs=LIBS,createWorker,timeout=1
  const finish=()=>{
   if(applied.current||!changed||conflict||(errors&&!force))return
   applied.current=true
-  // Textarea offsets use LF. Restore a consistent Windows line ending only on export.
-  const crlf=html?.includes('\r\n')&&html===latest.replaceAll('\n','\r\n')
-  apply?.(crlf?toLF(work).replaceAll('\n','\r\n'):work)
+  apply?.(raw)
   close?.()
  }
 

@@ -5,7 +5,13 @@ import {formatHtml} from './source-tools.js'
 
 // Track synthetic whitespace and exceptional line endings in CodeMirror's LF
 // coordinates. Only editing inside a gap makes its displayed whitespace real.
-const restore=StateEffect.define()
+// CodeMirror maps newer inverse effects through earlier inverse changes when
+// joining composition events. Restore only lost gaps, in the joined coordinates.
+function mapGap(g,changes){
+ if(touched(g,changes))return undefined
+ return {...g,from:changes.mapPos(g.from,1),to:changes.mapPos(g.to,-1)}
+}
+const restore=StateEffect.define({map:mapGap})
 function touched(g,changes){
  let hit=false
  changes.iterChangedRanges((a,b)=>{if(a<g.to&&b>g.from)hit=true})
@@ -14,10 +20,9 @@ function touched(g,changes){
 const gaps=StateField.define({
  create:()=>[],
  update(list,tr){
-  for(const e of tr.effects)if(e.is(restore))return e.value
-  if(!tr.docChanged||!list.length)return list
-  return list.filter(g=>!touched(g,tr.changes)).map(g=>({...g,
-   from:tr.changes.mapPos(g.from,1),to:tr.changes.mapPos(g.to,-1)}))
+  const restored=tr.effects.filter(e=>e.is(restore)).map(e=>e.value)
+  const kept=tr.docChanged?list.map(g=>mapGap(g,tr.changes)).filter(Boolean):list
+  return restored.length?kept.concat(restored).sort((a,b)=>a.from-b.from):kept
  }
 })
 function crosses(tr){
@@ -87,7 +92,8 @@ export function sourceLayout(raw,readable=true){
   doc:normalize(display),
   extensions:[gaps.init(()=>list),
    EditorState.transactionExtender.of(tr=>crosses(tr)&&!tr.isUserEvent('input.type.compose')?{annotations:isolateHistory.of('full')}:null),
-   invertedEffects.of(tr=>crosses(tr)||tr.effects.some(e=>e.is(restore))?[restore.of(tr.startState.field(gaps))]:[])],
+   invertedEffects.of(tr=>tr.docChanged?tr.startState.field(gaps)
+    .filter(g=>touched(g,tr.changes)).map(g=>restore.of(g)):[])],
   update(u){
    const active=u.state.field(gaps)
    const doc=u.state.doc
