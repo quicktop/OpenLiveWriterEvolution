@@ -22,38 +22,60 @@ const PRESERVED='class style id dir lang'.split(' ')
 let counter=0
 const nextKey=()=>'k'+(++counter).toString(36)
 
+// Track both edges through structural edits. Exclude insertions just
+// outside the block (e.g. StarterKit's trailing paragraph during redo).
+function foreignChanges(tx){
+ if(!tx.steps.some(step=>step instanceof ReplaceAroundStep||step.structure))return []
+ const changes=[]
+ for(let i=0,offset=0;i<tx.before.childCount;i++){
+  const before=tx.before.child(i),key=before.attrs.olwKey
+  let start=offset,end=start+before.nodeSize
+  offset=end
+  if(!key?.startsWith('foreign:'))continue
+  let touched=false
+  for(const step of tx.steps){
+   if(step.from<end&&step.to>start&&(step instanceof ReplaceAroundStep||step.structure))touched=true
+   const map=step.getMap()
+   start=map.map(start,step.to<=start?1:-1)
+   end=map.map(end,step.from>=end?-1:1)
+  }
+  if(!touched)continue
+  const node=tx.doc.nodeAt(start)
+  if(!node||tx.doc.resolve(start).depth||start+node.nodeSize!==end||
+   (node.attrs.olwKey&&node.attrs.olwKey!==key))return null
+  changes.push({start,end,key})
+ }
+ return changes
+}
+
 // Keeps a hidden identity on top-level nodes. It is never rendered or parsed, so pasted
 // HTML cannot forge it, and it is dropped on split so the new half counts as new content.
 const BlockKey=Extension.create({
  name:'olwBlockKey',
  addGlobalAttributes:()=>[{types:'*',attributes:{olwKey:{default:null,keepOnSplit:false,rendered:false,parseHTML:()=>null}}}],
  addProseMirrorPlugins:()=>[new Plugin({
+  filterTransaction(tx){
+   // A list join can swallow a neighbour, and lifting one item can split
+   // the wrapper. Neither has a unique owner for plugin metadata or IDs.
+   return foreignChanges(tx)!==null
+  },
   appendTransaction(transactions,_oldState,state){
-   // List commands replace the wrapper or move its key inside the list. Transfer
-   // a foreign delimiter only across a one-to-one top-level transformation.
-   if(!transactions.some(tx=>tx.steps.some(step=>step instanceof ReplaceAroundStep)))return
    const tr=state.tr
-   transactions.forEach((tx,index)=>tx.steps.forEach((step,i)=>{
-    if(!(step instanceof ReplaceAroundStep))return
-    const {from,to}=step,doc=tx.docs[i],before=doc.nodeAt(from)
-    const key=before?.attrs.olwKey
-    if(!key?.startsWith('foreign:')||doc.resolve(from).depth||from+before.nodeSize!==to)return
-    // A heading first becomes a paragraph, then gets wrapped in the same
-    // command. Include both edges, excluding later appends (trailing node).
-    const command=tx.mapping.slice(i)
-    let start=command.map(from,-1),end=command.map(to,1)
-    for(let j=index+1;j<transactions.length;j++){
-     const mapping=transactions[j].mapping
-     start=mapping.map(start,1);end=mapping.map(end,-1)
+   transactions.forEach((tx,index)=>{
+    for(const change of foreignChanges(tx)||[]){
+     let {start,end,key}=change
+     for(let j=index+1;j<transactions.length;j++){
+      const mapping=transactions[j].mapping
+      start=mapping.map(start,1);end=mapping.map(end,-1)
+     }
+     const after=tr.doc.nodeAt(start)
+     if(!after||tr.doc.resolve(start).depth||start+after.nodeSize!==end)continue
+     if(after.attrs.olwKey!==key)tr.setNodeAttribute(start,'olwKey',key)
+     after.descendants((child,pos)=>{
+      if(child.attrs.olwKey===key)tr.setNodeAttribute(start+1+pos,'olwKey',null)
+     })
     }
-    const after=tr.doc.nodeAt(start)
-    if(!after||after.attrs.olwKey||tr.doc.resolve(start).depth||start+after.nodeSize!==end)return
-    if(!isList(before.type.name)&&!isList(after.type.name))return
-    tr.setNodeAttribute(start,'olwKey',key)
-    after.descendants((child,pos)=>{
-     if(child.attrs.olwKey===key)tr.setNodeAttribute(start+1+pos,'olwKey',null)
-    })
-   }))
+   })
    return tr.docChanged?tr:null
   }
  })]
@@ -64,7 +86,7 @@ const PreserveAttributes=Extension.create({
  name:'olwPreserveAttributes',
  addGlobalAttributes:()=>[{
   types:['paragraph','heading','blockquote','bulletList','orderedList','listItem','codeBlock','horizontalRule','image'],
-  attributes:Object.fromEntries(PRESERVED.map(name=>[name,{default:null,parseHTML:e=>e.getAttribute(name),renderHTML:a=>{
+  attributes:Object.fromEntries(PRESERVED.map(name=>[name,{default:null,keepOnSplit:name!=='id',parseHTML:e=>e.getAttribute(name),renderHTML:a=>{
    let v=a[name]
    // TextAlign (when configured for this node) owns text-align; drop the stale copy.
    if(name==='style'&&v&&'textAlign' in a)v=v.split(';').filter(d=>d.trim()&&!/^\s*text-align\s*:/i.test(d)).join(';').trim()||null
@@ -529,6 +551,8 @@ function regenerate(node,schema,from,own,wrapped){
 // Any other wrapper (Custom HTML, freeform, more, plugin blocks) stays as written.
 const flowWrap=wrap=>/^<!--\s*wp:(?:core\/)?(?:paragraph|heading)(?:\s|-->)/i.test(wrap?.prefix||'')
 const foreignWrap=(wrap,type)=>FLOW.has(type)?!flowWrap(wrap):
+ type==='blockquote'?!/^<!--\s*wp:(?:core\/)?quote(?:\s|-->)/i.test(wrap.prefix):
+ type==='codeBlock'?!/^<!--\s*wp:(?:core\/)?code(?:\s|-->)/i.test(wrap.prefix):
  isList(type)&&!/^<!--\s*wp:(?:core\/)?list(?:\s|-->)/i.test(wrap.prefix)
 // from: see regenerate(). own tells whether it is the block's own entry.
 function gutenbergWrap(node,html,from,own){

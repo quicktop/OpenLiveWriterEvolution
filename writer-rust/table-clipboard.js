@@ -1,7 +1,7 @@
 import {Plugin,Selection,TextSelection} from '@tiptap/pm/state'
 import {Fragment} from '@tiptap/pm/model'
 import {closeHistory} from '@tiptap/pm/history'
-import {CellSelection,TableMap,addColumn,addRow,deleteCellSelection,isInTable,selectedRect} from '@tiptap/pm/tables'
+import {CellSelection,TableMap,addColumn,addRow,deleteCellSelection,handlePaste as pasteCells,isInTable,selectedRect} from '@tiptap/pm/tables'
 
 const MAX_CELLS=10000
 const MAX_TEXT=2000000
@@ -93,13 +93,13 @@ function paragraph(schema,line,breaks=false){
  return schema.nodes.paragraph.create(null,children)
 }
 
-// Preserve nested tables and their wrappers, but replace old values even in lists.
-function keepTables(node){
- if(node.type.spec.tableRole==='table')return node
+// Preserve raw atoms, nested tables and their wrappers, but replace old values even in lists.
+function keepProtectedContent(node){
+ if(node.type.spec.tableRole==='table'||node.type.name==='olwRaw')return node
  if(node.isTextblock||node.isLeaf)return null
  const children=[]
  node.forEach(child=>{
-  const kept=keepTables(child)
+  const kept=keepProtectedContent(child)
   if(kept)children.push(kept)
  })
  // List items require a leading paragraph even when only a table remains.
@@ -112,7 +112,7 @@ function pastedCellContent(schema,cell,value){
  const nodes=[]
  let placed=false
  cell.forEach(child=>{
-  const kept=keepTables(child)
+  const kept=keepProtectedContent(child)
   if(!kept){
    if(!placed){nodes.push(para);placed=true}
   }else nodes.push(kept)
@@ -236,8 +236,25 @@ function copyCells(view,event){
  return true
 }
 
+// Rich table paste bypasses the TSV path and replaces entire cells.
+// Let ProseMirror calculate the actual rectangle (including spans), but
+// consume the event without dispatch if any protected atom would be lost.
+function guardedTablePaste(view,event,slice){
+ const rect=tableRectangle(view.state)
+ if(!rect)return false
+ const atoms=[]
+ rect.table.descendants(node=>{if(node.type.name==='olwRaw')atoms.push(node)})
+ if(!atoms.length)return false
+ return pasteCells({state:view.state,dispatch(tr){
+  const table=tr.doc.nodeAt(rect.tableStart-1)
+  const remaining=[]
+  table?.descendants(node=>{if(node.type.name==='olwRaw')remaining.push(node)})
+  if(atoms.length===remaining.length&&atoms.every((node,i)=>node===remaining[i]))view.dispatch(tr)
+ }},event,slice)
+}
+
 export function tableClipboard(){
- return new Plugin({props:{handleDOMEvents:{
+ return new Plugin({props:{handlePaste:guardedTablePaste,handleDOMEvents:{
   copy:copyCells,
   cut(view,event){
    if(!view.editable||!copyCells(view,event))return false
