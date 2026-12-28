@@ -517,7 +517,7 @@ mod sftp {
             let _ = self.session.disconnect(None, "bye", None);
         }
 
-        pub(crate) fn put(&mut self, root: &str, name: &str, bytes: &[u8]) -> Result<String> {
+        fn prepare_put(&mut self, root: &str, name: &str) -> Result<(String, String)> {
             let parts = olw_upload::split_relative(name).ok_or("settings")?;
             let (file, dirs) = parts.split_last().ok_or("settings")?;
             let mut folder = self.open(root)?;
@@ -547,27 +547,34 @@ mod sftp {
                     Err(e) if e.code() == ErrorCode::SFTP(2) => {}
                     Err(_) => return Err("path"),
                 }
-                let mut remote = self.sftp.open_mode(
-                    path,
-                    OpenFlags::WRITE | OpenFlags::CREATE | OpenFlags::EXCLUSIVE,
-                    0o644,
-                    OpenType::File,
-                ).map_err(|_| "upload")?;
-                let written = remote.write_all(bytes).and_then(|_| remote.flush());
-                let closed = remote.close();
-                written.map_err(|_| "upload")?;
-                closed.map_err(|_| "upload")?;
-                if !self.sftp.lstat(path).is_ok_and(|st| st.is_file() && st.size == Some(bytes.len() as u64)) {
-                    return Err("upload");
-                }
                 let mut relative = dirs.join("/");
                 if !relative.is_empty() {
                     relative.push('/');
                 }
                 relative.push_str(&candidate);
-                return Ok(relative);
+                return Ok((full, relative));
             }
             Err("exists")
+        }
+
+        pub(crate) fn put(&mut self, root: &str, name: &str, bytes: &[u8]) -> Result<String> {
+            let (full, relative) = self.prepare_put(root, name).map_err(super::super::transfer::before_open)?;
+            let path = Path::new(&full);
+            // OPEN may create the file even if its reply never arrives.
+            let mut remote = self.sftp.open_mode(
+                path,
+                OpenFlags::WRITE | OpenFlags::CREATE | OpenFlags::EXCLUSIVE,
+                0o644,
+                OpenType::File,
+            ).map_err(|_| "upload")?;
+            let written = remote.write_all(bytes).and_then(|_| remote.flush());
+            let closed = remote.close();
+            written.map_err(|_| "upload")?;
+            closed.map_err(|_| "upload")?;
+            if !self.sftp.lstat(path).is_ok_and(|st| st.is_file() && st.size == Some(bytes.len() as u64)) {
+                return Err("upload");
+            }
+            Ok(relative)
         }
     }
 
@@ -608,7 +615,7 @@ mod sftp {
 }
 
 pub(super) fn put_sftp(plan: &Plan, name: &str, bytes: &[u8]) -> Result<String> {
-    let mut remote = sftp::Sftp::connect(plan)?;
+    let mut remote = sftp::Sftp::connect(plan).map_err(super::transfer::before_open)?;
     let result = remote.put(&plan.folder, name, bytes);
     remote.quit();
     result

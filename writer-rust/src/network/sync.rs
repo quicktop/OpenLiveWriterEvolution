@@ -621,27 +621,46 @@ pub(super) fn image_key(site: &Url, c: &Settings, bytes: &[u8]) -> String {
 }
 /// [`image_key`] from the SHA-256 of the image bytes.
 pub(super) fn image_key_of(site: &Url, c: &Settings, hash: &str) -> String {
-    digest(
-        json!([
-            site.as_str(),
-            c.route,
-            c.host,
-            c.port,
-            c.login,
-            c.folder,
-            c.public,
-            hash
-        ])
-        .to_string()
-        .as_bytes(),
-    )
+    if let Some((port, _)) = super::transfer::file_ports(c) {
+        return image_digest(site, c, hash, &c.host.trim().to_ascii_lowercase(), port);
+    }
+    image_digest(site, c, hash, &c.host, c.port)
 }
 
-/// Keys one picture may be recorded under, given its SHA-256: [`image_key_of`] first.
-/// WordPress media ignores the file server fields, yet that key contains whatever they
-/// last held; the second key leaves them out so changing them never uploads twice.
+fn image_digest(site: &Url, c: &Settings, hash: &str, host: &str, port: u16) -> String {
+    digest(json!([site.as_str(), c.route, host, port, c.login, c.folder, c.public, hash])
+        .to_string().as_bytes())
+}
+
+/// The final key is used for new staging markers. Older versions hashed the
+/// literal host and port. Keep those aliases for lookup, never crossing a
+/// non-default port, login, protocol, site, folder or public base.
 pub(super) fn image_keys(site: &Url, c: &Settings, hash: &str) -> Vec<String> {
-    let mut keys = vec![image_key_of(site, c, hash)];
+    let canonical = image_key_of(site, c, hash);
+    if let Some((port, default)) = super::transfer::file_ports(c) {
+        let mut keys = Vec::new();
+        let host = c.host.trim();
+        let lower = host.to_ascii_lowercase();
+        let upper = host.to_ascii_uppercase();
+        let mut seen = Vec::new();
+        for alias in [c.host.as_str(), host, &lower, &upper] {
+            if seen.contains(&alias) {
+                continue;
+            }
+            seen.push(alias);
+            for legacy_port in [port, 0] {
+                if legacy_port == 0 && port != default {
+                    continue;
+                }
+                if alias != lower || legacy_port != port {
+                    keys.push(image_digest(site, c, hash, alias, legacy_port));
+                }
+            }
+        }
+        keys.push(canonical);
+        return keys;
+    }
+    let mut keys = vec![canonical];
     if c.route == "wp" {
         let plain = Settings { route: "wp".into(), port: 21, ..Default::default() };
         let key = image_key_of(site, &plain, hash);

@@ -499,3 +499,131 @@ fn ftp_marker_blocks_retry_even_if_stor_fails_before_stream_is_returned() {
     assert_eq!(publish_upload(root, "draft", "image", PNG, false, || panic!("resent")),
         Err("uncertain"));
 }
+
+#[test]
+fn sftp_marker_releases_after_failed_handshake_only() {
+    use crate::network::staging::publish_upload;
+    let dir = tempfile::tempdir().unwrap();
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let mut c = ftp("sftp", listener.local_addr().unwrap().port());
+    c.fingerprint = Some("A".repeat(43));
+    let server = thread::spawn(move || drop(listener.accept().unwrap()));
+    let result = publish_upload(dir.path(), "draft", "handshake", PNG, false, || {
+        upload_unverified_for(dir.path(), None, &c, "a.png", PNG)
+    });
+    server.join().unwrap();
+    assert_eq!(result, Err("sftp"));
+    assert!(!dir.path().join("draft.handshake.staging").exists());
+    for code in ["sftp", "path", "upload"] {
+        assert_eq!(publish_upload(dir.path(), "draft", code, PNG, false, || Err(code)), Err("uncertain"));
+        assert_eq!(publish_upload(dir.path(), "draft", code, PNG, false, || panic!("resent")), Err("uncertain"));
+    }
+}
+
+#[test]
+fn equivalent_file_routes_share_marker_and_cache_identity() {
+    use crate::network::sync::{image_key_of, image_keys};
+    let site = Url::parse("https://example.org/").unwrap();
+    for (route, port) in [("ftp", 21), ("ftps", 21), ("sftp", 22)] {
+        let mut c = ftp(route, 0);
+        c.host = " Files.Example.org ".into();
+        let first = image_key_of(&site, &c, "hash");
+        let keys = image_keys(&site, &c, "hash");
+        c.host = "files.example.org".into();
+        c.port = port;
+        assert_eq!(first, image_key_of(&site, &c, "hash"));
+        assert_eq!(keys.last(), image_keys(&site, &c, "hash").last());
+        c.port += 1;
+        assert!(!image_keys(&site, &c, "hash").contains(&first));
+        c.port = port;
+        c.folder.push_str("/other");
+        assert!(!image_keys(&site, &c, "hash").contains(&first));
+        c.folder = ftp(route, port).folder;
+        c.login.push('X');
+        assert!(!image_keys(&site, &c, "hash").contains(&first));
+    }
+}
+
+#[test]
+fn legacy_file_keys_find_old_markers_and_cache_without_crossing_ports() {
+    use crate::network::{digest, staging::marker_key, sync, State};
+    let root = tempfile::tempdir().unwrap();
+    let site = Url::parse("https://example.org/").unwrap();
+    let mut c = ftp("sftp", 22);
+    c.host = " Files.Example.org ".into();
+    for host in [&c.host[..], "Files.Example.org", "files.example.org", "FILES.EXAMPLE.ORG"] {
+        for port in [0, 22] {
+            let old = digest(serde_json::json!([
+                site.as_str(), c.route, host, port, c.login, c.folder, c.public, "hash"
+            ]).to_string().as_bytes());
+            let keys = sync::image_keys(&site, &c, "hash");
+            let mut state = State::default();
+            state.images.insert(old.clone(), "cached".into());
+            assert_eq!(sync::uploaded(&state, &keys).map(String::as_str), Some("cached"));
+            let marker = root.path().join(format!("draft.{old}.staging"));
+            std::fs::write(&marker, "").unwrap();
+            assert_eq!(marker_key(root.path(), "draft", &keys), Ok(old.as_str()));
+            std::fs::remove_file(marker).unwrap();
+            let other = Settings { host: c.host.clone(), ..ftp("sftp", 2222) };
+            assert!(!sync::image_keys(&site, &other, "hash").contains(&old));
+        }
+    }
+}
+
+#[test]
+fn saved_key_transport_handshake_releases_marker() {
+    use crate::network::staging::publish_upload;
+    let root = tempfile::tempdir().unwrap();
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let mut c = ftp("sftp", listener.local_addr().unwrap().port());
+    c.fingerprint = Some("A".repeat(43));
+    let plan = manager::plan(&c, None, "").unwrap();
+    let server = thread::spawn(move || drop(listener.accept().unwrap()));
+    let result = publish_upload(root.path(), "draft", "manager", PNG, false, || {
+        manager::put_sftp(&plan, "a.png", PNG)
+    });
+    server.join().unwrap();
+    assert_eq!(result, Err("sftp"));
+    assert!(!root.path().join("draft.manager.staging").exists());
+}
+
+#[test]
+fn unreadable_local_options_release_marker_before_connection() {
+    use crate::network::staging::publish_upload;
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    std::fs::write(root.join("transfer-options.json"), "{").unwrap();
+    let id = "6f1d3c2e-0b5a-4f7e-9a51-2d3c4b5a6f70";
+    assert_eq!(publish_upload(root, "draft", "options", PNG, false, || {
+        upload_unverified_for(root, Some(id), &ftp("sftp", 0), "a.png", PNG)
+    }), Err("disk"));
+    assert!(!root.join("draft.options.staging").exists());
+    assert_eq!(publish_upload(root, "draft", "unknown", PNG, false, || Err("disk")), Err("uncertain"));
+}
+
+#[test]
+fn sftp_marker_depends_on_open_attempt_even_for_path_errors() {
+    use crate::network::staging::publish_upload;
+    for error in [Failure::Path, Failure::Connect, Failure::Auth, Failure::Protocol, Failure::Exists] {
+        for written in [false, true] {
+            let dir = tempfile::tempdir().unwrap();
+            let response = Response { error: Some(error), written, ..Response::default() };
+            let result = publish_upload(dir.path(), "draft", "image", PNG, false, || {
+                put_outcome(Protocol::Sftp, &response)?;
+                panic!("failed PUT accepted");
+            });
+            assert_eq!(result, Err(if written { "uncertain" } else { "sftp" }));
+            assert_eq!(dir.path().join("draft.image.staging").exists(), written);
+        }
+    }
+}
+
+#[test]
+fn exhausted_ftp_names_are_safe_only_before_stor() {
+    for protocol in [Protocol::Ftp, Protocol::Ftps] {
+        let mut response = Response { error: Some(Failure::Exists), ..Response::default() };
+        assert_eq!(put_outcome(protocol, &response), Err("ftp"));
+        response.written = true;
+        assert_eq!(put_outcome(protocol, &response), Err("upload"));
+    }
+}

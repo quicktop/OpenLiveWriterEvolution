@@ -36,6 +36,23 @@ fn protocol(route: &str) -> Result<Protocol> {
     }
 }
 
+/// Effective and default ports, using the same protocol as the upload engine.
+pub(super) fn file_ports(c: &Settings) -> Option<(u16, u16)> {
+    let default = protocol(&c.route).ok()?.default_port();
+    Some((if c.port == 0 { default } else { c.port }, default))
+}
+
+/// Internal marker signal, consumed by staging. Only use on the pre-open side
+/// of the SFTP write boundary. A bare "sftp" or "path" carries no such proof.
+pub(super) fn before_open(code: &'static str) -> &'static str {
+    match code {
+        "disk" => "disk_preflight",
+        "busy" => "busy_preflight",
+        "sftp" | "path" | "exists" => "sftp_preflight",
+        _ => code,
+    }
+}
+
 /// Generic failure code of a route.
 fn route_code(p: Protocol) -> &'static str {
     if p == Protocol::Sftp {
@@ -110,6 +127,16 @@ fn outcome(p: Protocol, r: &Response) -> Result<()> {
     }
 }
 
+/// Only the engine knows whether a failed PUT reached a write-capable request.
+fn put_outcome(p: Protocol, r: &Response) -> Result<()> {
+    if !r.written && matches!(r.error, Some(
+        Failure::Connect | Failure::Auth | Failure::Protocol | Failure::Path | Failure::Exists
+    )) {
+        return Err(before_open(route_code(p)));
+    }
+    outcome(p, r)
+}
+
 /// `<public base>/<path segments>`, each segment percent-encoded.
 fn public_url(base: &str, path: &str) -> Result<Url> {
     let mut url = endpoint(base)?;
@@ -174,14 +201,14 @@ pub(super) fn upload_with_passphrase(
     let Some(account) = account.map(str::trim).filter(|id| !id.is_empty()) else {
         return engine_upload(c, &c.public, name, bytes, verify_public);
     };
-    let options = key::upload_options(root, account)?;
+    let options = key::upload_options(root, account).map_err(before_open)?;
     let base = options.cdn.as_deref().unwrap_or(&c.public);
     let name = options.target(name)?;
     split_relative(&name).ok_or("settings")?;
     public_url(base, &name)?;
     if c.route == "sftp" {
-        if let Some(path) = key::get(root, account)? {
-            let plan = saved_key_plan(root, account, c, &path, passphrase)?;
+        if let Some(path) = key::get(root, account).map_err(before_open)? {
+            let plan = saved_key_plan(root, account, c, &path, passphrase).map_err(before_open)?;
             let path = manager::put_sftp(&plan, &name, bytes)?;
             let url = public_url(base, &path).map_err(|_| "upload")?;
             if verify_public {
@@ -202,8 +229,8 @@ fn saved_key_plan(
     let saved: Settings = serde_json::from_value(crate::accounts::settings_for(root, account)?)
         .map_err(|_| "settings")?;
     if saved.route != "sftp"
-        || !saved.host.eq_ignore_ascii_case(&plan.host)
-        || saved.port != plan.port
+        || !saved.host.trim().eq_ignore_ascii_case(&plan.host)
+        || file_ports(&saved).map(|(port, _)| port) != Some(plan.port)
         || saved.login != plan.login
         || pin(saved.fingerprint.as_deref()).as_deref() != Some(plan.pin.as_str())
     {
@@ -217,7 +244,7 @@ fn engine_upload(c: &Settings, base: &str, name: &str, bytes: &[u8], verify_publ
     split_relative(name).ok_or("settings")?;
     // Fail before any connection when the public base is unusable.
     public_url(base, name)?;
-    let mut req = request(c, Op::Put)?;
+    let mut req = request(c, Op::Put).map_err(before_open)?;
     let mut tmp = tempfile::NamedTempFile::new().map_err(|_| "image")?;
     tmp.write_all(bytes).map_err(|_| "image")?;
     tmp.flush().map_err(|_| "image")?;
@@ -226,7 +253,7 @@ fn engine_upload(c: &Settings, base: &str, name: &str, bytes: &[u8], verify_publ
     let r = execute(&req);
     drop(req);
     drop(tmp);
-    outcome(protocol(c.route.as_str())?, &r)?;
+    put_outcome(protocol(&c.route)?, &r)?;
     if r.path.is_empty() || r.bytes != bytes.len() as u64 {
         return Err("upload");
     }

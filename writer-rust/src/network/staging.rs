@@ -199,6 +199,10 @@ fn send_marked(root: &Path, marker: &Path, send: impl FnOnce() -> Result<String>
         .map_err(|_| "disk")?;
     let url = match send() {
         Ok(url) => public_url(&url).map_err(|_| "uncertain")?.to_string(),
+        Err(code @ ("sftp_preflight" | "disk_preflight" | "busy_preflight")) => {
+            release_marker(marker)?;
+            return Err(code.trim_end_matches("_preflight"));
+        }
         // transfer reserves "ftp" for failures before a possible STOR.
         Err(
             code @ ("auth" | "blocked" | "url" | "settings" | "image" | "hostkey" | "fingerprint"

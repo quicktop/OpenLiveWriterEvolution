@@ -77,39 +77,12 @@ fn put(sftp: &Sftp, root: &str, job: &Job<'_>, out: &mut Response) -> Step<()> {
     }
 
     let len = job.bytes.len() as u64;
-    let mut opened = None;
-    for (i, name) in candidate_names(job.name).enumerate() {
-        let full = join(&folder, &name);
-        if i == 0 {
-            if let Some(expected) = job.req.replace_size {
-                if let Some(st) = stat(sftp, &full)? {
-                    if !st.is_dir() && st.size == Some(expected) {
-                        let file = sftp
-                            .open_mode(Path::new(&full), OpenFlags::WRITE | OpenFlags::TRUNCATE, 0o644, OpenType::File)
-                            .map_err(|_| Failure::Path)?;
-                        opened = Some((name, full, file, true));
-                        break;
-                    }
-                    continue;
-                }
-            }
-        }
-        // O_EXCL: the server refuses if the name is taken, even by a concurrent upload.
-        match sftp.open_mode(Path::new(&full), OpenFlags::WRITE | OpenFlags::EXCLUSIVE, 0o644, OpenType::File) {
-            Ok(file) => {
-                opened = Some((name, full, file, false));
-                break;
-            }
-            Err(_) => match stat(sftp, &full)? {
-                Some(_) => continue,
-                None => return Err(Failure::Path),
-            },
-        }
-    }
-    let (name, full, mut file, replacing) = opened.ok_or(Failure::Exists)?;
-
-    // One write. A failure is reported, never re-sent.
-    out.written = true;
+    let (name, full, mut file, replacing) = open_target(
+        &folder, job.name, job.req.replace_size, out,
+        |path| stat(sftp, path),
+        |path, mode| sftp.open_mode(Path::new(path), OpenFlags::WRITE | mode, 0o644, OpenType::File)
+            .map_err(|_| Failure::Path),
+    )?;
     let written = file.write_all(&job.bytes).and_then(|_| file.flush());
     let closed = file.close();
     drop(file);
@@ -144,5 +117,79 @@ fn stat(sftp: &Sftp, path: &str) -> Step<Option<FileStat>> {
             ErrorCode::SFTP(_) => Err(Failure::Path),
             ErrorCode::Session(_) => Err(Failure::Connect),
         },
+    }
+}
+
+fn open_target<T>(
+    folder: &str, file_name: &str, replace_size: Option<u64>, out: &mut Response,
+    mut lookup: impl FnMut(&str) -> Step<Option<FileStat>>,
+    mut open: impl FnMut(&str, OpenFlags) -> Step<T>,
+) -> Step<(String, String, T, bool)> {
+    for (i, name) in candidate_names(file_name).enumerate() {
+        let full = join(folder, &name);
+        let replacing = match lookup(&full)? {
+            None => false,
+            Some(st) if i == 0 && replace_size.is_some() && st.is_file() && st.size == replace_size => true,
+            Some(_) => continue,
+        };
+        // An OPEN can create or truncate even if its reply is lost. Only a
+        // collision observed *before* OPEN permits trying a different name.
+        let mode = if replacing { OpenFlags::TRUNCATE } else { OpenFlags::EXCLUSIVE };
+        out.written = true;
+        let file = open(&full, mode)?;
+        return Ok((name, full, file, replacing));
+    }
+    Err(Failure::Exists)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn existing() -> FileStat {
+        FileStat {
+            size: Some(5), uid: None, gid: None, perm: Some(0o100644), atime: None, mtime: None,
+        }
+    }
+
+    #[test]
+    fn lost_open_reply_never_tries_another_name() {
+        for replace in [None, Some(5)] {
+            let mut out = Response::default();
+            let mut attempts = 0;
+            let result = open_target(
+                "/", "a.png", replace, &mut out,
+                |_| Ok(replace.map(|_| existing())),
+                |_, mode| {
+                    attempts += 1;
+                    assert_eq!(mode, if replace.is_some() { OpenFlags::TRUNCATE } else { OpenFlags::EXCLUSIVE });
+                    Err::<(), _>(Failure::Connect)
+                },
+            );
+            assert_eq!(result, Err(Failure::Connect));
+            assert_eq!(attempts, 1);
+            assert!(out.written);
+        }
+    }
+
+    #[test]
+    fn lookup_failure_and_collision_precede_open() {
+        let mut out = Response::default();
+        let result = open_target::<()>(
+            "/", "a.png", None, &mut out, |_| Err(Failure::Path), |_, _| panic!("opened"),
+        );
+        assert_eq!(result, Err(Failure::Path));
+        assert!(!out.written);
+        let (name, _, _, replacing) = open_target(
+            "/", "a.png", None, &mut out,
+            |path| Ok((path == "/a.png").then(existing)),
+            |path, mode| {
+                assert_eq!(path, "/a_1.png");
+                assert_eq!(mode, OpenFlags::EXCLUSIVE);
+                Ok(())
+            },
+        ).unwrap();
+        assert!(out.written && !replacing);
+        assert_eq!(name, "a_1.png");
     }
 }
