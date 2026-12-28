@@ -221,7 +221,7 @@ export async function autoPaste(src,account,output={}){
   let used=settings.format
   const out=await processPicture(img,src,{...settings,crop:100,angle:0,logo,fallback:true,onFallback:f=>{used=f}})
   settings.format=used
-  if(out!==src)await originalStore().remember(out,src,pictureRecipe(settings,{},logoSrc)).catch(()=>{})
+  if(out!==src)await originalStore().remember(out,src,pictureRecipe(settings,{},logoSrc))
   return out
  }catch{return src}
 }

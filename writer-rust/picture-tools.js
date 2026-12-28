@@ -636,10 +636,7 @@ export function hybridOriginals(invoke,fallback){
    const earliest=(await this.find(original))||original
    if(recipe)await fallback.remember(result,original,recipe,earliest===result?original:earliest)
    if(earliest===result)return
-   const r=await call('keep_original',{src:result,original:earliest}).catch(e=>{
-    if(!recipe)throw e
-    return {missing:true}
-   })
+   const r=await call('keep_original',{src:result,original:earliest})
    if(r.missing&&!recipe)await fallback.remember(result,earliest)
   },
   get native(){return native}

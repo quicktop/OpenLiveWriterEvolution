@@ -1,7 +1,7 @@
 import {parseFragment, serialize} from 'parse5'
 import Turndown from 'turndown'
 import {htmlToMarkdown} from './source-tools.js'
-import {attachmentUrl as attachment} from './image-export.js'
+import {attachmentUrl as attachment, srcsetCandidates} from './image-export.js'
 
 const raster = /^data:image\/(?:png|jpeg|webp|gif|avif);base64,[a-z0-9+/]+=*$/i
 export const PRINT_TAGS = ['h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'p', 'div', 'span',
@@ -22,26 +22,6 @@ export function escapeHtml(text) {
  return String(text ?? '').replace(/[&<>"']/g, char => ({
   '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'
  })[char])
-}
-
-// URLs may contain commas (data:), so split candidates the way browsers do.
-function srcsetCandidates(value) {
- const list = []
- const pattern = /[\s,]*(\S+)/y
- let match
- while ((match = pattern.exec(value))) {
-  const url = match[1].replace(/,+$/, '')
-  const start = match.index + match[0].length - match[1].length
-  let size = 1
-  if (url === match[1]) {
-   const comma = value.indexOf(',', pattern.lastIndex)
-   const next = comma < 0 ? value.length : comma
-   size = parseFloat(value.slice(pattern.lastIndex, next)) || 1
-   pattern.lastIndex = next
-  }
-  if (url) list.push({url, start, end:start + url.length, size})
- }
- return list
 }
 
 export async function prepareArticle(html, readAttachment, print = false) {
@@ -95,7 +75,7 @@ export async function prepareArticle(html, readAttachment, print = false) {
   }
   for (const attr of node.attrs ?? []) {
    if (['src', 'href', 'poster', 'data-src'].includes(attr.name)) {
-    attr.value = await local(attr.value, label)
+    attr.value = await local(print ? attr.value.trim() : attr.value, label)
    } else if (attr.name === 'srcset' || attr.name === 'data-srcset') {
     let result = '', copied = 0
     for (const {url, start, end} of srcsetCandidates(attr.value)) {

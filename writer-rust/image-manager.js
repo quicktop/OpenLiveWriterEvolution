@@ -1,5 +1,6 @@
 import {parseFragment} from 'parse5'
 import {isAttachment} from './parts.js'
+import {attachmentUrl, srcsetCandidates} from './image-export.js'
 
 const children = node => node.childNodes ?? []
 const attribute = (node, name) => node.attrs?.find(attr => attr.name === name)?.value ?? ''
@@ -38,14 +39,16 @@ export function scanImages(html) {
       const movable = blockParents.has(parent.nodeName) && (block.tagName !== 'a' || imageBlock(block) === node)
       // Rewriting a caption that holds another picture would remove that picture.
       const captionImage = Boolean(caption && hasImage(caption))
+      const raw = attribute(node, 'src')
+      const src = attachmentUrl.exec(raw)?.[1] ?? raw
       rows.push({
         id: location(node).startOffset, node, block, parent, movable, figure, caption,
         canCaption: Boolean(figure || movable) && !captionImage,
         captionImage, richCaption: Boolean(caption && children(caption).some(child => child.tagName)),
         canReplace: Boolean(!node.attrs?.some(attr=>attr.name === 'srcset') && node.parentNode?.tagName !== 'picture'),
         canWatermark: Boolean(!attribute(node, 'srcset') && node.parentNode?.tagName !== 'picture' &&
-          (isAttachment(attribute(node, 'src')) || /^data:image\/(?:png|jpeg|webp|gif|avif);base64,/i.test(attribute(node, 'src')))),
-        src: attribute(node, 'src'), alt: attribute(node, 'alt'), title: attribute(node, 'title'),
+          (isAttachment(src) || /^data:image\/(?:png|jpeg|webp|gif|avif);base64,/i.test(src))),
+        src, alt: attribute(node, 'alt'), title: attribute(node, 'title'),
         captionText: caption ? text(caption) : '',
       })
     }
@@ -55,9 +58,22 @@ export function scanImages(html) {
   return rows.sort((a, b) => a.id - b.id)
 }
 
-export function attachmentReferences(html, rows = scanImages(html)) {
+export function attachmentReferences(html, rows = []) {
   const references = new Set(rows.map(row => row.src).filter(isAttachment))
-  for (const candidate of html.matchAll(/attachments\/[a-f0-9]{64}\.(?:png|jpg|webp|gif|avif)(?![a-z0-9])/g)) references.add(candidate[0])
+  function add(url) {
+    const path = attachmentUrl.exec(url)?.[1]
+    if (path) references.add(path)
+  }
+  function visit(node) {
+    for (const {name, value} of node.attrs ?? []) {
+      if (['src', 'href', 'poster', 'data-src'].includes(name)) add(value)
+      if (name === 'srcset' || name === 'data-srcset') {
+        for (const {url} of srcsetCandidates(value)) add(url)
+      }
+    }
+    children(node).forEach(visit)
+  }
+  if (html.includes('attachments') || html.includes('&#')) visit(parseFragment(html))
   return [...references]
 }
 

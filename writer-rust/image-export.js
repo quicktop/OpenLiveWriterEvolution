@@ -37,3 +37,23 @@ export async function exportLocalImage(invoke, {src, directory, name}) {
  if (!isAttachment(attachment)) throw Error('image')
  return invoke('export_named_attachment', {src: attachment, directory, name})
 }
+
+// URLs may contain commas (data:), so split candidates the way browsers do.
+export function srcsetCandidates(value) {
+ const list = []
+ const pattern = /[\s,]*(\S+)/y
+ let match
+ while ((match = pattern.exec(value))) {
+  const url = match[1].replace(/,+$/, '')
+  const start = match.index + match[0].length - match[1].length
+  let size = 1
+  if (url === match[1]) {
+   const comma = value.indexOf(',', pattern.lastIndex)
+   const next = comma < 0 ? value.length : comma
+   size = parseFloat(value.slice(pattern.lastIndex, next)) || 1
+   pattern.lastIndex = next
+  }
+  if (url) list.push({url, start, end:start + url.length, size})
+ }
+ return list
+}
