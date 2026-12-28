@@ -4,7 +4,7 @@ This is a community-driven fork of Open Live Writer, focused on modern WordPress
 
 ## Writer Rust · Windows x64 公開測試版 / Public preview
 
-**[0.4.0-alpha.78 下載 / Download](https://github.com/quicktop/OpenLiveWriterEvolution/releases/tag/writer-rust-v0.4.0-alpha.78)** · [完整功能介紹與清單](writer-rust/FEATURES.md) · [Feature guide and checklist](writer-rust/FEATURES.en.md)
+**[0.4.0-alpha.79 下載 / Download](https://github.com/quicktop/OpenLiveWriterEvolution/releases/tag/writer-rust-v0.4.0-alpha.79)** · [完整功能介紹與清單](writer-rust/FEATURES.md) · [Feature guide and checklist](writer-rust/FEATURES.en.md)
 
 [Code signing policy／程式碼簽章政策](writer-rust/SIGNING.md) · [Privacy／隱私權](writer-rust/PRIVACY.md)
 
@@ -27,9 +27,9 @@ Write WordPress posts offline, edit images and tables, and switch between visual
 
 Look for **Writer Rust** under pre-releases. Choose Setup, the regular ZIP or the portable ZIP. Extract ZIPs before running. Keep `portable.flag` for portable storage. Windows-protected credentials may need to be entered again on a different PC. The preview is unsigned. Compare your download with `SHA256SUMS.txt` using the [verification instructions](writer-rust/README.md).
 
-已用隔離測試文庫驗證 Alpha 77 的草稿與圖片可在 Alpha 78 開啟、編輯及重新儲存。尚未驗證安裝程式跨版升級、全新 Windows 帳戶安裝或真實 WordPress 發布。
+已用隔離測試文庫驗證 Alpha 78 的草稿與圖片可在 Alpha 79 開啟、編輯及重新儲存。尚未驗證安裝程式跨版升級、全新 Windows 帳戶安裝或真實 WordPress 發布。
 
-In an isolated test library, Alpha 78 opened drafts and images from Alpha 77 and saved edits successfully. Installer upgrades, installation under a fresh Windows account and live WordPress publishing remain unverified for this release.
+In an isolated test library, Alpha 79 opened drafts and images from Alpha 78 and saved edits successfully. Installer upgrades, installation under a fresh Windows account and live WordPress publishing remain unverified for this release.
 
 [回報問題 / Report a bug](https://github.com/quicktop/OpenLiveWriterEvolution/issues/new/choose) · [Release checklist](writer-rust/RELEASING.md)
 

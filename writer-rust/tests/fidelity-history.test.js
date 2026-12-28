@@ -88,9 +88,13 @@ for(const [command,open_,close] of [
 
 test('an ambiguous edit is still rejected after undo and redo',t=>{
  t.mock.timers.enable({apis:['Date'],now:1e12})
- const {editor,save}=open(t,card+'<p>after</p>')
+ const source=card+'\n\n<!-- wp:html --><p>after</p><!-- /wp:html -->'
+ const {editor,save}=open(t,source)
  editor.chain().setTextSelection(at(editor,'aa')).toggleBlockquote().run()
  editor.commands.undo();editor.commands.redo();editor.commands.undo()
- editor.chain().setTextSelection(at(editor,'aa')+2).splitBlock().run()
- assert.equal(save(),card+'<p>after</p>')
+ let refused=false
+ editor.on('olwProtected',()=>{refused=true})
+ editor.view.dispatch(editor.state.tr.join(at(editor,'after')-1))
+ assert.equal(refused,true)
+ assert.equal(save(),source)
 })

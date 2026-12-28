@@ -2,6 +2,14 @@
 
 Newest first. Historical features and limitations describe each release at the time.
 
+## 0.4.0-alpha.79
+
+### Fixed
+
+- Restore Enter to split paragraphs in custom Gutenberg blocks and Backspace and Delete to join them with plain paragraphs. Writer explains when a change would discard block settings.
+- Fix undo and redo getting stuck after inserting a horizontal rule and immediately converting a paragraph to a list, quote or code block.
+- Enable resizing and other picture settings after the image and saved edits load. If Writer cannot read a retained original, it reports the error and stops before saving a processed copy as the original.
+
 ## 0.4.0-alpha.78
 
 ### Fixed

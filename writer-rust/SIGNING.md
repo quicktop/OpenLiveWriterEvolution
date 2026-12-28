@@ -1,6 +1,6 @@
 # Code signing policy / 程式碼簽章政策
 
-**準備中，尚未啟用。** [Alpha 78](https://github.com/quicktop/OpenLiveWriterEvolution/releases/tag/writer-rust-v0.4.0-alpha.78) 的主程式與安裝程式均未簽章。α59 公開版與 α60 本機測試檔亦未簽章。尚未取得 SignPath Foundation 核准。請依每個發行頁的實際標示判斷。[隱私權說明](PRIVACY.md)
+**準備中，尚未啟用。** [Alpha 79](https://github.com/quicktop/OpenLiveWriterEvolution/releases/tag/writer-rust-v0.4.0-alpha.79) 的主程式與安裝程式均未簽章。α59 公開版與 α60 本機測試檔亦未簽章。尚未取得 SignPath Foundation 核准。請依每個發行頁的實際標示判斷。[隱私權說明](PRIVACY.md)
 
 ## 預定流程
 
@@ -13,7 +13,7 @@
 
 ## English
 
-**Proposed, inactive.** The [Alpha 78](https://github.com/quicktop/OpenLiveWriterEvolution/releases/tag/writer-rust-v0.4.0-alpha.78) app and installer are unsigned, as were the public α59 release and local α60 test builds. SignPath Foundation approval has not been obtained. Check each release for its actual status. [Privacy policy](PRIVACY.md)
+**Proposed, inactive.** The [Alpha 79](https://github.com/quicktop/OpenLiveWriterEvolution/releases/tag/writer-rust-v0.4.0-alpha.79) app and installer are unsigned, as were the public α59 release and local α60 test builds. SignPath Foundation approval has not been obtained. Check each release for its actual status. [Privacy policy](PRIVACY.md)
 
 Only the Windows x64 Writer Rust app and its source-built installer are in scope. Classic, third-party tools, submitted binaries and user data are excluded.
 
