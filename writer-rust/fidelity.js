@@ -51,6 +51,7 @@ function foreignChanges(tx){
   if(!owner)return null
   for(const other of olds){
    if(other===old||!other.parts.some(p=>parts.includes(p)))continue
+   if(sameWrapper(old,other))continue
    if(other.foreign)return null
    // The neighbour lives on in a block of its own, or was new and had nothing to lose.
    if(parts.some(p=>p!==owner&&p.node.attrs.olwKey===other.key)||(!other.key&&!owner.node.isTextblock))continue
@@ -72,6 +73,9 @@ function foreignChanges(tx){
  }
  return changes
 }
+// Inserting a rule inside a wrapped paragraph leaves the same key on both halves, so joining them again
+// takes nothing from another block. A half that was given an anchor of its own no longer counts.
+const sameWrapper=(a,b)=>a.key===b.key&&a.node.isTextblock&&b.node.isTextblock&&(!a.node.attrs.id||!b.node.attrs.id||a.node.attrs.id===b.node.attrs.id)
 function foreignOwner(before,key,parts){
  if(parts.length===1)return parts[0]
  const holder=parts.find(p=>p.node.attrs.olwKey===key)
@@ -646,6 +650,8 @@ export function serialize(session,doc){
   // A new block that looks exactly like the one before it is the other half of a split.
   if(entry)origin=entry.original&&!entry.table&&!entry.block?entry:null
   else if(!origin||origin.type!==node.type.name||!(node.attrs.class||node.attrs.style||node.attrs.id)||ownAttrs(origin.original)!==ownAttrs(node))origin=null
+  // With a rule between the halves there is no origin; the anchor still belongs to the first one.
+  if(!entry&&!origin&&key&&node.attrs.id&&node.attrs.id===session.entries.get(key)?.original?.attrs.id)node=node.type.create({...node.attrs,id:null},node.content,node.marks)
   let lead=entry?entry.lead:first?'':session.separator
   // The first wrapped block had nothing in front of it until text was moved out above it.
   if(!first&&!lead&&entry?.wrap&&key===session.content.content[0].attrs?.olwKey)lead=session.separator
