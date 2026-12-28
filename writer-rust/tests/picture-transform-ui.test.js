@@ -80,6 +80,10 @@ const setValue=(el,v)=>{
 }
 async function editor(apply=()=>{}){
  const m=await mount(M.React.createElement(M.Picture,{t:en,target:{src:PNG,alt:''},close(){},apply}))
+ // A synthetic input can change a disabled slider before the initial undo snapshot exists.
+ const rotation=labelled(m.host,'Free image rotation','input')
+ for(let i=0;i<200&&rotation.disabled;i++)await M.act(tick)
+ assert.equal(rotation.disabled,false,'Picture must finish loading before editing')
  const canvas=m.host.querySelector('canvas')
  canvas.getBoundingClientRect=()=>({left:0,top:0,width:400,height:300,right:400,bottom:300})
  const fire=(type,x,y,o={})=>canvas.dispatchEvent(new W.MouseEvent(type,{bubbles:true,clientX:x,clientY:y,...o}))
