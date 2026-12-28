@@ -75,7 +75,7 @@ function foreignChanges(tx){
 }
 // Inserting a rule inside a wrapped paragraph leaves the same key on both halves, so joining them again
 // takes nothing from another block. A half that was given an anchor of its own no longer counts.
-const sameWrapper=(a,b)=>a.key===b.key&&a.node.isTextblock&&b.node.isTextblock&&(!a.node.attrs.id||!b.node.attrs.id||a.node.attrs.id===b.node.attrs.id)
+const sameWrapper=(a,b)=>a.key===b.key&&a.node.isTextblock&&b.node.isTextblock&&a.node.attrs.id===b.node.attrs.id
 function foreignOwner(before,key,parts){
  if(parts.length===1)return parts[0]
  const holder=parts.find(p=>p.node.attrs.olwKey===key)

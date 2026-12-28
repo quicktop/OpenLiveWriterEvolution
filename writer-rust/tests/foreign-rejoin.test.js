@@ -156,8 +156,9 @@ test('a different wrapper is refused, also when its delimiter is the same',t=>{
   assert.equal(page.save(),before)
  }
 })
-test('a half that was given an anchor of its own is refused',t=>{
- const page=open(t,block('html',P('target')))
+for(const paragraph of [P('target'),'<p>target</p>'])
+test('a half with its own anchor cannot be joined into '+paragraph,t=>{
+ const page=open(t,block('html',paragraph))
  insertRule(page,'target',3)
  removeRule(page,'get')
  page.caret('get',0)
