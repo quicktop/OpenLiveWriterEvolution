@@ -123,7 +123,14 @@ async function fromClipboard(file){
  const original=await readFile(file)
  return persistClipboard(original,newToWriter(invoke,original,file.name))
 }
-import {compatibleFormat,siteAutoPaste} from './picture-tools.js'
+import {compatibleFormat,siteAutoPaste,originalError,ORIGINAL_DAMAGED,LIBRARY_DAMAGED} from './picture-tools.js'
+function pasteImageError(e,t){
+ const code=originalError(e)
+ if(code===ORIGINAL_DAMAGED)return t('保留的原圖已損壞。請從原始檔重新插入圖片。','The retained original is damaged. Insert the picture from its source file.')
+ if(code===LIBRARY_DAMAGED)return t('文章資料庫已損壞。請開啟「備份與還原」檢查資料完整性。','The article database is damaged. Open “Backups and restore” to check data integrity.')
+ if(code)return t('暫時無法讀取保留的原圖，請稍後再試。','Could not read the retained original. Try again shortly.')
+ return ''
+}
 // `isNew` is only passed for clipboard files. Embedded HTML images may be edited pictures copied
 // from an article, so their source stays unknown.
 async function persistClipboard(original,isNew){
@@ -143,7 +150,7 @@ async function persistClipboard(original,isNew){
      src=canvas.toDataURL()
    }
    src=await optimizeClipboard(src,options)
-   if(src!==original)await originalStore().remember(src,original,undefined,isNew)
+   if(src!==original)await originalStore().remember(src,original,undefined,{isNew})
  }else if(src===original&&(width||stripExif||!src.startsWith('data:image/png;')||format!=='png')){
    if(/^data:image\/(gif|avif);/.test(src)){
      const img=await loadImage(src),canvas=document.createElement('canvas')
@@ -153,7 +160,7 @@ async function persistClipboard(original,isNew){
      src=canvas.toDataURL()
    }
    src=await invoke('process_picture',{request:{src,format,quality,width}})
-   await originalStore().remember(src,original,undefined,isNew)
+   await originalStore().remember(src,original,undefined,{isNew})
  }
  }
  const path=await storeImage(src)
@@ -274,7 +281,7 @@ function Visual({value,change,t,toSource,bind,web,articleBatch}){
    }
  })
  const local=src=>isAttachment(src)||src?.startsWith('data:image/')
- const failed=()=>setWarning(t('無法讀寫圖片。請確認檔案完整、輸出小於 12 MB 且磁碟有足夠空間。','Cannot read or save this image. Check the file, 12 MB limit and available space.'))
+ const failed=e=>setWarning(pasteImageError(e,t)||t('無法讀寫圖片。請確認檔案完整、輸出小於 12 MB 且磁碟有足夠空間。','Cannot read or save this image. Check the file, 12 MB limit and available space.'))
  async function editImage(img,choice,config=loaded.current){
    if(reading.current||editor.isDestroyed)return
    setWarning('')
@@ -334,7 +341,7 @@ function Visual({value,change,t,toSource,bind,web,articleBatch}){
        }
      }
      if(!editor.isDestroyed&&editor.isEditable)editor.view.pasteHTML(parts.join(''),new ClipboardEvent('paste'))
-   }catch{failed()}finally{setPending(false)}
+   }catch(e){failed(e)}finally{setPending(false)}
  }
  async function insert(f,pasted=false){
    if(!f||editor.isDestroyed||!editor.isEditable)return
@@ -346,7 +353,7 @@ function Visual({value,change,t,toSource,bind,web,articleBatch}){
        // Leave a text caret after the image so the next paste cannot replace it.
        editor.chain().focus().insertContent([{type:'image',attrs:{src,alt:f.name,original:href||null}},{type:'paragraph'}]).run()
      }
-   }catch{failed()}finally{setPending(false)}
+   }catch(e){failed(e)}finally{setPending(false)}
  }
  const [block,setBlock]=useState(null)
  useEffect(()=>{
@@ -683,7 +690,7 @@ function App({initial}){
  <input className="title" aria-label={t('文章標題','Post title')} value={draft.title} placeholder={t('輸入文章標題','Post title')} onChange={e=>setDraft({...draft,title:e.target.value})}/>
  {!focus&&!publishing&&<PostProperties key={draft.id} id={draft.id} t={t} more={canPublish?()=>showPublish('advanced'):null} accounts={()=>showAccounts(true)} reload={accounts}/>}
  {mode!==1&&!imagesHidden&&web.notice}
- {mode===0?<Visual articleBatch={()=>show('articleBatch')} web={web} bind={bind} key={key} value={draft.html} t={t} change={change} toSource={()=>switchMode(1)}/>:mode===1?<Source t={t} readable={readable} key={key+String(readable)+':'+pref.wrap} value={draft.html} change={change} wrap={pref.wrap} onError={()=>error(t('圖片寫入失敗','Could not save image'))}/>:mode===2?<Preview key={key} t={t} reading web={web} html={draft.html}/>:<SplitEditor web={web} readable={readable} pasteExtension={imagePaste(()=>error(t('圖片寫入失敗','Could not save image')))} key={key+String(readable)} t={t} value={draft.html} change={change} resolveHtml={resolveHtml}/>}
+ {mode===0?<Visual articleBatch={()=>show('articleBatch')} web={web} bind={bind} key={key} value={draft.html} t={t} change={change} toSource={()=>switchMode(1)}/>:mode===1?<Source t={t} readable={readable} key={key+String(readable)+':'+pref.wrap} value={draft.html} change={change} wrap={pref.wrap} onError={e=>error(pasteImageError(e,t)||t('圖片寫入失敗','Could not save image'))}/>:mode===2?<Preview key={key} t={t} reading web={web} html={draft.html}/>:<SplitEditor web={web} readable={readable} pasteExtension={imagePaste(e=>error(pasteImageError(e,t)||t('圖片寫入失敗','Could not save image')))} key={key+String(readable)} t={t} value={draft.html} change={change} resolveHtml={resolveHtml}/>}
  <EditorExperience t={t} mode={mode} editor={visual?.editor} html={draft.html}/>
  <footer><AutosaveStatus auto={auto} t={t}/><span>
   {mode!==1&&imagesHidden&&web.notice&&<>

@@ -40,7 +40,7 @@ const recipe={version:1}
 for(const saved of [undefined,recipe])test(`a proven new source is kept in SQLite without IndexedDB (${saved?'with':'without'} recipe)`,async()=>{
  const n=nativeSide(),src=url('new '+!!saved),out=url('out')
  const store=hybridOriginals(n.invoke,originalStore(brokenBackend()))
- await store.remember(out,src,saved,newToWriter(n.invoke,src))
+ await store.remember(out,src,saved,{isNew:newToWriter(n.invoke,src)})
  assert.deepEqual(n.writes,[{src:out,original:src}])
  assert.equal(await store.find(out),src)
 })
@@ -64,7 +64,7 @@ test('unknown sources write nothing: known attachment, exported name, failed or 
  for(const [setup,name] of cases){
   const n=nativeSide();setup(n)
   const store=hybridOriginals(n.invoke,originalStore(brokenBackend()))
-  await assert.rejects(store.remember(url('out'),src,recipe,newToWriter(n.invoke,src,name)),unavailable)
+  await assert.rejects(store.remember(url('out'),src,recipe,{isNew:newToWriter(n.invoke,src,name)}),unavailable)
   assert.deepEqual(n.writes,[])
  }
  assert.equal(await newToWriter(nativeSide().invoke,'https://example.test/a.png')(),false)
@@ -83,7 +83,7 @@ test('a failed SQLite lookup for the processed result prevents writing',async()=
   if(cmd==='get_original'&&args.src===out)throw Error('disk')
   return n.invoke(cmd,args)
  },originalStore(brokenBackend()))
- await assert.rejects(store.remember(out,url('fresh input'),undefined,async()=>true),unavailable)
+ await assert.rejects(store.remember(out,url('fresh input'),undefined,{isNew:async()=>true}),unavailable)
  assert.deepEqual(n.writes,[])
 })
 
@@ -91,7 +91,7 @@ test('SQLite read failures still stop a new paste before anything else is asked'
  for(const error of ['disk','database is locked','missing']){
   const n=nativeSide();n.fail.get_original=error
   const store=hybridOriginals(n.invoke,originalStore(memoryBackend()))
-  await assert.rejects(store.remember(url('out'),url('busy'),undefined,()=>assert.fail('not consulted')),unavailable)
+  await assert.rejects(store.remember(url('out'),url('busy'),undefined,{isNew:()=>assert.fail('not consulted')}),unavailable)
   assert.deepEqual(n.writes,[])
  }
 })
@@ -99,29 +99,29 @@ test('SQLite read failures still stop a new paste before anything else is asked'
 test('earlier originals win for new pastes, from SQLite or a readable fallback',async()=>{
  const first=url('first'),edit=url('edit'),out=url('out'),never=()=>assert.fail('not consulted')
  const a=nativeSide();a.db.set(edit,first)
- await hybridOriginals(a.invoke,originalStore(brokenBackend())).remember(out,edit,undefined,never)
+ await hybridOriginals(a.invoke,originalStore(brokenBackend())).remember(out,edit,undefined,{isNew:never})
  assert.deepEqual(a.writes,[{src:out,original:first}])
  const b=nativeSide(),local=originalStore(memoryBackend())
  await local.remember(edit,first)
- await hybridOriginals(b.invoke,local).remember(out,edit,undefined,never)
+ await hybridOriginals(b.invoke,local).remember(out,edit,undefined,{isNew:never})
  assert.deepEqual(b.writes,[{src:out,original:first}])
 })
 
 test('an existing original of the result is never replaced',async()=>{
  const n=nativeSide(),src=url('another source'),out=url('shared output'),first=url('kept first')
  n.db.set(out,first)
- await hybridOriginals(n.invoke,originalStore(brokenBackend())).remember(out,src,undefined,newToWriter(n.invoke,src))
+ await hybridOriginals(n.invoke,originalStore(brokenBackend())).remember(out,src,undefined,{isNew:newToWriter(n.invoke,src)})
  assert.equal(n.db.get(out),first)
 })
 
 test('without the SQLite commands, or when SQLite cannot write, the failure is reported',async()=>{
  const src=url('old build'),yes=async()=>true
  const old=hybridOriginals(async cmd=>{throw Error(`Command ${cmd} not found`)},originalStore(brokenBackend()))
- await assert.rejects(old.remember(url('out'),src,recipe,yes),unavailable)
+ await assert.rejects(old.remember(url('out'),src,recipe,{isNew:yes}),unavailable)
  const noKeep=hybridOriginals(async cmd=>{if(cmd==='get_original')return null;throw Error(`Command ${cmd} not found`)},originalStore(brokenBackend()))
- await assert.rejects(noKeep.remember(url('out'),src,recipe,yes),/indexedDB/)
+ await assert.rejects(noKeep.remember(url('out'),src,recipe,{isNew:yes}),/indexedDB/)
  const n=nativeSide();n.fail.keep_original='disk'
- await assert.rejects(hybridOriginals(n.invoke,originalStore(brokenBackend())).remember(url('out'),src,recipe,yes),e=>e==='disk')
+ await assert.rejects(hybridOriginals(n.invoke,originalStore(brokenBackend())).remember(url('out'),src,recipe,{isNew:yes}),e=>e==='disk')
 })
 
 // ---- ui.jsx clipboard path -----------------------------------------------------------------
@@ -148,7 +148,7 @@ import {autoPaste,originalStore,readFile,loadImage} from './Picture.jsx'
 import {isAttachment} from './parts.js'
 ${storeImage}
 ${ui.slice(from,to)}
-export {fromClipboard,persistClipboard}`,resolveDir:root,loader:'jsx'},
+export {fromClipboard,persistClipboard,pasteImageError}`,resolveDir:root,loader:'jsx'},
  bundle:true,write:false,format:'esm',platform:'browser',jsx:'automatic',loader:{'.css':'empty'},
  define:{'process.env.NODE_ENV':'"development"'},logLevel:'silent',
  plugins:[{name:'tauri',setup(b){
@@ -160,6 +160,13 @@ const M=await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFil
 test.after(()=>dom.window.close())
 
 const file=(text,name='image.png',type='image/png')=>new dom.window.File([text],name,{type})
+test('clipboard errors distinguish damaged originals, damaged libraries and temporary failures',()=>{
+ const en=(_,e)=>e
+ assert.match(M.pasteImageError(Error('damaged-original'),en),/source file/)
+ assert.match(M.pasteImageError(Error('damaged-library'),en),/Backups and restore/)
+ assert.match(M.pasteImageError(Error('original-unavailable'),en),/Try again/)
+ assert.equal(M.pasteImageError(Error('decode'),en),'')
+})
 function start(){localStorage.clear();return g.__native=nativeSide()}
 const autoPreset=()=>localStorage.setItem('olw.picture.autopaste',JSON.stringify({enabled:true,preset:'web800'}))
 

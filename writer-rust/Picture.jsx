@@ -5,7 +5,7 @@ import {LIMITS,FORMATS,POSITIONS,POSITION_LABELS,RATIOS,FULL_CROP,BUILTIN_PRESET
  loadLogo,saveLogo,validLogo,outputSize,sourceRect,needsRedraw,isFullCrop,rectFromDrag,mirrorRect,drawMark,drawLogo,drawRedaction,normalizeImageRotation,paintOrder,
  normalizeAnnotation,nextNumber,drawAnnotations,normalizeAdjust,isNeutral,cssFilter,buildRequest,isMissingCommand,
  publishAttrs,originals,hybridOriginals,formatOf,advice,loadAutoPaste,saveAutoPaste,autoPasteSettings,autoPastable,boxOf,
- newLayerId,hitTest,moveLayer,layerBox,ORIGINAL_UNAVAILABLE,normalizeEffects,pictureRecipe,dataUrlBytes,formatBytes,
+ newLayerId,hitTest,moveLayer,layerBox,ORIGINAL_UNAVAILABLE,ORIGINAL_DAMAGED,LIBRARY_DAMAGED,originalError,normalizeEffects,pictureRecipe,dataUrlBytes,formatBytes,
  watermarkHit,watermarkCenter,moveWatermark,resetWatermark,fallbackFormat,saveSiteAutoPaste,siteAutoPaste,validAccountId} from './picture-tools.js'
 import {createHistory,recordHistory,undoHistory,redoHistory,canUndo,canRedo,historyShortcut,editsText} from './picture-history.js'
 import {autoImageFormat,encodeWithinTarget,MAX_TARGET_KB,normalizeOptimization} from './image-optimizer.js'
@@ -221,7 +221,7 @@ export async function autoPaste(src,account,output={},isNew){
   let used=settings.format
   const out=await processPicture(img,src,{...settings,crop:100,angle:0,logo,fallback:true,onFallback:f=>{used=f}})
   settings.format=used
-  if(out!==src)await originalStore().remember(out,src,pictureRecipe(settings,{},logoSrc),isNew)
+  if(out!==src)await originalStore().remember(out,src,pictureRecipe(settings,{},logoSrc),{isNew})
   return out
  }catch{return src}
 }
@@ -329,6 +329,11 @@ const ADVICE={
  'avif-output':['AVIF 檔案小但編碼較慢；之後要再修改時，請先還原原圖再輸出。','AVIF is small but slow to encode; to change it later, restore the original first and export again.']
 }
 
+const ORIGINAL_ERRORS={
+ [ORIGINAL_DAMAGED]:['保留的原圖資料已損壞，重試無法修復。文章未變更。可以目前的圖片繼續編輯，或取消後從原始檔重新插入圖片。','The retained original is damaged and retrying will not fix it. The article was not changed. Continue with the current picture, or cancel and insert the picture again from its source file.'],
+ [LIBRARY_DAMAGED]:['文章資料庫已損壞，無法讀取原圖，重試無法修復。文章未變更。請取消後開啟「備份與還原」檢查資料完整性，並從正常的備份還原。','The article database is damaged, so the original cannot be read and retrying will not fix it. The article was not changed. Cancel, then open “Backups and restore” to check your data and restore from a good backup.']
+}
+
 // ---- Single picture editor ----------------------------------------------------------------
 // Props unchanged ({t,target,close,apply}); optional `Effects` is #06's PictureEffects component
 // ({t,value,onChange}) — its value is sent as request.effects.
@@ -354,6 +359,9 @@ function PictureEditor({t,target,close,apply,Effects=null}){
  const [keep,setKeep]=useState(true),[original,setOriginal]=useState(null)
  const [source,setSource]=useState(target.src),[savedRecipe,setSavedRecipe]=useState(null)
  const [showOriginal,setShowOriginal]=useState(false),[preview,setPreview]=useState(null)
+ // Set only after the user confirmed going on without the damaged original of this picture.
+ // 使用者確認後才略過這張圖損壞的原圖紀錄；紀錄本身不會變更。
+ const acceptDamaged=useRef(false),[attempt,setAttempt]=useState(0)
  const [hist,setHist]=useState(()=>createHistory(null)),[fellBack,setFellBack]=useState('')
  const [snap,setSnap]=useState(true)
  const [showSaveAs,setShowSaveAs]=useState(target.action==='saveAs')
@@ -399,7 +407,7 @@ function PictureEditor({t,target,close,apply,Effects=null}){
   let live=true
   async function open(){
    const store=originalStore()
-   const [retained,record]=await Promise.all([store.find(target.src),store.findRecipe(target.src)])
+   const [retained,record]=await Promise.all([store.find(target.src,{acceptDamaged:acceptDamaged.current}),store.findRecipe(target.src)])
    const original=retained||(isAttachment(target.original)&&target.original!==target.reference
     ?await invoke('read_attachment',{src:target.original}).catch(()=>null):null)
    const originalImage=record&&await loadImage(record.source).catch(()=>null)
@@ -415,9 +423,9 @@ function PictureEditor({t,target,close,apply,Effects=null}){
    }else setS(v=>({...v,width:Math.min(4096,img.width)}))
    setImage(img)
   }
-  open().catch(e=>{if(live)error(e?.message===ORIGINAL_UNAVAILABLE?ORIGINAL_UNAVAILABLE:'decode')})
+  open().catch(e=>{if(live)error(originalError(e)||'decode')})
   return ()=>{live=false}
- },[])
+ },[attempt])
  // Any change invalidates the processed preview used by the size comparison.
  useEffect(()=>{setPreview(null);setFellBack('')},[image,angle,rotation,crop,s,adj,marks,effects,logo.img])
  useEffect(()=>{setSelection(ids=>{
@@ -591,7 +599,7 @@ function PictureEditor({t,target,close,apply,Effects=null}){
   setBusy(true);error('')
   try{
    const src=await render()
-   if(keep&&src!==target.src)await originalStore().remember(src,source,recipe)
+   if(keep&&src!==target.src)await originalStore().remember(src,source,recipe,{acceptDamaged:acceptDamaged.current})
    await apply(publishAttrs({src,alt}))
   }catch(e){error(String(e?.message||e));setBusy(false)}
  }
@@ -611,6 +619,12 @@ function PictureEditor({t,target,close,apply,Effects=null}){
   }catch{
    setSavedPath(t('無法另存圖片，請檢查本機資料夾。','Could not save the image. Check the local folder.'))
   }finally{setBusy(false)}
+ }
+ function continueDamaged(){
+  if(busy||!window.confirm(t('要不使用損壞的原圖，以目前的圖片繼續編輯嗎？\n\n若勾選「在本機保留原圖」，套用後會改以目前的圖片作為原圖保留；若本機另有較早的副本，則沿用該副本。損壞的紀錄不會刪除或覆寫。','Continue with the current picture, without the damaged original?\n\nIf “Keep original on this PC” is on, applying keeps the current picture as the original, or an earlier copy if this PC still has one. The damaged record is not deleted or overwritten.')))return
+  acceptDamaged.current=true;error('')
+  // Not opened yet: load again. Otherwise the edits stay and Apply works again.
+  if(!image)setAttempt(n=>n+1)
  }
  async function restoreOriginal(){
   if(busy||!original||!window.confirm(t('要以保留的原圖取代文章中的圖片嗎？','Replace the picture in the article with the retained original?')))return
@@ -706,7 +720,7 @@ function PictureEditor({t,target,close,apply,Effects=null}){
  {fellBack&&<p className="pic-advice" role="status">{t(`此版本無法輸出 AVIF，已改用 ${fellBack.toUpperCase()}；原圖仍保留。`,`AVIF is not available in this build, so ${fellBack.toUpperCase()} was used; the original is kept.`)}</p>}
  {currentPreview&&<PictureCompare t={t} before={target.src} after={currentPreview} original={original}/>}
  {currentPreview&&s.targetKB>0&&dataUrlBytes(currentPreview)>s.targetKB*1024&&<p role="status">{t(`最小輸出為 ${formatBytes(dataUrlBytes(currentPreview))}，超過目標大小。`,`Smallest output is ${formatBytes(dataUrlBytes(currentPreview))}, above the target size.`)}</p>}
- <p>{err?(err===ORIGINAL_UNAVAILABLE?t('暫時無法讀取保留的原圖，文章未變更。請稍後再試，或關閉後重新開啟圖片。','Could not read the retained original. The article was not changed. Try again shortly, or close and reopen the picture.'):err==='avif-unavailable'?t('此版本無法輸出 AVIF，請改用 WebP 或 JPEG。','AVIF output is not available in this build; use WebP or JPEG.'):err==='effects-unavailable'?t('此版本無法套用特效。','Effects are not available in this build.'):t('無法處理，請縮小尺寸或更換圖片。','Cannot process. Reduce the dimensions or try another image.')+' ('+err+')'):valid?t(`輸出 ${size.width}×${size.height}，不會放大。動畫只保留第一格。`,`Output ${size.width}×${size.height}, never upscaled. Animation keeps the first frame only.`):
+ <p>{err?(ORIGINAL_ERRORS[err]?t(...ORIGINAL_ERRORS[err]):err===ORIGINAL_UNAVAILABLE?t('暫時無法讀取保留的原圖，文章未變更。請稍後再試，或關閉後重新開啟圖片。','Could not read the retained original. The article was not changed. Try again shortly, or close and reopen the picture.'):err==='avif-unavailable'?t('此版本無法輸出 AVIF，請改用 WebP 或 JPEG。','AVIF output is not available in this build; use WebP or JPEG.'):err==='effects-unavailable'?t('此版本無法套用特效。','Effects are not available in this build.'):t('無法處理，請縮小尺寸或更換圖片。','Cannot process. Reduce the dimensions or try another image.')+' ('+err+')'):valid?t(`輸出 ${size.width}×${size.height}，不會放大。動畫只保留第一格。`,`Output ${size.width}×${size.height}, never upscaled. Animation keeps the first frame only.`):
    !image?t('圖片載入中…','Loading picture…'):
    s.logo&&logo.src&&!logo.img?t('標誌尚未載入；若持續如此，請更換或移除標誌。','The logo has not loaded; if this persists, change or remove it.'):t('最大輸出寬度須為 1 以上的整數。','Max output width must be a whole number of 1 or more.')}{note&&' '+note}</p>
  {showSaveAs&&<form className="pic-save-as" onSubmit={saveAs} aria-label={t('另存圖片','Save image as')}>
@@ -716,6 +730,7 @@ function PictureEditor({t,target,close,apply,Effects=null}){
   {savedPath&&<p role="status">{savedPath}</p>}
  </form>}
  <div className="row">
+  {err===ORIGINAL_DAMAGED&&<button disabled={busy} onClick={continueDamaged}>{t('以目前圖片繼續…','Continue with current picture…')}</button>}
   {original&&<button ref={restoreControl} disabled={busy} onClick={restoreOriginal}>{t('還原原圖','Restore original')}</button>}
   {target.action==='restore'&&image&&!original&&<span ref={restoreControl} tabIndex={-1} role="status">{t('本機沒有保留此圖片的原圖。','No original is stored locally for this picture.')}</span>}
   {canExportImage(target.src)&&<button disabled={busy} aria-expanded={showSaveAs} onClick={()=>setShowSaveAs(v=>!v)}>{t('另存圖片','Save image as')}</button>}

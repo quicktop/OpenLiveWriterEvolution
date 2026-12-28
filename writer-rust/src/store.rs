@@ -845,6 +845,37 @@ fn original_key(src: &str) -> io::Result<String> {
     })
 }
 
+/// The stored entry of an original is provably unusable: retrying cannot help.
+/// 原圖紀錄確定損壞，重試無效；與忙碌、磁碟等暫時性錯誤分開回報。
+const DAMAGED_ORIGINAL: &str = "damaged-original";
+
+fn damaged_original() -> io::Error {
+    io::Error::new(io::ErrorKind::InvalidData, DAMAGED_ORIGINAL)
+}
+
+/// Like [`sql`], but a value of the wrong type is a damaged entry.
+fn original_sql(e: rusqlite::Error) -> io::Error {
+    match e {
+        rusqlite::Error::InvalidColumnType(..) | rusqlite::Error::FromSqlConversionFailure(..) => {
+            damaged_original()
+        }
+        e => sql(e),
+    }
+}
+
+/// `get_original` error codes: `damaged-original` (this entry only),
+/// `damaged-library` (SQLite itself reports corruption), otherwise as
+/// [`message`]. Anything without such proof stays an ordinary failure.
+fn original_message(e: io::Error) -> String {
+    let corrupt = e.kind() == io::ErrorKind::InvalidData
+        && e.get_ref().is_some_and(|e| e.is::<rusqlite::Error>());
+    if corrupt {
+        "damaged-library".to_owned()
+    } else {
+        message(e)
+    }
+}
+
 /// Permanently remembers the original of a processed picture. The first
 /// original recorded for a picture wins; returns whether a new entry was
 /// stored. Both arguments must be data URLs.
@@ -868,12 +899,25 @@ pub fn remember_original(root: &Path, src: &str, original: &str) -> io::Result<b
     let (head, hash, text) = match images::data_url(original) {
         Some((len, head, bytes)) if len == original.len() => {
             let hash = images::sha(&bytes);
-            tx.execute(
-                "INSERT OR IGNORE INTO blobs(hash,data) VALUES(?1,?2)",
-                params![hash, bytes],
-            )
-            .map_err(sql)?;
-            (Some(original[..head].to_owned()), Some(hash), None)
+            let added = tx
+                .execute(
+                    "INSERT OR IGNORE INTO blobs(hash,data) VALUES(?1,?2)",
+                    params![hash, bytes],
+                )
+                .map_err(sql)?;
+            // A damaged blob under this hash is never overwritten, but must
+            // not be referenced either: this original is then kept verbatim.
+            let usable = added > 0
+                || tx
+                    .query_row("SELECT data=?2 FROM blobs WHERE hash=?1", params![hash, bytes], |r| {
+                        r.get::<_, bool>(0)
+                    })
+                    .map_err(sql)?;
+            if usable {
+                (Some(original[..head].to_owned()), Some(hash), None)
+            } else {
+                (None, None, Some(original))
+            }
         }
         _ => (None, None, Some(original)),
     };
@@ -886,26 +930,38 @@ pub fn remember_original(root: &Path, src: &str, original: &str) -> io::Result<b
     Ok(true)
 }
 
-/// The original data URL remembered for a processed picture, if any.
+/// The original data URL remembered for a processed picture, if any. Read
+/// only; an entry proven unusable (missing or altered bytes, malformed row)
+/// fails with [`DAMAGED_ORIGINAL`] and is left exactly as it is.
 pub fn original_of(root: &Path, src: &str) -> io::Result<Option<String>> {
     let key = original_key(src)?;
-    let (db, _) = open(root)?;
-    let found: Option<(Option<String>, Option<String>, Option<String>)> = db
+    let (mut db, _) = open(root)?;
+    // One snapshot: the entry and its bytes are judged together.
+    let tx = db.transaction().map_err(sql)?;
+    let found: Option<(Option<String>, Option<String>, Option<String>)> = tx
         .query_row(
             "SELECT head,hash,text FROM originals WHERE key=?1",
             [&key],
             |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
         )
         .optional()
-        .map_err(sql)?;
+        .map_err(original_sql)?;
     match found {
         None => Ok(None),
-        Some((_, _, Some(text))) => Ok(Some(text)),
-        Some((Some(head), Some(hash), None)) => {
+        Some((_, _, Some(text))) if is_data_url(&text) => Ok(Some(text)),
+        Some((Some(head), Some(hash), None)) if is_data_url(&head) => {
+            let bytes: Vec<u8> = tx
+                .query_row("SELECT data FROM blobs WHERE hash=?1", [&hash], |r| r.get(0))
+                .optional()
+                .map_err(original_sql)?
+                .ok_or_else(damaged_original)?;
+            if images::sha(&bytes) != hash {
+                return Err(damaged_original());
+            }
             let refs = [images::Ref(0, head, hash)];
-            images::unpack("", &refs, &mut Cache::new(), |h| blob(&db, h)).map(Some)
+            images::unpack("", &refs, &mut Cache::new(), |_| Ok(bytes.clone())).map(Some)
         }
-        Some(_) => Err(io::ErrorKind::InvalidData.into()),
+        Some(_) => Err(damaged_original()),
     }
 }
 
@@ -1023,7 +1079,8 @@ pub async fn keep_original(
         .map_err(message)
 }
 
-/// `invoke('get_original', {src})` → original data URL or `null`.
+/// `invoke('get_original', {src})` → original data URL or `null`; rejects with
+/// `damaged-original` / `damaged-library` only on proof (see [`original_message`]).
 #[tauri::command]
 pub async fn get_original(
     dir: tauri::State<'_, crate::Directory>,
@@ -1033,11 +1090,14 @@ pub async fn get_original(
     tauri::async_runtime::spawn_blocking(move || original_of(&root, &src))
         .await
         .map_err(|_| "disk")?
-        .map_err(message)
+        .map_err(original_message)
 }
 
 #[cfg(test)]
 mod v2_tests;
+
+#[cfg(test)]
+mod original_tests;
 
 #[cfg(test)]
 mod scale_tests;

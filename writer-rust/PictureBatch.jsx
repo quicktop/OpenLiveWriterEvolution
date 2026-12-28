@@ -1,7 +1,7 @@
 import React,{useEffect,useRef,useState} from 'react'
 import {Modal,Settings,AutoPasteSettings,loadImage,processPicture,readClipboardImages,readFile,originalStore,useLogo,drawWatermarks} from './Picture'
 import {LIMITS,normalizePreset,acceptFile,altFromName,publishAttrs,watermarkOnly,hasWatermark,collageLayout,drawCollage,normalizeCollage,COLLAGE_LAYOUTS,pictureRecipe,validLogo,
- siteAutoPaste,allPresets,applyPreset,compatibleFormat,validAccountId,outputSize,ORIGINAL_UNAVAILABLE} from './picture-tools.js'
+ siteAutoPaste,allPresets,applyPreset,compatibleFormat,validAccountId,outputSize,ORIGINAL_UNAVAILABLE,ORIGINAL_DAMAGED,LIBRARY_DAMAGED} from './picture-tools.js'
 import './PictureBatch.css'
 
 let seq=0
@@ -163,6 +163,8 @@ export function PictureBatch({t,close,insert,initialMode='each',accountId,accoun
   const fail=(id,e)=>{
    const m=String(e?.message||e)
    update(id,{status:'fail',error:m==='avif-unavailable'?t('此版本無法輸出 AVIF。','AVIF output is not available in this build.'):
+    m===ORIGINAL_DAMAGED?t('這張圖保留的原圖資料已損壞，重試無法修復。請改加入原始檔，或取消勾選「在本機保留原圖」後再處理；損壞的紀錄不會變更。','The retained original of this picture is damaged and retrying will not fix it. Add the source file instead, or clear “Keep originals on this PC” and process again. The damaged record is not changed.'):
+    m===LIBRARY_DAMAGED?t('文章資料庫已損壞，重試無法修復。請開啟「備份與還原」檢查資料完整性，並從正常的備份還原。','The article database is damaged and retrying will not fix it. Open “Backups and restore” to check your data and restore from a good backup.'):
     m===ORIGINAL_UNAVAILABLE?t('暫時無法讀取保留的原圖，請稍後再試。','Could not read the retained original. Try again shortly.'):m})
   }
   async function prepare(img,original,base,alt,id){

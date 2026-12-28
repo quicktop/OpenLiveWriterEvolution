@@ -618,10 +618,17 @@ export function originalStore(backend,limit=LIMITS.originals){
  * `get_original` resolves `null` only when nothing is stored. Any other failure (busy database,
  * disk, damaged entry) rejects with ORIGINAL_UNAVAILABLE: treating it as "no original" would
  * record the processed picture as the original for good, because the first entry wins.
+ * Proven damage has its own codes: ORIGINAL_DAMAGED (this entry) and LIBRARY_DAMAGED (SQLite).
+ * Only `{acceptDamaged:true}`, passed after the user confirmed, reads past ORIGINAL_DAMAGED (a
+ * copy in `fallback`, else null); the damaged entry itself is never changed or removed.
  * 只有明確查無資料才使用備援；讀取失敗一律中止，避免把加工圖永久記成原圖。
  */
 export const ORIGINAL_UNAVAILABLE='original-unavailable'
-const unavailable=cause=>new Error(ORIGINAL_UNAVAILABLE,{cause})
+export const ORIGINAL_DAMAGED='damaged-original',LIBRARY_DAMAGED='damaged-library'
+const isDamaged=e=>String(e?.message??e)===ORIGINAL_DAMAGED
+const unavailable=cause=>new Error([ORIGINAL_DAMAGED,LIBRARY_DAMAGED].find(c=>c===String(cause?.message??cause))||ORIGINAL_UNAVAILABLE,{cause})
+/** The code of a failed original read (one of the three above), or ''. */
+export const originalError=e=>[ORIGINAL_UNAVAILABLE,ORIGINAL_DAMAGED,LIBRARY_DAMAGED].find(c=>c===String(e?.message??e))||''
 // Rust rejects sources that are not data URLs as `invalid`; those can never have an entry.
 const neverStored=(e,src)=>String(e?.message??e)==='invalid'&&!/^data:/i.test(src)
 export function hybridOriginals(invoke,fallback){
@@ -650,21 +657,21 @@ export function hybridOriginals(invoke,fallback){
   }
  }
  return {
-  async find(src){
+  async find(src,{acceptDamaged=false}={}){
    if(typeof src!=='string')return null
    let r
    try{r=await call('get_original',{src})}
-   catch(e){if(!neverStored(e,src))throw unavailable(e);r={missing:true}}
+   catch(e){if(!neverStored(e,src)&&!(acceptDamaged&&isDamaged(e)))throw unavailable(e);r={missing:true}}
    if(typeof r.value==='string'&&r.value)return r.value
    if(!r.missing&&r.value!=null)throw unavailable(r.value)
    try{return await fallback.find(src)}catch(e){throw unavailable(e)}
   },
   async findRecipe(src){return fallback.findRecipe?fallback.findRecipe(src).catch(()=>null):null},
   /** `isNew` (new pastes only): async check that `original` was never seen by Writer before. */
-  async remember(result,original,recipe,isNew){
+  async remember(result,original,recipe,{isNew,acceptDamaged=false}={}){
    if(typeof result!=='string'||typeof original!=='string'||result===original)return
    const pasted=typeof isNew==='function'
-   const earliest=(pasted?await findPasted(this,original,result,isNew):await this.find(original))||original
+   const earliest=(pasted?await findPasted(this,original,result,isNew):await this.find(original,{acceptDamaged}))||original
    let recipeError=null
    if(recipe){
     try{await fallback.remember(result,original,recipe,earliest===result?original:earliest)}
