@@ -1,7 +1,7 @@
 name: Writer Rust public preview
 on:
   push:
-    tags: ['writer-rust-v*-alpha.*']
+    tags: ['writer-rust-v*-alpha.*', 'writer-rust-v*-beta.*', 'writer-rust-v*-rc.*']
 permissions:
   contents: read
 jobs:
@@ -25,7 +25,7 @@ jobs:
         run: |
           set -euo pipefail
           tag="$GITHUB_REF_NAME"
-          [[ "$tag" =~ ^writer-rust-v[0-9]+\.[0-9]+\.[0-9]+-alpha\.[0-9]+$ ]]
+          [[ "$tag" =~ ^writer-rust-v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-(alpha|beta|rc)\.(0|[1-9][0-9]*)$ ]]
           version="${tag#writer-rust-v}"
           base="WriterRust-$version-win-x64"
           sha256sum --check "SHA256SUMS.txt"
