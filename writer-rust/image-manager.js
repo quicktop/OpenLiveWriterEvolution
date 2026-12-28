@@ -21,6 +21,8 @@ function imageBlock(node) {
   if (!['figure', 'p', 'a'].includes(node.tagName) || !location(node)?.endTag) return null
   const [first, ...rest] = significant(node)
   if (rest.length && !(node.tagName === 'figure' && rest.length === 1 && rest[0].tagName === 'figcaption' && location(rest[0])?.endTag)) return null
+  // Captioning a standalone paragraph preserves it inside the new figure.
+  if (node.tagName === 'figure' && first?.tagName === 'p') return imageBlock(first)
   return first?.tagName === 'img' ? first : first?.tagName === 'a' ? imageBlock(first) : null
 }
 
@@ -93,14 +95,16 @@ function editsFor(row, patch, html) {
       edits.push([at, at, tag])
     } else {
       const {startOffset, endOffset} = location(row.block)
-      edits.push([startOffset, startOffset, '<figure>'], [endOffset, endOffset, `${tag}</figure>`])
+      // At a shared offset insert the next opening first, so the previous
+      // caption and closing tag are then prepended to it.
+      edits.push([startOffset, startOffset, '<figure>', 1], [endOffset, endOffset, `${tag}</figure>`])
     }
   }
   return edits
 }
 
 function splice(html, edits) {
-  return edits.sort((a, b) => b[0] - a[0] || b[1] - a[1]).reduce(
+  return edits.sort((a, b) => b[0] - a[0] || b[1] - a[1] || (b[3] ?? 0) - (a[3] ?? 0)).reduce(
     (result, [start, end, value]) => result.slice(0, start) + value + result.slice(end), html)
 }
 
