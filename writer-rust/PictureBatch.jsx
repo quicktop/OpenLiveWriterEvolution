@@ -1,7 +1,7 @@
 import React,{useEffect,useRef,useState} from 'react'
 import {Modal,Settings,AutoPasteSettings,loadImage,processPicture,readClipboardImages,readFile,originalStore,useLogo,drawWatermarks} from './Picture'
 import {LIMITS,normalizePreset,acceptFile,altFromName,publishAttrs,watermarkOnly,hasWatermark,collageLayout,drawCollage,normalizeCollage,COLLAGE_LAYOUTS,pictureRecipe,validLogo,
- siteAutoPaste,allPresets,applyPreset,compatibleFormat,validAccountId,outputSize} from './picture-tools.js'
+ siteAutoPaste,allPresets,applyPreset,compatibleFormat,validAccountId,outputSize,ORIGINAL_UNAVAILABLE} from './picture-tools.js'
 import './PictureBatch.css'
 
 let seq=0
@@ -162,7 +162,8 @@ export function PictureBatch({t,close,insert,initialMode='each',accountId,accoun
   const staged=[],results=[]
   const fail=(id,e)=>{
    const m=String(e?.message||e)
-   update(id,{status:'fail',error:m==='avif-unavailable'?t('此版本無法輸出 AVIF。','AVIF output is not available in this build.'):m})
+   update(id,{status:'fail',error:m==='avif-unavailable'?t('此版本無法輸出 AVIF。','AVIF output is not available in this build.'):
+    m===ORIGINAL_UNAVAILABLE?t('暫時無法讀取保留的原圖，請稍後再試。','Could not read the retained original. Try again shortly.'):m})
   }
   async function prepare(img,original,base,alt,id){
    const src=await processPicture(img,original,{...base,crop:100,angle:0,logo:s.logo?logo.img:null,fallback:true,signal})

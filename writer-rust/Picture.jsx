@@ -5,7 +5,7 @@ import {LIMITS,FORMATS,POSITIONS,POSITION_LABELS,RATIOS,FULL_CROP,BUILTIN_PRESET
  loadLogo,saveLogo,validLogo,outputSize,sourceRect,needsRedraw,isFullCrop,rectFromDrag,mirrorRect,drawMark,drawLogo,drawRedaction,normalizeImageRotation,paintOrder,
  normalizeAnnotation,nextNumber,drawAnnotations,normalizeAdjust,isNeutral,cssFilter,buildRequest,isMissingCommand,
  publishAttrs,originals,hybridOriginals,formatOf,advice,loadAutoPaste,saveAutoPaste,autoPasteSettings,autoPastable,boxOf,
- newLayerId,hitTest,moveLayer,layerBox,normalizeEffects,pictureRecipe,dataUrlBytes,formatBytes,
+ newLayerId,hitTest,moveLayer,layerBox,ORIGINAL_UNAVAILABLE,normalizeEffects,pictureRecipe,dataUrlBytes,formatBytes,
  watermarkHit,watermarkCenter,moveWatermark,resetWatermark,fallbackFormat,saveSiteAutoPaste,siteAutoPaste,validAccountId} from './picture-tools.js'
 import {createHistory,recordHistory,undoHistory,redoHistory,canUndo,canRedo,historyShortcut,editsText} from './picture-history.js'
 import {autoImageFormat,encodeWithinTarget,MAX_TARGET_KB,normalizeOptimization} from './image-optimizer.js'
@@ -415,7 +415,7 @@ function PictureEditor({t,target,close,apply,Effects=null}){
    }else setS(v=>({...v,width:Math.min(4096,img.width)}))
    setImage(img)
   }
-  open().catch(()=>{if(live)error('decode')})
+  open().catch(e=>{if(live)error(e?.message===ORIGINAL_UNAVAILABLE?ORIGINAL_UNAVAILABLE:'decode')})
   return ()=>{live=false}
  },[])
  // Any change invalidates the processed preview used by the size comparison.
@@ -706,7 +706,7 @@ function PictureEditor({t,target,close,apply,Effects=null}){
  {fellBack&&<p className="pic-advice" role="status">{t(`此版本無法輸出 AVIF，已改用 ${fellBack.toUpperCase()}；原圖仍保留。`,`AVIF is not available in this build, so ${fellBack.toUpperCase()} was used; the original is kept.`)}</p>}
  {currentPreview&&<PictureCompare t={t} before={target.src} after={currentPreview} original={original}/>}
  {currentPreview&&s.targetKB>0&&dataUrlBytes(currentPreview)>s.targetKB*1024&&<p role="status">{t(`最小輸出為 ${formatBytes(dataUrlBytes(currentPreview))}，超過目標大小。`,`Smallest output is ${formatBytes(dataUrlBytes(currentPreview))}, above the target size.`)}</p>}
- <p>{err?(err==='avif-unavailable'?t('此版本無法輸出 AVIF，請改用 WebP 或 JPEG。','AVIF output is not available in this build; use WebP or JPEG.'):err==='effects-unavailable'?t('此版本無法套用特效。','Effects are not available in this build.'):t('無法處理，請縮小尺寸或更換圖片。','Cannot process. Reduce the dimensions or try another image.')+' ('+err+')'):valid?t(`輸出 ${size.width}×${size.height}，不會放大。動畫只保留第一格。`,`Output ${size.width}×${size.height}, never upscaled. Animation keeps the first frame only.`):
+ <p>{err?(err===ORIGINAL_UNAVAILABLE?t('暫時無法讀取保留的原圖，文章未變更。請稍後再試，或關閉後重新開啟圖片。','Could not read the retained original. The article was not changed. Try again shortly, or close and reopen the picture.'):err==='avif-unavailable'?t('此版本無法輸出 AVIF，請改用 WebP 或 JPEG。','AVIF output is not available in this build; use WebP or JPEG.'):err==='effects-unavailable'?t('此版本無法套用特效。','Effects are not available in this build.'):t('無法處理，請縮小尺寸或更換圖片。','Cannot process. Reduce the dimensions or try another image.')+' ('+err+')'):valid?t(`輸出 ${size.width}×${size.height}，不會放大。動畫只保留第一格。`,`Output ${size.width}×${size.height}, never upscaled. Animation keeps the first frame only.`):
    !image?t('圖片載入中…','Loading picture…'):
    s.logo&&logo.src&&!logo.img?t('標誌尚未載入；若持續如此，請更換或移除標誌。','The logo has not loaded; if this persists, change or remove it.'):t('最大輸出寬度須為 1 以上的整數。','Max output width must be a whole number of 1 or more.')}{note&&' '+note}</p>
  {showSaveAs&&<form className="pic-save-as" onSubmit={saveAs} aria-label={t('另存圖片','Save image as')}>

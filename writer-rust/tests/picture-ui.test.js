@@ -153,6 +153,44 @@ test('Picture restores a kept original from the native store',async()=>{
  await unmount()
 })
 
+test('Picture reports an unreadable original on open and recovers when reopened',async()=>{
+ reset()
+ let busy=true
+ handler=async cmd=>{if(cmd==='get_original'&&busy)throw 'database is locked';return cmd==='process_picture'?OUT:null}
+ const open=()=>mount(M.React.createElement(M.Picture,{t:en,target:{src:PNG,alt:''},close(){},apply(){assert.fail('must not apply')}}))
+ let view=await open()
+ assert.match(view.host.textContent,/Could not read the retained original/)
+ assert.equal(button(view.host,'Apply to post').disabled,true)
+ await view.unmount();busy=false
+ view=await open()
+ assert.doesNotMatch(view.host.textContent,/Could not read the retained original/)
+ await view.unmount()
+})
+
+test('Picture apply stops when the original cannot be read, then a retry keeps the first original',async()=>{
+ reset()
+ const FIRST='data:image/png;base64,T1JJRw=='
+ let busy=false
+ const applied=[]
+ handler=async(cmd,args)=>{
+  if(cmd==='get_original'){if(busy)throw 'disk';return args.src===PNG?FIRST:null}
+  return cmd==='process_picture'?OUT:null
+ }
+ const {host,unmount}=await mount(M.React.createElement(M.Picture,{t:en,target:{src:PNG,alt:''},close(){},apply:a=>{applied.push(a)}}))
+ const width=host.querySelector('input[type=number][max="8192"]')
+ await M.act(async()=>{Object.getOwnPropertyDescriptor(W.HTMLInputElement.prototype,'value').set.call(width,'800');width.dispatchEvent(new W.Event('input',{bubbles:true}))})
+ busy=true
+ await M.act(async()=>{button(host,'Apply to post').click()});await M.act(tick)
+ assert.deepEqual(applied,[])
+ assert.equal(calls.some(c=>c[0]==='keep_original'),false)
+ assert.match(host.textContent,/Could not read the retained original/)
+ busy=false
+ await M.act(async()=>{button(host,'Apply to post').click()});await M.act(tick)
+ assert.equal(applied.length,1)
+ assert.deepEqual(calls.filter(c=>c[0]==='keep_original').map(c=>c[1]),[{src:OUT,original:FIRST}])
+ await unmount()
+})
+
 test('PictureBatch shows the automatic paste settings and stores them locally',async()=>{
  reset()
  const {host,unmount}=await mount(M.React.createElement(M.PictureBatch,{t:en,close(){},insert(){}}))
