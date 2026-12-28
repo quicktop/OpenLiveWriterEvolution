@@ -615,7 +615,15 @@ export function originalStore(backend,limit=LIMITS.originals){
  * Permanent originals through the #01 SQLite commands (`keep_original({src,original})`,
  * `get_original({src})`), falling back to `fallback` (IndexedDB) when the commands are missing or
  * have no entry, so originals saved by earlier builds stay reachable.
+ * `get_original` resolves `null` only when nothing is stored. Any other failure (busy database,
+ * disk, damaged entry) rejects with ORIGINAL_UNAVAILABLE: treating it as "no original" would
+ * record the processed picture as the original for good, because the first entry wins.
+ * 只有明確查無資料才使用備援；讀取失敗一律中止，避免把加工圖永久記成原圖。
  */
+export const ORIGINAL_UNAVAILABLE='original-unavailable'
+const unavailable=cause=>new Error(ORIGINAL_UNAVAILABLE,{cause})
+// Rust rejects sources that are not data URLs as `invalid`; those can never have an entry.
+const neverStored=(e,src)=>String(e?.message??e)==='invalid'&&!/^data:/i.test(src)
 export function hybridOriginals(invoke,fallback){
  let native=typeof invoke==='function'
  const call=async(cmd,args)=>{
@@ -626,9 +634,12 @@ export function hybridOriginals(invoke,fallback){
  return {
   async find(src){
    if(typeof src!=='string')return null
-   const r=await call('get_original',{src}).catch(()=>({missing:true}))
+   let r
+   try{r=await call('get_original',{src})}
+   catch(e){if(!neverStored(e,src))throw unavailable(e);r={missing:true}}
    if(typeof r.value==='string'&&r.value)return r.value
-   return fallback.find(src).catch(()=>null)
+   if(!r.missing&&r.value!=null)throw unavailable(r.value)
+   try{return await fallback.find(src)}catch(e){throw unavailable(e)}
   },
   async findRecipe(src){return fallback.findRecipe?fallback.findRecipe(src).catch(()=>null):null},
   async remember(result,original,recipe){
