@@ -14,7 +14,9 @@ Writer Rust 可離線撰寫 WordPress 文章，並排編輯 HTML 與檢視預覽
 
 一般使用可選 `-setup.exe` 或解壓 `-win-x64.zip`。若要隨身攜帶文庫，請將 `-portable.zip` 解壓至可寫入的資料夾，保留 `portable.flag`。換機時可能需要重新輸入密碼。
 
-此公開測試版尚未數位簽章。請依[核對步驟](writer-rust/README.md)比對下載檔與同版的 `SHA256SUMS.txt`。Alpha 77 未重測真實 WordPress 發布、全新 Windows 帳戶安裝或跨版本升級。
+此公開測試版尚未數位簽章。請依[核對步驟](writer-rust/README.md)比對下載檔與同版的 `SHA256SUMS.txt`。
+
+已用隔離測試文庫驗證 Alpha 76 的草稿與圖片可在 Alpha 77 開啟、編輯及重新儲存。尚未驗證安裝程式跨版升級、全新 Windows 帳戶安裝或真實 WordPress 發布。
 
 ### Writer Rust α75 · 編輯器
 

@@ -72,12 +72,17 @@ async function run(exe,portable,check){
  await withCleanup(async()=>{
   async function pages(){
    assert.equal(app.exitCode,null,'Writer exited during launch')
-   const response=await fetch('http://127.0.0.1:'+port+'/json/list',{signal:AbortSignal.timeout(2000)})
-   return (await response.json()).filter(x=>x.type==='page'&&new URL(x.url).origin==='http://tauri.localhost')
+   try{
+    const response=await fetch('http://127.0.0.1:'+port+'/json/list',{signal:AbortSignal.timeout(2000)})
+    return (await response.json()).filter(x=>x.type==='page'&&new URL(x.url).origin==='http://tauri.localhost')
+   }catch(error){
+    // A stalled target list cannot prove that the preferences window closed.
+    if(error.name!=='TimeoutError'&&error.cause?.code!=='ECONNREFUSED')throw error
+    if(error.name==='TimeoutError')console.warn('Retrying WebView2 target discovery:',error.message)
+    return null
+   }
   }
-  const page=await until(()=>pages().then(list=>list[0],e=>{
-   if(e.cause?.code!=='ECONNREFUSED')throw e
-  }),'WebView2',30000)
+  const page=await until(async()=>(await pages())?.[0],'WebView2',30000)
   const main=await connect(page,sockets)
   await main.ready("!!document.querySelector('.tiptap')")
   const invoke=(name,args={})=>main.ev('window.__TAURI_INTERNALS__.invoke('+JSON.stringify(name)+','+JSON.stringify(args)+')')
@@ -100,7 +105,7 @@ async function run(exe,portable,check){
 async function preferences({click,pages,sockets,ready},english){
  const start=Date.now()
  await click('#settings')
- const target=await until(async()=>(await pages()).find(p=>p.url.endsWith('#preferences')),'preferences')
+ const target=await until(async()=>(await pages())?.find(p=>p.url.endsWith('#preferences')),'preferences')
  const pref=await connect(target,sockets)
  await pref.ready("!!document.querySelector('#paste-format')")
  console.log('Preferences ready in',Date.now()-start,'ms')
@@ -131,7 +136,7 @@ async function preferences({click,pages,sockets,ready},english){
   await ready("document.documentElement.lang==='en'")
  }
  await pref.click('.pref-foot button:nth-child(2)')
- await until(async()=>!(await pages()).some(p=>p.id===target.id),'close preferences')
+ await until(async()=>(await pages())?.some(p=>p.id===target.id)===false,'close preferences')
 }
 
 const png='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='

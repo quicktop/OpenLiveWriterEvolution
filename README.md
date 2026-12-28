@@ -27,9 +27,9 @@ Write WordPress posts offline, edit images and tables, and switch between visual
 
 Look for **Writer Rust** under pre-releases. Choose Setup, the regular ZIP or the portable ZIP. Extract ZIPs before running. Keep `portable.flag` for portable storage. Windows-protected credentials may need to be entered again on a different PC. The preview is unsigned. Compare your download with `SHA256SUMS.txt` using the [verification instructions](writer-rust/README.md).
 
-Alpha 77 未重測真實 WordPress 發布、全新 Windows 帳戶安裝或跨版本升級。
+已用隔離測試文庫驗證 Alpha 76 的草稿與圖片可在 Alpha 77 開啟、編輯及重新儲存。尚未驗證安裝程式跨版升級、全新 Windows 帳戶安裝或真實 WordPress 發布。
 
-Live WordPress publishing, installation under a fresh Windows account and upgrades from earlier versions were not retested for Alpha 77.
+In an isolated test library, Alpha 77 opened drafts and images from Alpha 76 and saved edits successfully. Installer upgrades, installation under a fresh Windows account and live WordPress publishing remain unverified for this release.
 
 [回報問題 / Report a bug](https://github.com/quicktop/OpenLiveWriterEvolution/issues/new/choose) · [Release checklist](writer-rust/RELEASING.md)
 
