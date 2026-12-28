@@ -1,4 +1,5 @@
-// Windows, Node 24. Run from writer-rust: node tests/wave2-upgrade.mjs [out-directory] [76|77|78]
+// Windows, Node 24. Run from writer-rust: node tests/wave2-upgrade.mjs [out-directory] [76|77|78|79]
+// The Alpha 79 baseline targets Beta 1. Earlier baselines target the next alpha.
 // Only use the official test-ID-aware x64 packages. No installed profile or global input.
 import {execFileSync,spawn} from 'node:child_process'
 import {existsSync,mkdirSync} from 'node:fs'
@@ -12,8 +13,8 @@ import {createServer} from 'node:net'
 import {removeSandbox,waitForRelease,withCleanup} from './fixtures/sandbox.mjs'
 
 const id=randomUUID(),sandbox=join(tmpdir(),'writer-test-'+id)
-function executable(n){
- const version='0.4.0-alpha.'+n
+function executable(channel){
+ const version='0.4.0-'+channel
  const exe=resolve(process.argv[2]||'out','WriterRust-'+version+'-win-x64','WriterRust.exe')
  const actual=execFileSync('powershell.exe',['-NoProfile','-NonInteractive','-Command',
   '(Get-Item -LiteralPath $env:WRITER_TEST_EXE -ErrorAction Stop).VersionInfo.ProductVersion'],
@@ -21,9 +22,10 @@ function executable(n){
  assert.equal(actual.trim(),version)
  return exe
 }
-const from=Number(process.argv[3]??76),to=from+1
-assert.ok([76,77,78].includes(from),'Use the isolated Alpha 76, 77 or 78 test baseline')
-const old=executable(from),current=executable(to)
+const from=Number(process.argv[3]??76)
+assert.ok([76,77,78,79].includes(from),'Use an isolated Alpha 76–79 test baseline')
+const to=from===79?'beta.1':'alpha.'+(from+1)
+const old=executable('alpha.'+from),current=executable(to)
 
 async function until(check,label,ms=15000){
  const end=Date.now()+ms
@@ -142,7 +144,7 @@ async function preferences({click,pages,sockets,ready},english){
 }
 
 const png='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='
-const title='升級文章 Upgrade',edit=' Alpha '+to+' 已編輯'
+const title='升級文章 Upgrade',edit=' '+to+' 已編輯'
 let draft,other,src,edited
 async function verify({invoke,info,ev,ready},expected){
  assert.deepEqual(await invoke('load_draft',{id:draft.id}),expected)
@@ -189,7 +191,7 @@ await withCleanup(async()=>{
    return saved.revision>draft.revision&&saved.html.includes(edit)&&saved
   },'save edited article')
   assert.ok(edited.html.includes('原始內文'+edit)&&edited.html.includes(src)&&edited.html.includes('範例'),edited.html)
-  console.log('Alpha',to,'upgrade and editor save passed',draft.revision,edited.revision)
+  console.log(to,'upgrade and editor save passed',draft.revision,edited.revision)
  })
  await run(current,false,async ui=>{
   await verify(ui,edited)

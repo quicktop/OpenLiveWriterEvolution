@@ -588,7 +588,7 @@ await withCleanup(async()=>{
  assert.equal(await evaluate("document.querySelectorAll('dialog input[type=password]').length"),2)
  await evaluate("document.querySelector('.publish-dialog>button').click()")
  await wait(150)
- assert.equal(await evaluate("document.querySelector('.olw-rb-quick .olw-version').textContent"),release.replace('-alpha.',' α'))
+ assert.equal(await evaluate("document.querySelector('.olw-rb-quick .olw-version').textContent"),release.replace('-alpha.',' α').replace('-beta.',' β'))
  assert.ok(await evaluate("!document.querySelector('aside .locale') && !/網站帳號|版本歷史/.test([...document.querySelectorAll('aside>button')].map(b=>b.textContent).join(''))"))
  async function openSettings(){
  // Click once. Only finding the window and probing it are retried.
