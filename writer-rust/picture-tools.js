@@ -631,6 +631,23 @@ export function hybridOriginals(invoke,fallback){
   try{return {value:await invoke(cmd,args)}}
   catch(e){if(isMissingCommand(e)){native=false;return {missing:true}}throw e}
  }
+ /**
+  * Earlier original of a newly pasted `src`. When SQLite explicitly has none and only the local
+  * fallback is unreadable, `src` counts as an original if `isNew()` proves it or SQLite already
+  * records it as the original of `result`. Anything else stays ORIGINAL_UNAVAILABLE.
+  * 只有 SQLite 明確查無資料且能證明是新圖時，才略過備援讀取失敗。
+  */
+ const findPasted=async(store,src,result,isNew)=>{
+  let r
+  try{r=await call('get_original',{src})}catch(e){throw unavailable(e)}
+  if(r.missing||r.value!==null)return store.find(src)
+  try{return await fallback.find(src)}
+  catch(e){
+   const saved=await call('get_original',{src:result}).catch(()=>null)
+   if(saved?.value===src||await isNew()===true)return null
+   throw unavailable(e)
+  }
+ }
  return {
   async find(src){
    if(typeof src!=='string')return null
@@ -642,12 +659,20 @@ export function hybridOriginals(invoke,fallback){
    try{return await fallback.find(src)}catch(e){throw unavailable(e)}
   },
   async findRecipe(src){return fallback.findRecipe?fallback.findRecipe(src).catch(()=>null):null},
-  async remember(result,original,recipe){
+  /** `isNew` (new pastes only): async check that `original` was never seen by Writer before. */
+  async remember(result,original,recipe,isNew){
    if(typeof result!=='string'||typeof original!=='string'||result===original)return
-   const earliest=(await this.find(original))||original
-   if(recipe)await fallback.remember(result,original,recipe,earliest===result?original:earliest)
+   const pasted=typeof isNew==='function'
+   const earliest=(pasted?await findPasted(this,original,result,isNew):await this.find(original))||original
+   let recipeError=null
+   if(recipe){
+    try{await fallback.remember(result,original,recipe,earliest===result?original:earliest)}
+    // A new paste can do without its re-edit recipe as long as SQLite keeps the original below.
+    catch(e){if(!pasted||earliest===result)throw e;recipeError=e}
+   }
    if(earliest===result)return
    const r=await call('keep_original',{src:result,original:earliest})
+   if(r.missing&&recipeError)throw recipeError
    if(r.missing&&!recipe)await fallback.remember(result,earliest)
   },
   get native(){return native}

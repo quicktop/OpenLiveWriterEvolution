@@ -200,9 +200,9 @@ const currentAccount=()=>{try{const v=localStorage.getItem('writerAccount');retu
  * the legacy autoPaste(src,output) form uses the current writer account. `output` overrides
  * format/quality/width. AVIF output falls back to WebP when the site or this build lacks AVIF.
  * Resolves to the processed data URL, or to `src` unchanged when disabled or on any failure; the
- * original is kept locally for restore. 貼上時依網站自動套用範本；停用或失敗時回傳原圖並保留原圖。
+ * original is kept locally for restore. `isNew` is the new-paste check of hybridOriginals.remember. 貼上時依網站自動套用範本；停用或失敗時回傳原圖並保留原圖。
  */
-export async function autoPaste(src,account,output={}){
+export async function autoPaste(src,account,output={},isNew){
  if(account&&typeof account==='object'){output=account;account=output.accountId}
  try{
   if(!autoPastable(src))return src
@@ -221,7 +221,7 @@ export async function autoPaste(src,account,output={}){
   let used=settings.format
   const out=await processPicture(img,src,{...settings,crop:100,angle:0,logo,fallback:true,onFallback:f=>{used=f}})
   settings.format=used
-  if(out!==src)await originalStore().remember(out,src,pictureRecipe(settings,{},logoSrc))
+  if(out!==src)await originalStore().remember(out,src,pictureRecipe(settings,{},logoSrc),isNew)
   return out
  }catch{return src}
 }

@@ -17,6 +17,7 @@ import {syncSettings} from './portable-settings.js'
 import {ResizeHandle} from './Workspace.jsx'
 const ImageManager=React.lazy(()=>import('./ImageManager.jsx').then(m=>({default:m.ImageManager})))
 import {optimizeClipboard} from './image-optimizer.js'
+import {newToWriter} from './fresh-paste.js'
 const Organizer=React.lazy(()=>import('./Organizer.jsx'))
 const ExportPost=React.lazy(()=>import('./ExportPost.jsx').then(m=>({default:m.ExportPost})))
 const Related=React.lazy(()=>import('./Related.jsx').then(m=>({default:m.Related})))
@@ -119,17 +120,20 @@ function Preview({html,css,images,t,web,reading=false}){
 }
 async function fromClipboard(file){
  if(file.size>12*1024*1024)throw Error('too-large')
- return persistClipboard(await readFile(file))
+ const original=await readFile(file)
+ return persistClipboard(original,newToWriter(invoke,original,file.name))
 }
 import {compatibleFormat,siteAutoPaste} from './picture-tools.js'
-async function persistClipboard(original){
+// `isNew` is only passed for clipboard files. Embedded HTML images may be edited pictures copied
+// from an article, so their source stays unknown.
+async function persistClipboard(original,isNew){
  const site=imagePreferences().siteId||localStorage.writerAccount
  const options=await workflowOptions(site,await clipboardOptions(site))
  options.format=compatibleFormat(options.format,siteAutoPaste(localStorage,site))
  const {format,quality,width,stripExif,linkOriginal}=options
  let src=original
  if(!options.original){
- src=options.presetId===''?original:await autoPaste(original,site,{...(options.presetId===undefined?{}:{presetId:options.presetId}),format:format==='auto'||options.targetKB?'png':format,quality,...(width?{width}:options.workflowId?{width:8192}:{})})
+ src=options.presetId===''?original:await autoPaste(original,site,{...(options.presetId===undefined?{}:{presetId:options.presetId}),format:format==='auto'||options.targetKB?'png':format,quality,...(width?{width}:options.workflowId?{width:8192}:{})},isNew)
  if(format==='auto'||options.targetKB){
    if(/^data:image\/(gif|avif);/.test(src)){
      const img=await loadImage(src),canvas=document.createElement('canvas')
@@ -139,7 +143,7 @@ async function persistClipboard(original){
      src=canvas.toDataURL()
    }
    src=await optimizeClipboard(src,options)
-   if(src!==original)await originalStore().remember(src,original)
+   if(src!==original)await originalStore().remember(src,original,undefined,isNew)
  }else if(src===original&&(width||stripExif||!src.startsWith('data:image/png;')||format!=='png')){
    if(/^data:image\/(gif|avif);/.test(src)){
      const img=await loadImage(src),canvas=document.createElement('canvas')
@@ -149,7 +153,7 @@ async function persistClipboard(original){
      src=canvas.toDataURL()
    }
    src=await invoke('process_picture',{request:{src,format,quality,width}})
-   await originalStore().remember(src,original)
+   await originalStore().remember(src,original,undefined,isNew)
  }
  }
  const path=await storeImage(src)
