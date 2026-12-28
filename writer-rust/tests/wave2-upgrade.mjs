@@ -1,4 +1,4 @@
-// Windows, Node 24. Run from writer-rust: node tests/wave2-upgrade.mjs [out-directory] [76|77]
+// Windows, Node 24. Run from writer-rust: node tests/wave2-upgrade.mjs [out-directory] [76|77|78]
 // Only use the official test-ID-aware x64 packages. No installed profile or global input.
 import {execFileSync,spawn} from 'node:child_process'
 import {existsSync,mkdirSync} from 'node:fs'
@@ -22,7 +22,7 @@ function executable(n){
  return exe
 }
 const from=Number(process.argv[3]??76),to=from+1
-assert.ok(from===76||from===77,'Use the isolated Alpha 76 or 77 test baseline')
+assert.ok([76,77,78].includes(from),'Use the isolated Alpha 76, 77 or 78 test baseline')
 const old=executable(from),current=executable(to)
 
 async function until(check,label,ms=15000){
