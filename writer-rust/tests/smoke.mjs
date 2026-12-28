@@ -723,6 +723,8 @@ await withCleanup(async()=>{
  await evaluate(`['mousedown','mouseup','click','mousedown','mouseup','click','dblclick'].forEach(type=>{const img=document.querySelector('.tiptap img[src$=".png"]'), r=img.getBoundingClientRect();img.dispatchEvent(new MouseEvent(type,{bubbles:true,cancelable:true,clientX:r.left+10,clientY:r.top+10,view:window}))})`)
  await wait(400)
  assert.ok(await evaluate("!!document.querySelector('dialog canvas')"),'image editor did not open')
+ // The settings unlock only once the picture has loaded and its natural width is filled in.
+ await until("!!document.querySelector('dialog input[type=number]:enabled') && document.querySelector('dialog').innerText.includes('640×320')")
  await evaluate(`for(const [selector,value] of [['input[type=number]','320'],['input[placeholder="©"]','測試']]){
  const el=document.querySelector('dialog '+selector)
  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,value)

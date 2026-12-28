@@ -333,7 +333,18 @@ const ADVICE={
 // Props unchanged ({t,target,close,apply}); optional `Effects` is #06's PictureEffects component
 // ({t,value,onChange}) — its value is sent as request.effects.
 // 選用 Effects 屬性：由上層傳入 #06 的 PictureEffects，值會原樣轉送為 request.effects。
-export function Picture({t,target,close,apply,Effects=null}){
+const samePicture=(a,b)=>['src','reference','original','pos','action'].every(k=>a[k]===b[k])
+/**
+ * Every picture gets its own editor instance, so a new target never shows or applies the settings,
+ * layers or late load result of the previous one. 切換圖片時重新建立編輯器，不沿用前一張的狀態。
+ */
+export function Picture(props){
+ const [current,setCurrent]=useState({target:props.target,id:0})
+ // Compared by content: a parent re-render with an equal target must keep the user's edits.
+ if(!samePicture(current.target,props.target))setCurrent({target:props.target,id:current.id+1})
+ return <PictureEditor key={current.id} {...props}/>
+}
+function PictureEditor({t,target,close,apply,Effects=null}){
  const [image,setImage]=useState(null),[angle,rotate]=useState(0),[crop,setCrop]=useState(FULL_CROP),[ratio,setRatio]=useState('free')
  const [rotation,setRotation]=useState(0)
  const [s,setS]=useState(()=>defaultSettings(target.src)),[adj,setAdj]=useState(()=>normalizeAdjust()),[effects,setEffects]=useState(undefined)
@@ -352,6 +363,9 @@ export function Picture({t,target,close,apply,Effects=null}){
  const saveInput=useRef(null),markInput=useRef(null),restoreControl=useRef(null)
  const logo=useLogo()
  const canvas=useRef(null)
+ // Loading sets the output width or restores a saved recipe, so everything it writes stays disabled
+ // until then (and after a failed load). 載入完成前停用會被載入結果覆寫的設定，避免輸入後遺失。
+ const loading=!image
  useEffect(()=>{
   let live=true
   clipboardOptions(currentAccount()).then(options=>{if(live)setDirectory(v=>v||options.exportDirectory||'')})
@@ -359,9 +373,12 @@ export function Picture({t,target,close,apply,Effects=null}){
  },[])
  useEffect(()=>{if(showSaveAs)saveInput.current?.focus()},[showSaveAs])
  useEffect(()=>{
-  if(target.action==='watermark')markInput.current?.focus()
   if(target.action==='crop')canvas.current?.focus()
  },[target.action])
+ useEffect(()=>{
+  // The field is disabled while loading; do not pull focus from a text the user is already typing.
+  if(target.action==='watermark'&&!loading&&!editsText(document.activeElement))markInput.current?.focus()
+ },[target.action,loading])
  useEffect(()=>{
   if(target.action==='restore'&&image)restoreControl.current?.focus()
  },[target.action,image])
@@ -662,8 +679,8 @@ export function Picture({t,target,close,apply,Effects=null}){
  <div className="fields">
   <div className="row pic-turn">
    <button disabled={busy||!image} onClick={()=>rotate(v=>(v+1)%4)}>↻ 90°</button>
-   <button aria-pressed={adj.flipX} className={adj.flipX?'on':''} onClick={()=>putAdj({flipX:!adj.flipX})}>⇋ {t('水平翻轉','Flip H')}</button>
-   <button aria-pressed={adj.flipY} className={adj.flipY?'on':''} onClick={()=>putAdj({flipY:!adj.flipY})}>⇵ {t('垂直翻轉','Flip V')}</button>
+   <button disabled={loading} aria-pressed={adj.flipX} className={adj.flipX?'on':''} onClick={()=>putAdj({flipX:!adj.flipX})}>⇋ {t('水平翻轉','Flip H')}</button>
+   <button disabled={loading} aria-pressed={adj.flipY} className={adj.flipY?'on':''} onClick={()=>putAdj({flipY:!adj.flipY})}>⇵ {t('垂直翻轉','Flip V')}</button>
    <button aria-pressed={showOriginal} className={showOriginal?'on':''} onClick={()=>setShowOriginal(v=>!v)}>◐ {original?t('檢視原圖','Show original'):t('檢視未編輯','Show unedited')}</button>
   </div>
   <div className="pic-image-rotation">
@@ -672,17 +689,19 @@ export function Picture({t,target,close,apply,Effects=null}){
    </label>
    <button disabled={busy||!rotation} onClick={()=>{dragged.current=true;setRotation(0)}}>{t('重設角度','Reset angle')}</button>
   </div>
-  <label>{t('外框與陰影','Border & shadow')}<select value={frameOf(effects)} onChange={e=>setEffects(v=>applyFrame(v,e.target.value))}>
+  <label>{t('外框與陰影','Border & shadow')}<select disabled={loading} value={frameOf(effects)} onChange={e=>setEffects(v=>applyFrame(v,e.target.value))}>
    {FRAME_PRESETS.map(p=><option key={p.id} value={p.id}>{t(...p.name)}</option>)}
    {frameOf(effects)==='custom'&&<option value="custom" disabled>{t('自訂','Custom')}</option>}
   </select></label>
   <label>{t('替代文字','Alt text')}<input value={alt} onChange={e=>describe(e.target.value)}/></label>
-  <label>{t('亮度','Brightness')} {adj.brightness}<input type="range" min="-100" max="100" value={adj.brightness} onChange={e=>putAdj({brightness:+e.target.value})} onDoubleClick={()=>putAdj({brightness:0})}/></label>
-  <label>{t('對比','Contrast')} {adj.contrast}<input type="range" min="-100" max="100" value={adj.contrast} onChange={e=>putAdj({contrast:+e.target.value})} onDoubleClick={()=>putAdj({contrast:0})}/></label>
+  <label>{t('亮度','Brightness')} {adj.brightness}<input type="range" min="-100" max="100" disabled={loading} value={adj.brightness} onChange={e=>putAdj({brightness:+e.target.value})} onDoubleClick={()=>putAdj({brightness:0})}/></label>
+  <label>{t('對比','Contrast')} {adj.contrast}<input type="range" min="-100" max="100" disabled={loading} value={adj.contrast} onChange={e=>putAdj({contrast:+e.target.value})} onDoubleClick={()=>putAdj({contrast:0})}/></label>
   <label className="check"><input type="checkbox" checked={keep} onChange={e=>setKeep(e.target.checked)}/>{t('在本機保留原圖（不會發布）','Keep original on this PC (never published)')}</label>
  </div>
- {Effects&&<Effects t={t} value={effects} onChange={setEffects}/>}
- <Settings t={t} value={s} set={setS} logo={logo} markInput={markInput}/>
+ <fieldset disabled={loading} style={{display:'contents'}}>
+  {Effects&&<Effects t={t} value={effects} onChange={setEffects}/>}
+  <Settings t={t} value={s} set={setS} logo={logo} markInput={markInput}/>
+ </fieldset>
  {tips.map(k=><p key={k} className="pic-advice">{t(...ADVICE[k])}</p>)}
  {fellBack&&<p className="pic-advice" role="status">{t(`此版本無法輸出 AVIF，已改用 ${fellBack.toUpperCase()}；原圖仍保留。`,`AVIF is not available in this build, so ${fellBack.toUpperCase()} was used; the original is kept.`)}</p>}
  {currentPreview&&<PictureCompare t={t} before={target.src} after={currentPreview} original={original}/>}
