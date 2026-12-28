@@ -1,4 +1,4 @@
-// Windows, Node 24. Run from writer-rust: node tests/wave2-upgrade.mjs [out-directory]
+// Windows, Node 24. Run from writer-rust: node tests/wave2-upgrade.mjs [out-directory] [76|77]
 // Only use the official test-ID-aware x64 packages. No installed profile or global input.
 import {execFileSync,spawn} from 'node:child_process'
 import {existsSync,mkdirSync} from 'node:fs'
@@ -21,7 +21,9 @@ function executable(n){
  assert.equal(actual.trim(),version)
  return exe
 }
-const old=executable(76),current=executable(77)
+const from=Number(process.argv[3]??76),to=from+1
+assert.ok(from===76||from===77,'Use the isolated Alpha 76 or 77 test baseline')
+const old=executable(from),current=executable(to)
 
 async function until(check,label,ms=15000){
  const end=Date.now()+ms
@@ -140,7 +142,7 @@ async function preferences({click,pages,sockets,ready},english){
 }
 
 const png='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='
-const title='升級文章 Upgrade',edit=' Alpha 77 已編輯'
+const title='升級文章 Upgrade',edit=' Alpha '+to+' 已編輯'
 let draft,other,src,edited
 async function verify({invoke,info,ev,ready},expected){
  assert.deepEqual(await invoke('load_draft',{id:draft.id}),expected)
@@ -160,7 +162,7 @@ await withCleanup(async()=>{
   draft=await invoke('save',{draft:{id:'',title,html:'<p>原始內文</p><img alt="範例" src="'+src+'">',revision:0,updated:0}})
   other=await invoke('save',{draft:{id:'',title:'保留稿',html:'<p>Untouched</p>',revision:0,updated:0}})
   await preferences(ui,false)
-  console.log('Alpha 76 seeded, zh-Hant to English')
+  console.log('Alpha',from,'seeded, zh-Hant to English')
  })
  await run(current,false,async ui=>{
   await verify(ui,draft)
@@ -187,7 +189,7 @@ await withCleanup(async()=>{
    return saved.revision>draft.revision&&saved.html.includes(edit)&&saved
   },'save edited article')
   assert.ok(edited.html.includes('原始內文'+edit)&&edited.html.includes(src)&&edited.html.includes('範例'),edited.html)
-  console.log('Alpha 77 upgrade and editor save passed',draft.revision,edited.revision)
+  console.log('Alpha',to,'upgrade and editor save passed',draft.revision,edited.revision)
  })
  await run(current,false,async ui=>{
   await verify(ui,edited)

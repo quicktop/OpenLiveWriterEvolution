@@ -2,6 +2,14 @@
 
 Newest first. Historical features and limitations describe each release at the time.
 
+## 0.4.0-alpha.78
+
+### Fixed
+
+- Preserve custom Gutenberg block comments when converting lists, quotes and code blocks. Splitting a list no longer duplicates anchors. Writer cancels a split or merge if it cannot determine which block should keep the settings.
+- Pasting table data preserves protected raw content. Writer cancels a rich table paste if it would remove protected content.
+- Writer reports failures to save original images and uses the original if automatic paste processing fails. Printing keeps embedded images with spaces around their URLs, and Image Manager recognizes more local attachment paths.
+
 ## 0.4.0-alpha.77
 
 ### Fixed
