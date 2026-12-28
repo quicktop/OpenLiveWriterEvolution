@@ -3,6 +3,7 @@ import {tidyLayoutHtml} from './layout-blocks.js'
 import {adoptedTable,restoreCopiedTable,restoreInnerTables} from './legacy-tables.js'
 import {patchText,TAG} from './source-text.js'
 import {toBlock,fromBlock} from './gutenberg-blocks.js'
+import {losesIdentity} from './fidelity-anchors.js'
 import {parseFragment} from 'parse5'
 import {Plugin} from '@tiptap/pm/state'
 import {isHistoryTransaction} from '@tiptap/pm/history'
@@ -133,7 +134,8 @@ const BlockKey=Extension.create({
   const {editor}=this
   return [new Plugin({
    filterTransaction(tx){
-    if(foreignChanges(tx)!==null)return true
+    const changes=foreignChanges(tx)
+    if(changes!==null&&!losesIdentity(tx,changes))return true
     editor.emit('olwProtected',{})
     return false
    },
@@ -514,7 +516,7 @@ export function prepare(html,extensions,adapters={}){
    }
   }catch{nodes=null}
   if(!nodes){protect(outer,'unsupported',seg.run);continue}
-  const key=(seg.wrap&&!block&&foreignWrap(seg.wrap,nodes.child(0).type.name)?'foreign:':/"(?:metadata|anchor)"\s*:/.test(seg.wrap?.prefix||'')?'named:':'')+nextKey()
+  const key=(seg.wrap&&!block&&foreignWrap(seg.wrap,nodes.child(0).type.name)?'foreign:':/"(?:metadata|anchor)"\s*:/.test(seg.wrap?.prefix||'')||ownsText(seg.wrap,source,nodes.child(0))?'named:':'')+nextKey()
   // Gutenberg aligns with a class. Show it as the alignment so the toolbar can see and change it.
   const align=seg.wrap&&FLOW.has(nodes.child(0).type.name)&&nodes.child(0).attrs.textAlign===null&&nodes.child(0).attrs.class?.match(/(?:^|\s)has-text-align-(left|center|right|justify)(?!\S)/)?.[1]
   const node=nodes.child(0).type.create({...nodes.child(0).attrs,...(align?{textAlign:align}:{}),olwKey:key},nodes.child(0).content,nodes.child(0).marks)
@@ -625,6 +627,10 @@ const foreignWrap=(wrap,type)=>FLOW.has(type)?!flowWrap(wrap):
  type==='blockquote'?!/^<!--\s*wp:(?:core\/)?quote(?:\s|-->)/i.test(wrap.prefix):
  type==='codeBlock'?!/^<!--\s*wp:(?:core\/)?code(?:\s|-->)/i.test(wrap.prefix):
  isList(type)&&!/^<!--\s*wp:(?:core\/)?list(?:\s|-->)/i.test(wrap.prefix)
+// Tables and layout blocks have no foreign: key and keep their id only in the source. Mark those in a
+// custom wrapper or with an anchor, so that text is not pulled out of them unnoticed.
+const ownsText=(wrap,source,node)=>!node.isTextblock&&!node.isAtom&&node.type.name!=='blockquote'&&!isList(node.type.name)&&
+ (!!wrap&&!/^<!--\s*wp:(?:core\/)?table(?:\s|-->)/i.test(wrap.prefix)||!!attribute(source,'id'))
 // from: see regenerate(). own tells whether it is the block's own entry.
 function gutenbergWrap(node,html,from,own){
  const type=node.type.name,wrap=from?.wrap
