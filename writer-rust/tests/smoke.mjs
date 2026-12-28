@@ -9,6 +9,7 @@ import {once} from 'node:events'
 import assert from 'node:assert/strict'
 import {createServer} from 'node:net'
 import {removeSandbox,withCleanup} from './fixtures/sandbox.mjs'
+import {evaluate as evaluateOn,openReady} from './fixtures/cdp.mjs'
 const server=createServer().listen(0,'127.0.0.1')
 await once(server,'listening')
 const port=server.address().port
@@ -19,7 +20,7 @@ const sandbox=join(tmpdir(),'writer-test-'+testId)
 assert.ok(!existsSync(sandbox))
 const exe=process.argv[2] || 'target/x86_64-pc-windows-msvc/release/writer-rust.exe'
 const app=spawn(exe,[],{windowsHide:true,env:{...process.env,WRITER_RUST_TEST_ID:testId,WEBVIEW2_USER_DATA_FOLDER:profile,WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:'--remote-debugging-port='+port}})
-let ws
+let ws,settingsSocket
 const release=JSON.parse(readFileSync(new URL('../package.json',import.meta.url),'utf8')).version
 const screenshots=process.env.WRITER_DOC_SCREENSHOTS==='1'
 const marker=screenshots?'週末散步筆記':'Writer test '+randomUUID()
@@ -36,20 +37,7 @@ await withCleanup(async()=>{
  ws.addEventListener('message',e=>{const m=JSON.parse(e.data);if(m.method==='Runtime.exceptionThrown'||m.method==='Runtime.consoleAPICalled'&&m.params.type==='error')console.error(m.params.exceptionDetails?.exception?.description||JSON.stringify(m.params).slice(0,1200))})
  ws.send(JSON.stringify({id:90000,method:'Runtime.enable'}))
  let id=0
- function evaluate(expression,socket=ws){
-  return new Promise((resolve,reject)=>{
-   const key=++id
-   const alarm=setTimeout(()=>reject(Error('No WebView response: '+expression.slice(0,65))),30000)
-   function message(e){
-    const m=JSON.parse(e.data);if(m.id!==key)return
-    socket.removeEventListener('message',message); clearTimeout(alarm)
-    if(m.result.exceptionDetails)reject(Error(expression.slice(0,85)+' '+m.result.exceptionDetails.exception?.description))
-    else resolve(m.result.result.value)
-   }
-   socket.addEventListener('message',message)
-   socket.send(JSON.stringify({id:key,method:'Runtime.evaluate',params:{expression,returnByValue:true,awaitPromise:true}}))
-  })
- }
+ const evaluate=(expression,socket=ws)=>evaluateOn(socket,expression)
  for(let i=0;i<40&&!await evaluate("!!document.querySelector('.tiptap')");i++)await wait(200)
  assert.ok(await evaluate("!!document.querySelector('.tiptap')"),await evaluate('document.body.innerText'))
  await evaluate("document.querySelector('.tiptap').focus(); document.execCommand('insertText',false,'測試 Writer')")
@@ -599,17 +587,17 @@ await withCleanup(async()=>{
  assert.equal(await evaluate("document.querySelector('.olw-rb-quick .olw-version').textContent"),release.replace('-alpha.',' α'))
  assert.ok(await evaluate("!document.querySelector('aside .locale') && !/網站帳號|版本歷史/.test([...document.querySelectorAll('aside>button')].map(b=>b.textContent).join(''))"))
  async function openSettings(){
+ // Click once. Only finding the window and probing it are retried.
  await evaluate("document.querySelector('#settings').click()")
- let pref
- for(let i=0;i<60&&!pref;i++){
-   await wait(150)
-   pref=(await (await fetch('http://127.0.0.1:'+port+'/json/list')).json()).find(x=>x.type==='page'&&x.id!==page.id&&x.url.startsWith('http://tauri.localhost'))
+ try{
+   return settingsSocket=await openReady({port,label:'Settings window',probe:"!!document.querySelector('#paste-format')",
+     match:x=>x.id!==page.id&&x.url.startsWith('http://tauri.localhost/')&&x.url.endsWith('#preferences'),
+     check:()=>{if(app.exitCode!==null||app.signalCode!==null)throw Error('App exited '+(app.exitCode??app.signalCode))}})
+ }catch(error){
+   // The main window reports a failed open_preferences call.
+   const text=await evaluateOn(ws,"document.body.innerText.slice(-500)",3000).catch(e=>e.message)
+   throw Error(error.message+'\nMain window: '+text,{cause:error})
  }
- assert.ok(pref,'settings window')
- const settings=new WebSocket(pref.webSocketDebuggerUrl)
- await once(settings,'open')
- for(let i=0;i<40&&!await evaluate("!!document.querySelector('#paste-format')",settings);i++)await wait(100)
- return settings
  }
  const settings=await openSettings()
  assert.ok(await evaluate("document.querySelectorAll('nav button').length>=11",settings),'settings groups')
@@ -891,6 +879,7 @@ await withCleanup(async()=>{
  console.log('WebView2 passed: visual, source, preview, encrypted account, history, autosave and reopen')
  }
 },async()=>{
+ settingsSocket?.close()
  ws?.close()
  if(app.exitCode===null){app.kill();await once(app,'exit')}
  // Settle both directories so one failure does not leave the other behind.
