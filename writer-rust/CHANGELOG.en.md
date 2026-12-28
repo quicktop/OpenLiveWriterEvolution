@@ -2,6 +2,16 @@
 
 Newest first. Historical features and limitations describe each release at the time.
 
+## 0.4.0-alpha.77
+
+### Fixed
+
+- Writer stops opening the library if it cannot reacquire the lock during recovery. Temporary read failures leave autosave snapshots available for retry. Drafts containing only SVG or a self-closing Gutenberg block now autosave.
+- Undo after input method composition in source or split view preserves text and HTML tags. Source tools also preserve mixed line endings.
+- Cleaning Word and Excel content avoids extra paragraphs, rows and columns. Multiline text stays in one cell when the clipboard HTML identifies a single cell.
+- Adding captions to adjacent images keeps their markup separate. Stale responses no longer overwrite results after reopening the featured image picker or switching accounts.
+- Retry WordPress posts after a confirmed connection failure before sending or a recognized rejection. SFTP retries handle failures before opening a remote file, and file uploads recognize equivalent host names and default ports. Writer still blocks retries when a write may have reached the server.
+
 ## 0.4.0-alpha.76
 
 ### Fixed
