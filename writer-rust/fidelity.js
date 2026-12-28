@@ -5,7 +5,7 @@ import {patchText,TAG} from './source-text.js'
 import {toBlock,fromBlock} from './gutenberg-blocks.js'
 import {parseFragment} from 'parse5'
 import {Plugin} from '@tiptap/pm/state'
-import {history} from '@tiptap/pm/history'
+import {isHistoryTransaction} from '@tiptap/pm/history'
 import {ReplaceAroundStep} from '@tiptap/pm/transform'
 
 // HTML fidelity for the visual editor.
@@ -23,15 +23,11 @@ const PRESERVED='class style id dir lang'.split(' ')
 let counter=0
 const nextKey=()=>'k'+(++counter).toString(36)
 
-// Undo and redo replay steps this plugin already accepted, including its own key changes, so
-// they restore every identity themselves. Tracking them again would reject valid groups: undoing
-// a split and a conversion together joins two halves that carry the same key.
-const HISTORY=history().key
-
 // Track both edges through structural edits. Exclude insertions just
 // outside the block (e.g. StarterKit's trailing paragraph during redo).
 function foreignChanges(tx){
- if(tx.getMeta(HISTORY))return []
+ // History restores keys itself. A grouped undo can rejoin two halves with the same key.
+ if(isHistoryTransaction(tx))return []
  if(!tx.steps.some(step=>step instanceof ReplaceAroundStep||step.structure))return []
  const changes=[]
  for(let i=0,offset=0;i<tx.before.childCount;i++){
