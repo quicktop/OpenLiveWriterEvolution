@@ -11,6 +11,7 @@ for(const k of ['window','document','navigator','DOMParser','Node','HTMLElement'
  Object.defineProperty(globalThis,k,{value:dom.window[k],configurable:true,writable:true})
 
 const {Editor}=await import('@tiptap/react')
+const {TextSelection}=await import('@tiptap/pm/state')
 const {default:StarterKit}=await import('@tiptap/starter-kit')
 const {default:Image}=await import('@tiptap/extension-image')
 const {visualExtensions}=await import('../toolbar.js')
@@ -60,7 +61,38 @@ const article=(name,eol)=>readFileSync(new URL('fixtures/legacy-articles/'+name+
 const articles={
  word:[['合成標題','折行','左右對齊','前段','後段','項目二','邊框段落'],['</div>','<?xml:namespace','<![if !supportLists]>','mso-fareast-font-family','<style>','<body lang=ZH-TW','</body>']],
  excel:[['金額','全形空白','裸文字','第二段'],['<!--StartFragment-->','x:ExcelWorkbook','<br style=','x:publishsource']],
- gutenberg:[['置中','標題','新版對齊','一般'],['wp-block-group','wp:latest-posts']]
+ gutenberg:[['置中','標題','新版對齊','一般'],['wp-block-group','wp:latest-posts']],
+ 'word-notes':[['第二頁筆記','確認結論'],['<style>','<body lang=ZH-TW','</body>','會議摘要','保留備註']],
+ 'gutenberg-mixed':[['抵達資訊與交通','行程補充'],['wp-block-columns','wp:shortcode']]
+}
+
+for(const [label,eol] of [['LF','\n'],['CRLF','\r\n']]){
+ test(`Excel nested article (${label}): edit a merged table and its nested table independently`,t=>{
+  const html=article('excel-nested',eol),{editor,save}=open(t,html)
+  assert.equal(save(),html)
+  const table=editor.state.doc.content.content.find(node=>node.type.name==='table')
+  assert.ok(table,'the outer table is editable')
+  for(const word of ['季度報表','營運組','18.50','內層金額','報表附註']){
+   type(editor,word,'改')
+   const expected=html.replace(word,word+'改')
+   assert.equal(save(),expected)
+   reopen(t,expected)
+   undone(editor,save,html)
+  }
+ })
+ test(`Gutenberg mixed article (${label}): boundary deletion keeps the linked destination on reopen`,t=>{
+  const html=article('gutenberg-mixed',eol),{editor,save}=open(t,html)
+  const {tr,doc}=editor.state
+  editor.view.dispatch(tr.setSelection(TextSelection.create(doc,at(editor,'抵達資訊與交通'))))
+  let refused=0
+  editor.on('olwProtected',()=>refused++)
+  editor.view.dom.dispatchEvent(new dom.window.KeyboardEvent('keydown',{key:'Backspace',keyCode:8,bubbles:true,cancelable:true}))
+  assert.equal(refused,1)
+  assert.equal(save(),html)
+  const again=reopen(t,save())
+  assert.equal(again.editor.view.dom.querySelector('a[href="#arrival"]').textContent,'跳到抵達資訊')
+  assert.equal(again.editor.view.dom.querySelector('#arrival').textContent,'抵達資訊與交通')
+ })
 }
 for(const [name,[words,isolated]] of Object.entries(articles))for(const [label,eol] of [['LF','\n'],['CRLF','\r\n']]){
  test(`${name} article (${label}): open, type, undo, save and reopen keep every other byte`,t=>{
