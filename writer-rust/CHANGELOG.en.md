@@ -15,6 +15,7 @@ Newest first. Historical features and limitations describe each release at the t
 ### Improved
 
 - Added regression coverage for older Word, Excel and Gutenberg articles, including nested tables, in-page links and unchanged HTML.
+- Fixed Classic CI in the same repository so parallel builds generate the version header before compiling the Ribbon resources.
 
 ### Known issues
 

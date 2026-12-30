@@ -7,11 +7,10 @@
   </PropertyGroup>
   
   <!--
-    Every managed project imports this file directly, so with /maxcpucount each project's
-    own CoreCompile independently re-enters this target and races to read version.txt and
-    write the two shared output files below. A named, machine-wide Mutex serializes those
-    writes across the parallel MSBuild worker processes; the idempotency check (only write
-    when content actually changed) keeps unaffected projects' incremental builds stable.
+    The managed projects and the native Ribbon import this file and can reach the version
+    target concurrently under /maxcpucount. A named, machine-wide Mutex serializes the
+    writes of the two shared output files across MSBuild worker processes. The
+    content check keeps unaffected projects' incremental builds stable.
   -->
   <UsingTask TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll" TaskName="GenerateVersionFilesLocked">
     <ParameterGroup>
@@ -49,7 +48,7 @@ using (var mutex = new Mutex(false, "Global\\OpenLiveWriterEvolution_GenerateVer
     </Task>
   </UsingTask>
 
-  <Target Name="GenerateVersionFiles" BeforeTargets="CoreCompile" Inputs="$(VersionTxt)" Outputs="$(GlobalAssemblyVersionInfoPath);$(UnmanagedVersionPath)">
+  <Target Name="GenerateVersionFiles" BeforeTargets="CoreCompile;ResourceCompile" Inputs="$(VersionTxt)" Outputs="$(GlobalAssemblyVersionInfoPath);$(UnmanagedVersionPath)">
     <GenerateVersionFilesLocked
         VersionTxt="$(VersionTxt)"
         GlobalAssemblyVersionInfoPath="$(GlobalAssemblyVersionInfoPath)"
