@@ -47,6 +47,8 @@ Writer Rust 是為 WordPress 作者打造的 Windows 桌面寫作工具。你可
 - **一般 ZIP**：解壓縮後執行 `WriterRust.exe`，與安裝版使用相同的預設資料位置。
 - **可攜版 ZIP**（名稱含 `portable`）：資料放在程式旁的 `Data` 資料夾。
 
+Beta.1 之後的開發版安裝程式會建立各版本的開始功能表捷徑，並可從 Windows 的「已安裝的應用程式」移除該版本。解除安裝會保留文庫與設定。
+
 下載後可用 PowerShell 的 `Get-FileHash` 與同一版本的 `SHA256SUMS.txt` 比對。雜湊只能確認檔案與清單一致，無法驗證發行者身分。
 
 ## 典型使用流程

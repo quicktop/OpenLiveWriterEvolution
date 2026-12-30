@@ -1,6 +1,6 @@
 # Writer Rust 與同類寫作、部落格發布工具比較
 
-2026-12-17 查核 · [新版與經典版詳細對照](Writer-Rust-vs-Classic.zh-TW.md) · [Writer Rust 功能清單](../writer-rust/FEATURES.md)
+Writer Rust 資料於 2026-12-30 更新，價格於 2026-12-25 查核 · [新版與經典版詳細對照](Writer-Rust-vs-Classic.zh-TW.md) · [Writer Rust 功能清單](../writer-rust/FEATURES.md)
 
 選購前先確認兩件事。**要在桌面程式裡管理網站舊文，還是只要把新稿送進 WordPress？使用哪個作業系統？** 例如 MarsEdit 可以在 Mac 下載歷年文章，iA Writer 的 Mac 版可建立網站草稿，Windows 版沒有直接送稿功能。
 
@@ -10,7 +10,7 @@
 
 | 產品 | 適用平台 | 費用（美元） | 授權及試用 | 主要用途 |
 |---|---|---:|---|---|
-| [Writer Rust α57](https://github.com/quicktop/OpenLiveWriterEvolution/releases/tag/writer-rust-v0.4.0-alpha.57) | Windows x64 | $0 | 開源，公開測試版 | 離線寫作、圖片加工、WordPress 舊文與多站管理 |
+| [Writer Rust 0.4.0-beta.1](https://github.com/quicktop/OpenLiveWriterEvolution/releases/tag/writer-rust-v0.4.0-beta.1) | Windows x64 | $0 | 開源，公開測試版 | 離線寫作、圖片加工、WordPress 舊文與多站管理 |
 | [Open Live Writer Evolution 經典版](../README.zh-TW.md) | Windows，x86 程式 | $0 | 開源，0.3.25 測試版 | 延續 .wpost、XML-RPC 與傳統外掛流程 |
 | [MarsEdit 5](https://redsweater.com/store/) | macOS 10.15.4 以上 | $59.95／人 | 單次購買，可試用。家庭版 $89.95，限同戶最多 5 人 | 在 Mac 撰寫、預覽、管理多種部落格 |
 | [Ulysses](https://ulysses.app/pricing/) | Mac、iPad、iPhone | $39.99／年或 $5.99／月 | 訂閱涵蓋三種裝置，支援家庭共享 | 跨裝置寫作、整理長文、發布與電子書輸出 |
@@ -21,9 +21,9 @@
 
 ## 2. 哪一種工具能完成你的發布流程？
 
-下表依官方功能說明與專案文件整理。**未確認**表示本次查核的資料不足以判定，不能解讀成不支援。BlogJet 依官網列出的歷史功能整理，未驗證與現行網站或作業系統相容。經典版各項細節見[新舊版比較](Writer-Rust-vs-Classic.zh-TW.md)。
+下表依官方功能說明與專案文件整理，其他產品的功能為 2026-12-17 查核。**未確認**表示本次查核的資料不足以判定，不能解讀成不支援。BlogJet 依官網列出的歷史功能整理，未驗證與現行網站或作業系統相容。經典版各項細節見[新舊版比較](Writer-Rust-vs-Classic.zh-TW.md)。
 
-| 工作 | Writer Rust α57 | MarsEdit 5 | Ulysses | iA Writer | BlogJet |
+| 工作 | Writer Rust beta.1 | MarsEdit 5 | Ulysses | iA Writer | BlogJet |
 |---|---|---|---|---|---|
 | WordPress 寫入 | REST API，HTTPS 與應用程式密碼 | 可直接發文，支援自架 WordPress | 可直接送草稿或公開發布 | Mac 可送新草稿並開瀏覽器，Windows 無直接發布 | 官網列有 WordPress 發布 |
 | 除 WordPress 外 | 目前僅 WordPress | Micro.blog、Tumblr、Movable Type 等 | Ghost、Micro.blog、Medium | Mac 可送 Ghost、Micro.blog、Micropub，Medium 限已連結帳號 | 官網列有 Blogger、TypePad 等 |
@@ -39,12 +39,12 @@
 
 ## 3. 寫作、排版與圖片
 
-| 工作 | Writer Rust α57 | MarsEdit 5 | Ulysses | iA Writer | BlogJet |
+| 工作 | Writer Rust beta.1 | MarsEdit 5 | Ulysses | iA Writer | BlogJet |
 |---|---|---|---|---|---|
 | 編輯方式 | 視覺、HTML、預覽、並排 | 富文字、HTML 與純文字，支援 Markdown | 純文字加標記、分篇整理 | Markdown 原文與排版預覽 | 所見即所得、多分頁 |
 | Markdown | 轉換預覽及匯出，文章主體為 HTML | 語法上色、即時預覽與轉 HTML | 標記寫作，可匯出 Markdown | 以 Markdown 檔案為核心 | 未確認 |
 | 網站外觀 | 手動取得主題樣式後可離線預覽，外部資源受限 | 可從網站下載預覽範本再手動微調 | 匯出預覽，發布後可開瀏覽器確認 | 可預覽文件，送稿後在瀏覽器檢查 | 視覺編輯，未確認主題範本 |
-| 表格與版面 | 視覺表格、Excel 貼上、響應式表格、部分 Grid 與 Flex | 可編輯 HTML，未確認同等視覺表格工具 | 文件標記與輸出樣式 | Markdown 表格與預覽 | 未確認同等表格工具 |
+| 表格與版面 | 視覺表格（含巢狀與不規則舊表格）、Excel 貼上、響應式表格、部分 Grid 與 Flex，新增內容可存成 WordPress 區塊 | 可編輯 HTML，未確認同等視覺表格工具 | 文件標記與輸出樣式 | Markdown 表格與預覽 | 未確認同等表格工具 |
 | 加入圖片 | 擷取畫面、貼圖、檔案、媒體庫 | Apple 照片、拖放、媒體管理 | 文章插圖、精選圖片 | 文件內引用圖片，發布依目標而異 | 檔案、相機、縮圖 |
 | 教學截圖後製 | 裁切、標註圖層、模糊、實色遮蔽、批次浮水印 | 官方重點為媒體管理與上傳 | 官方重點為文章與附件 | 官方重點為寫作與預覽 | 縮放、建立縮圖 |
 | 圖片上傳 | WordPress、FTP、FTPS、SFTP，可依規則產生 CDN 網址 | 隨發文上傳圖片 | 透過發布平台處理 | 依平台與送稿方式而異 | 部落格服務或 FTP |

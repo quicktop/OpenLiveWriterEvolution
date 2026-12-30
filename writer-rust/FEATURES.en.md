@@ -47,6 +47,8 @@ The release page offers three downloads:
 - **Regular ZIP**: extract it and run `WriterRust.exe`. It uses the same default data location as Setup.
 - **Portable ZIP** (name contains `portable`): keeps data in the `Data` folder next to the program.
 
+Development builds after beta.1 add a Start menu shortcut for each installed version and let you remove it from **Installed apps** in Windows Settings. Uninstall keeps your library and settings.
+
 After downloading, you can compare the file using PowerShell's `Get-FileHash` with the `SHA256SUMS.txt` from the same release. A checksum confirms the file matches the list. It does not verify who published it.
 
 ## A typical workflow
