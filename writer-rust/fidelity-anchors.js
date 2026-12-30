@@ -6,9 +6,9 @@ import {isHistoryTransaction} from '@tiptap/pm/history'
 // custom wrapper, block metadata or an anchor), that text would silently drop out of it.
 const identified=({attrs})=>/^(?:foreign|named):/.test(attrs.olwKey||'')||!!attrs.id
 
-// A plain replacement whose ends lie in different top-level blocks. Structural steps (join, wrap,
-// convert) are judged by foreignChanges. Text leaving a table or a quote arrives as a ReplaceAroundStep.
-const crosses=(step,doc)=>(step instanceof ReplaceStep||step instanceof ReplaceAroundStep)&&!step.structure&&step.from<step.to&&
+// A replacement whose ends lie in different top-level blocks. A join can also remove the boundary
+// tokens between blocks with a structural ReplaceStep. Structural wraps are handled by foreignChanges.
+const crosses=(step,doc)=>(step instanceof ReplaceStep||(step instanceof ReplaceAroundStep&&!step.structure))&&step.from<step.to&&
  doc.resolve(step.from).index(0)!==doc.resolve(step.to).index(0)
 
 // The pieces of [from, to] that no step replaces, at their positions in the resulting document.
@@ -29,6 +29,12 @@ function survivors(tx,from,to){
 export function losesIdentity(tx,changes=[]){
  if(isHistoryTransaction(tx)||!tx.steps.some((step,i)=>crosses(step,tx.docs[i])))return false
  const blocks=[],set=new Map(changes.map(c=>[c.pos+c.name,c.value]))
+ const joinedEmpty=new Set()
+ tx.steps.forEach((step,i)=>{
+  if(!(step instanceof ReplaceStep)||!step.structure||!crosses(step,tx.docs[i]))return
+  const right=tx.docs[i].resolve(step.to)
+  if(right.depth===1&&right.parent.isTextblock&&!right.parent.content.size)joinedEmpty.add(right.parent)
+ })
  tx.doc.forEach((node,pos)=>blocks.push({pos,end:pos+node.nodeSize,has:(name,value)=>(set.has(pos+name)?set.get(pos+name):node.attrs[name])===value}))
  let lost=false
  tx.before.forEach((node,pos)=>{
@@ -36,7 +42,7 @@ export function losesIdentity(tx,changes=[]){
   const name=node.attrs.olwKey?'olwKey':'id'
   lost=survivors(tx,pos,pos+node.nodeSize).some(([from,to])=>blocks.some(block=>{
    const a=Math.max(from,block.pos),b=Math.min(to,block.end)
-   return a<b&&!block.has(name,node.attrs[name])&&tx.doc.textBetween(a,b,'','\ufffc').length>0
+   return a<b&&!block.has(name,node.attrs[name])&&(joinedEmpty.has(node)||tx.doc.textBetween(a,b,'','\ufffc').length>0)
   }))
  })
  return lost

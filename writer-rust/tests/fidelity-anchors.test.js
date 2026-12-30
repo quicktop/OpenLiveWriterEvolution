@@ -172,3 +172,34 @@ test('plain paragraphs still merge',t=>{
  assert.equal(page.save(),plain('befxget'))
  assert.equal(page.refused(),0)
 })
+
+for(const name of ['anchored paragraph','plain HTML with an id','named paragraph'])
+ for(const key of ['Backspace','Delete'])test(`a boundary ${key} preserves a ${name}`,t=>{
+  const owned=OWNED[name]
+  const source=plain('before')+GAP+owned('target'),page=open(t,source)
+  const caret=key==='Backspace'?['target',0]:['before',6]
+  select(page.editor,caret,caret)
+  EDITS[key](page.editor)
+  assert.equal(page.save(),source)
+  assert.equal(page.refused(),1)
+  assert.equal(page.editor.can().undo(),false)
+ })
+
+test('boundary Backspace preserves an empty paragraph used as an anchor',t=>{
+ const source=plain('before')+GAP+OWNED['anchored paragraph'](''),page=open(t,source)
+ const {editor}=page,{doc,tr}=editor.state
+ editor.view.dispatch(tr.setSelection(TextSelection.create(doc,doc.firstChild.nodeSize+1)))
+ EDITS.Backspace(editor)
+ assert.equal(page.save(),source)
+ assert.equal(page.refused(),1)
+})
+
+test('boundary Backspace joins into an anchored paragraph and history keeps its anchor',t=>{
+ const anchored=OWNED['anchored paragraph']
+ const source=anchored('before')+GAP+plain('target'),page=open(t,source)
+ select(page.editor,['target',0],['target',0]);EDITS.Backspace(page.editor)
+ assert.equal(page.refused(),0)
+ const edited=anchored('beforetarget')
+ assert.equal(page.save(),edited)
+ history(page,source,edited)
+})
