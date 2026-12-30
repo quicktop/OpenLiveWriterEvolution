@@ -1,6 +1,6 @@
 # Writer Rust 開發路線圖
 
-目前以 Windows x64 版為主。最新公開測試版是 [0.4.0-beta.1](https://github.com/quicktop/OpenLiveWriterEvolution/releases/tag/writer-rust-v0.4.0-beta.1)。已交付項目請見 [更新紀錄](CHANGELOG.md)。
+目前以 Windows x64 版為主。最新公開測試版是 [0.4.0-beta.2](https://github.com/quicktop/OpenLiveWriterEvolution/releases/tag/writer-rust-v0.4.0-beta.2)。已交付項目請見 [更新紀錄](CHANGELOG.md)。
 
 ## 優先處理
 

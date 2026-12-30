@@ -2,6 +2,24 @@
 
 Newest first. Historical features and limitations describe each release at the time.
 
+## 0.4.0-beta.2
+
+### Added
+
+- Setup creates a Start menu shortcut for each version. Remove that version from Installed apps in Windows Settings. Uninstall keeps your library, settings and other versions.
+
+### Fixed
+
+- Writer preserves the original text and shows a notice when joining paragraphs with Backspace or Delete would remove an anchor or WordPress block metadata.
+
+### Improved
+
+- Added regression coverage for older Word, Excel and Gutenberg articles, including nested tables, in-page links and unchanged HTML.
+
+### Known issues
+
+- Live WordPress publishing, installer upgrades and installation under a fresh Windows account remain unverified for this release.
+
 ## 0.4.0-beta.1
 
 ### Fixed

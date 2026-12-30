@@ -2,8 +2,8 @@
 
 [English](FEATURES.en.md) · 繁體中文
 
-適用版本：**0.4.0-beta.1 · Windows x64 公開測試版（Public Preview）**
-下載：[writer-rust-v0.4.0-beta.1 發行頁](https://github.com/quicktop/OpenLiveWriterEvolution/releases/tag/writer-rust-v0.4.0-beta.1)
+適用版本：**0.4.0-beta.2 · Windows x64 公開測試版（Public Preview）**
+下載：[writer-rust-v0.4.0-beta.2 發行頁](https://github.com/quicktop/OpenLiveWriterEvolution/releases/tag/writer-rust-v0.4.0-beta.2)
 
 Writer Rust 是為 WordPress 作者打造的 Windows 桌面寫作工具。你可以離線寫作、視覺編輯或直接改 HTML、處理圖片，確認無誤後再送到自己的網站。它是獨立程式，不使用 C# 版 Open Live Writer 的帳號與設定。
 
@@ -43,11 +43,11 @@ Writer Rust 是為 WordPress 作者打造的 Windows 桌面寫作工具。你可
 
 發行頁提供三種下載：
 
-- **安裝版**（`-setup.exe`）安裝到 `%LOCALAPPDATA%\Programs\WriterRust` 下的版本資料夾。安裝程式不會建立開始功能表捷徑，也不會安裝 WebView2。
+- **安裝版**（`-setup.exe`）安裝到 `%LOCALAPPDATA%\Programs\WriterRust` 下的版本資料夾，並建立開始功能表捷徑。請另外安裝 WebView2 Runtime。
 - **一般 ZIP**：解壓縮後執行 `WriterRust.exe`，與安裝版使用相同的預設資料位置。
 - **可攜版 ZIP**（名稱含 `portable`）：資料放在程式旁的 `Data` 資料夾。
 
-Beta.1 之後的開發版安裝程式會建立各版本的開始功能表捷徑，並可從 Windows 的「已安裝的應用程式」移除該版本。解除安裝會保留文庫與設定。
+可從 Windows 的「已安裝的應用程式」移除指定版本。解除安裝會保留文庫與設定。
 
 下載後可用 PowerShell 的 `Get-FileHash` 與同一版本的 `SHA256SUMS.txt` 比對。雜湊只能確認檔案與清單一致，無法驗證發行者身分。
 

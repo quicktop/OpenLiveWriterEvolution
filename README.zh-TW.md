@@ -2,11 +2,11 @@
 Open Live Writer Evolution 讓您可以輕鬆撰寫、預覽並發布文章到您的部落格。
 這是 Open Live Writer 的一個社群驅動分支（Fork），專注於現代 WordPress 相容性以及長期維護。
 
-## Writer Rust Beta 1 · Windows x64 公開測試版
+## Writer Rust Beta 2 · Windows x64 公開測試版
 
 Writer Rust 可離線撰寫 WordPress 文章，並排編輯 HTML 與檢視預覽，也能直接調整圖片、表格和版面。需要 WebView2，試用前請先備份文庫，並在測試網站確認舊文排版與圖片上傳。
 
-[下載 0.4.0-beta.1](https://github.com/quicktop/OpenLiveWriterEvolution/releases/tag/writer-rust-v0.4.0-beta.1) · [完整功能介紹與清單](writer-rust/FEATURES.md) · [English feature guide](writer-rust/FEATURES.en.md) · [使用與建置說明](writer-rust/README.md)
+[下載 0.4.0-beta.2](https://github.com/quicktop/OpenLiveWriterEvolution/releases/tag/writer-rust-v0.4.0-beta.2) · [完整功能介紹與清單](writer-rust/FEATURES.md) · [English feature guide](writer-rust/FEATURES.en.md) · [使用與建置說明](writer-rust/README.md)
 
 [Code signing policy／程式碼簽章政策](writer-rust/SIGNING.md) · [Privacy／隱私權](writer-rust/PRIVACY.md)
 
@@ -16,7 +16,7 @@ Writer Rust 可離線撰寫 WordPress 文章，並排編輯 HTML 與檢視預覽
 
 此公開測試版尚未數位簽章。請依[核對步驟](writer-rust/README.md)比對下載檔與同版的 `SHA256SUMS.txt`。
 
-已用隔離測試文庫驗證 Alpha 79 的草稿與圖片可在 Beta 1 開啟、編輯及重新儲存。尚未驗證安裝程式跨版升級、全新 Windows 帳戶安裝或真實 WordPress 發布。
+Beta 2 修正合併段落時遺失錨點的問題。安裝版會建立開始功能表捷徑，並可從 Windows 設定移除指定版本。尚未驗證安裝程式跨版升級、全新 Windows 帳戶安裝或真實 WordPress 發布。
 
 ### Writer Rust α75 · 編輯器
 
