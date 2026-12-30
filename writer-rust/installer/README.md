@@ -8,9 +8,11 @@ Run the existing regular packaging step, then point the installer builder at the
 
 The builder uses the Windows .NET Framework compiler and embeds the seven regular package files in a single x64 setup executable. Setup requires Windows with .NET Framework 4.x. Writer itself has the same runtime prerequisites as the regular build.
 
-Setup prompts before installing into `%LOCALAPPDATA%\Programs\WriterRust\<version>`. Run `WriterRust.exe` from the folder shown on completion. Each version has its own directory and setup refuses a collision with different files. There is no data migration. To remove installed binaries, close Writer and remove that version's folder if it contains only packaged files. Keep Writer's separate application data and any portable data you created.
+Setup installs for the current Windows user under `%LOCALAPPDATA%\Programs\WriterRust\<version>`. Open **Writer Rust <version>** from the Start menu. Each version has its own folder and setup refuses a collision with a different payload.
 
-For a headless smoke check, run the installer with `--verify`. It uses a fresh temporary directory and exits with code 0 on success. It exercises extraction, repeat setup, and refusal to replace an existing payload. It never starts Writer.
+To remove a version, close Writer and choose **Writer Rust <version>** under **Settings → Apps → Installed apps**. Uninstall uses Windows PowerShell and preserves the shared library and settings, other versions, and extra files in the install folder. Builds through beta.1 can be removed by deleting their version folders after checking the folders for user data.
+
+For a headless smoke check, run the installer with `--verify`. It tests extraction, repeat setup, collision handling, a Start menu shortcut and install registration, and uninstall with portable, locked and extra files. It uses temporary paths and a disposable registry key and exits with code 0 on success.
 
 ```powershell
 $verification = Start-Process -FilePath .\out\WriterRust-0.4.0-alpha.52-win-x64-setup.exe -ArgumentList '--verify' -Wait -PassThru -WindowStyle Hidden

@@ -67,7 +67,8 @@ using System.Reflection;
 [assembly: AssemblyFileVersion("$numeric")]
 [assembly: AssemblyInformationalVersion("$version")]
 "@)
-    & $compiler "/win32icon:$PSScriptRoot\..\icon.ico" /nologo /target:winexe /platform:x64 /optimize+ /codepage:65001 /reference:System.Windows.Forms.dll "/out:$exe" "/resource:$versionFile,writer.version" @resources $metadata (Join-Path $PSScriptRoot 'Setup.cs')
+    $uninstall = Join-Path $PSScriptRoot 'Uninstall.ps1'
+    & $compiler "/win32icon:$PSScriptRoot\..\icon.ico" /nologo /target:winexe /platform:x64 /optimize+ /codepage:65001 /reference:System.Windows.Forms.dll "/out:$exe" "/resource:$versionFile,writer.version" "/resource:$uninstall,writer.uninstall" @resources $metadata (Join-Path $PSScriptRoot 'Setup.cs')
     if ($LASTEXITCODE) { throw "C# compilation failed ($LASTEXITCODE)." }
     $info = [Diagnostics.FileVersionInfo]::GetVersionInfo($exe)
     $actual = "$($info.FileMajorPart).$($info.FileMinorPart).$($info.FileBuildPart).$($info.FilePrivatePart)"

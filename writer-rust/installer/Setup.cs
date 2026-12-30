@@ -1,15 +1,20 @@
 ﻿using System;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Reflection;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.RegularExpressions;
+using System.Threading;
 using System.Windows.Forms;
+using Microsoft.Win32;
 
 internal static class Setup
 {
     private static readonly string[] Files = { "WriterRust.exe", "README.md", "CHANGELOG.md", "CHANGELOG.en.md", "ROADMAP.md", "license.txt", "NOTICES.txt" };
     private const string Product = "Writer Rust";
+    private const string UninstallKeys = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\";
 
     [STAThread]
     private static int Main(string[] args)
@@ -44,13 +49,30 @@ internal static class Setup
                                 MessageBoxIcon.Question) != DialogResult.OK)
                 return 0;
 
-            EnsureDirectory(local);
-            EnsureDirectory(parent);
-            EnsureDirectory(install);
-            Install(install, version);
-            string done = chinese ? "Writer Rust 已就緒。請從以下位置開啟 WriterRust.exe。\n\n"
-                                   : "Writer Rust is ready. Open WriterRust.exe from this folder.\n\n";
-            MessageBox.Show(done + target, Product, MessageBoxButtons.OK, MessageBoxIcon.Information);
+            string programs = Environment.GetFolderPath(Environment.SpecialFolder.Programs);
+            if (String.IsNullOrEmpty(programs))
+                throw new IOException("The Start menu folder is unavailable.");
+            using (var mutex = new Mutex(false, @"Local\WriterRustSetup-" + version))
+            {
+                try
+                {
+                    if (!mutex.WaitOne(0))
+                        throw new IOException("Another setup or uninstall is running for this version.");
+                }
+                catch (AbandonedMutexException) { } // A previous process exited before releasing the mutex.
+                try
+                {
+                    EnsureDirectory(local);
+                    EnsureDirectory(parent);
+                    EnsureDirectory(install);
+                    Install(install, version);
+                    RegisterInstall(install, version, programs, UninstallKeys + "WriterRust-" + version);
+                }
+                finally { mutex.ReleaseMutex(); }
+            }
+            string done = chinese ? "Writer Rust 已就緒。請從開始功能表開啟。"
+                                   : "Writer Rust is ready. Open it from the Start menu.";
+            MessageBox.Show(done, Product, MessageBoxButtons.OK, MessageBoxIcon.Information);
             return 0;
         }
         catch (Exception error)
@@ -62,6 +84,76 @@ internal static class Setup
             }
             return 1;
         }
+    }
+
+    private static string ShortcutPath(string programs, string version)
+    {
+        return Path.Combine(programs, Product + " " + version + ".lnk");
+    }
+
+    private static void RegisterInstall(string root, string version, string programs, string keyName)
+    {
+        string target = Path.Combine(root, version);
+        string executable = Path.Combine(target, "WriterRust.exe");
+        string shortcutPath = ShortcutPath(programs, version);
+        string uninstaller = Path.Combine(target, "Uninstall.ps1");
+        WriteUninstaller(uninstaller, root, version, shortcutPath, keyName);
+        EnsureDirectory(programs);
+        dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell", true));
+        dynamic shortcut = shell.CreateShortcut(shortcutPath);
+        shortcut.TargetPath = executable;
+        shortcut.WorkingDirectory = target;
+        shortcut.Description = Product + " " + version;
+        shortcut.Save();
+
+        using (var entry = Registry.CurrentUser.CreateSubKey(keyName))
+        {
+            entry.SetValue("DisplayName", Product + " " + version);
+            entry.SetValue("DisplayVersion", version);
+            entry.SetValue("DisplayIcon", "\"" + executable + "\",0");
+            entry.SetValue("InstallLocation", target);
+            entry.SetValue("UninstallString", "\"" + PowerShellPath() + "\" " +
+                UninstallArguments(uninstaller));
+            entry.SetValue("NoModify", 1);
+            entry.SetValue("NoRepair", 1);
+        }
+    }
+
+    private static string Literal(string value)
+    {
+        return "([Text.Encoding]::Unicode.GetString([Convert]::FromBase64String('" +
+               Convert.ToBase64String(Encoding.Unicode.GetBytes(value)) + "')))";
+    }
+
+    private static void WriteUninstaller(string path, string root, string version, string shortcut, string keyName)
+    {
+        string script;
+        using (var reader = new StreamReader(Resource("uninstall")))
+            script = reader.ReadToEnd();
+        string args = " -Root " + Literal(root) + " -Version " + Literal(version) +
+                      " -Shortcut " + Literal(shortcut) + " -RegistryKey " + Literal(@"HKCU:\" + keyName) +
+                      " -Uninstaller " + Literal(path) +
+                      " -Files @(" + String.Join(",", Array.ConvertAll(Files, Literal)) + ")";
+        string command = "param([switch]$Verify)\n& {\n" + script + "\n}" + args + " -Verify:$Verify\n";
+        if (File.Exists(path))
+        {
+            if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0 || File.ReadAllText(path) != command)
+                throw new IOException("The uninstall script already exists with different contents.");
+            return;
+        }
+        using (var output = new FileStream(path, FileMode.CreateNew, FileAccess.Write))
+        using (var writer = new StreamWriter(output, new UTF8Encoding(true)))
+            writer.Write(command);
+    }
+
+    private static string UninstallArguments(string path)
+    {
+        return "-NoLogo -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy RemoteSigned -File \"" + path + "\"";
+    }
+
+    private static string PowerShellPath()
+    {
+        return Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe");
     }
 
     private static Stream Resource(string name)
@@ -177,6 +269,86 @@ internal static class Setup
             if (Directory.Exists(target))
             {
                 File.Delete(fixture);
+                RemoveFixtureFiles(target);
+            }
+            Directory.Delete(root);
+        }
+        VerifyUninstall(version);
+    }
+
+    private static int RunUninstallFixture(string uninstaller)
+    {
+        var start = new ProcessStartInfo(PowerShellPath(), UninstallArguments(uninstaller) + " -Verify");
+        start.UseShellExecute = false;
+        start.CreateNoWindow = true;
+        using (var process = Process.Start(start))
+        {
+            if (!process.WaitForExit(30000))
+            {
+                process.Kill();
+                throw new IOException("Uninstall fixture timed out.");
+            }
+            return process.ExitCode;
+        }
+    }
+
+    private static void VerifyUninstall(string version)
+    {
+        string id = Guid.NewGuid().ToString("N");
+        string key = @"Software\WriterRustSetupVerify-" + id;
+        string root = Path.Combine(Path.GetTempPath(), "writer's setup & verify-" + id);
+        string programs = Path.Combine(root, "shortcuts");
+        string shortcut = ShortcutPath(programs, version);
+        string target = Path.Combine(root, version);
+        string fixture = Path.Combine(target, "draft-fixture.txt");
+        string portable = Path.Combine(target, "portable.flag");
+        string executable = Path.Combine(target, "WriterRust.exe");
+        string uninstaller = Path.Combine(target, "Uninstall.ps1");
+        Directory.CreateDirectory(root);
+        try
+        {
+            Install(root, version);
+            RegisterInstall(root, version, programs, key);
+            RegisterInstall(root, version, programs, key);
+            dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell", true));
+            dynamic link = shell.CreateShortcut(shortcut);
+            using (var entry = Registry.CurrentUser.OpenSubKey(key))
+            {
+                if (!File.Exists(shortcut) || link.TargetPath != executable || link.WorkingDirectory != target ||
+                    entry == null || (string)entry.GetValue("DisplayVersion") != version ||
+                    String.IsNullOrEmpty((string)entry.GetValue("UninstallString")))
+                    throw new IOException("The installation registration fixture failed.");
+            }
+            File.WriteAllText(fixture, "user data fixture");
+            File.WriteAllText(portable, "");
+            if (RunUninstallFixture(uninstaller) == 0 || !File.Exists(executable))
+                throw new IOException("Uninstall accepted a portable folder.");
+            File.Delete(portable);
+            using (File.OpenRead(executable))
+                if (RunUninstallFixture(uninstaller) == 0 || !File.Exists(shortcut) ||
+                    Files.Length + 2 != Directory.GetFileSystemEntries(target).Length)
+                    throw new IOException("Uninstall removed files while the executable was locked.");
+            if (RunUninstallFixture(uninstaller) != 0 ||
+                Directory.GetFileSystemEntries(target).Length != 1 || File.ReadAllText(fixture) != "user data fixture" ||
+                File.Exists(shortcut))
+                throw new IOException("The uninstall fixture failed.");
+            using (var entry = Registry.CurrentUser.OpenSubKey(key))
+                if (entry != null)
+                    throw new IOException("Uninstall did not unregister the installed version.");
+        }
+        finally
+        {
+            Registry.CurrentUser.DeleteSubKey(key, false);
+            if (Directory.Exists(programs))
+            {
+                File.Delete(shortcut);
+                Directory.Delete(programs);
+            }
+            if (Directory.Exists(target))
+            {
+                File.Delete(portable);
+                File.Delete(fixture);
+                File.Delete(uninstaller);
                 RemoveFixtureFiles(target);
             }
             Directory.Delete(root);
